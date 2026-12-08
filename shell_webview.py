@@ -1,5 +1,6 @@
 """La finestra con pywebview: Windows (WebView2), macOS (WebKit) e Linux senza GTK4.
 La logica è tutta in studiolo.Studio; qui solo la finestra, i dialoghi e il ponte con la pagina."""
+import json
 import os
 import sys
 import threading
@@ -25,6 +26,16 @@ class WebviewStudio(studiolo.Studio):
     def __init__(self):
         super().__init__()
         self.window = None
+
+    def index_uri(self):
+        # senza "?lang=…": pywebview su Windows lo codifica come parte del nome del file (%3F) e non trova la pagina.
+        # La lingua passa da localStorage (vedi sync_lang)
+        return (studiolo.WEB / "index.html").as_uri()
+
+    def sync_lang(self):
+        lang = json.dumps(str(self.settings.get("ui_lang") or "it"))
+        self._post_js(f"if (!new URLSearchParams(location.search).get('lang') && (localStorage.getItem('lang') || 'it') !== {lang})"
+                      f" {{ localStorage.setItem('lang', {lang}); location.reload(); }}")
 
     # ---------- servizi per studiolo.Studio ----------
     def _post_js(self, js):
@@ -117,6 +128,7 @@ def run():
     app.window = webview.create_window("Studiolo", app.index_uri(), js_api=Api(app), width=1200, height=850,
                                        min_size=(640, 480), text_select=True)
     app.window.events.closed += lambda: app.shutdown()
+    app.window.events.loaded += app.sync_lang
     store = studiolo.DATA / "webview"
     store.mkdir(parents=True, exist_ok=True)
     # private_mode=False: la pagina ricorda lingua e preferenze tra un avvio e l'altro
