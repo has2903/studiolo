@@ -813,11 +813,13 @@ function pdfContextFor() {
     image: typeof pdf.imgs[pdf.page] === "string" && pdf.imgs[pdf.page] !== "loading" ? pdf.imgs[pdf.page] : null };
 }
 $(".pdf-resize").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
   const panel = $("#pdfpane");
   const startX = e.clientX, startW = panel.getBoundingClientRect().width;
-  e.target.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  e.target.setPointerCapture?.(e.pointerId);
   const move = (ev) => { panel.style.width = Math.min(innerWidth * 0.7, Math.max(300, startW + (ev.clientX - startX))) + "px"; };
-  const up = () => { e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
+  const up = () => { document.body.classList.remove("resizing"); e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
   e.target.addEventListener("pointermove", move);
   e.target.addEventListener("pointerup", up);
 });
@@ -871,16 +873,22 @@ function artifactSync(block, text) {
   $("#art-frame").srcdoc = artifactDoc(text, art.lang);
   $("#art-code code").innerHTML = hl(text, art.lang === "svg" ? "xml" : "html");
 }
-// bordo trascinabile
-$(".art-resize").addEventListener("pointerdown", (e) => {
-  const panel = $("#artifact");
+// bordo trascinabile (il selettore va preciso: anche il pannello del PDF ha un bordo .art-resize, che viene prima)
+$("#artifact .art-resize").addEventListener("pointerdown", (e) => {
+  e.preventDefault();             // niente selezione del testo (o del codice) mentre si trascina
+  const panel = $("#artifact"), grip = e.currentTarget;
   const startX = e.clientX, startW = panel.getBoundingClientRect().width;
   panel.classList.add("dragging");
-  e.target.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  grip.setPointerCapture?.(e.pointerId);
   const move = (ev) => { panel.style.width = Math.min(innerWidth * 0.8, Math.max(320, startW + (startX - ev.clientX))) + "px"; panel.classList.remove("wide"); };
-  const up = () => { panel.classList.remove("dragging"); e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
-  e.target.addEventListener("pointermove", move);
-  e.target.addEventListener("pointerup", up);
+  const up = () => {
+    panel.classList.remove("dragging"); document.body.classList.remove("resizing");
+    for (const [t, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) grip.removeEventListener(t, f);
+  };
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", up);
+  grip.addEventListener("pointercancel", up);
 });
 
 /* ---------- 🔬 ricerca approfondita (research.py) ---------- */

@@ -645,6 +645,9 @@ main { position: relative; }
 #artifact.dragging iframe { pointer-events: none; }
 .art-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
 .art-resize:hover { background: var(--accent-line); }
+/* durante il trascinamento: niente selezione di testo e l'anteprima non ruba il mouse */
+body.resizing { user-select: none; cursor: col-resize; }
+body.resizing iframe { pointer-events: none; }
 .art-head { display: flex; align-items: center; gap: 6px; padding: 8px var(--s3); border-bottom: 1px solid var(--border); }
 .art-head button { height: 30px; padding: 0 var(--s2); font-size: 12.5px; }
 .art-title { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
