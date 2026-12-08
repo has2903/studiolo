@@ -164,6 +164,17 @@ class EnglishTest(unittest.TestCase):
         h.settings["ui_lang"] = "it"
         self.assertEqual(h.ui("Studio di {n} documenti", n=3), "Studio di 3 documenti")
 
+    def test_english_question_gets_explicit_language_rule(self):
+        for q, want in [("Which models does each paper evaluate on, and which ones appear in more than one?", True),
+                        ("Quali modelli usa ciascun documento e quali compaiono in più di uno?", False)]:
+            h, ev, m = make()
+            a = h.docs.store("a.pdf", ["alpha " * 50] * 3)
+            h.docs.save(a["id"], map=[{"from": 1, "to": 3, "summary": "alpha"}])
+            run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("q0"), {"role": "assistant", "content": "a"},
+                                                                     user(q)], "docs": [{**a, "fresh": False}]})
+            system = [msgs for rid, msgs in m.bodies if rid == "R"][-1][0]["content"]
+            self.assertEqual("THE USER WRITES IN ENGLISH" in system, want)
+
     def test_engine_status_in_english(self):
         h, _, _ = make()
         h.settings["ui_lang"] = "en"

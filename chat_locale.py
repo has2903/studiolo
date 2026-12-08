@@ -890,6 +890,14 @@ class Window(Adw.ApplicationWindow):
             sid, self.speak_id = self.speak_msg_id, None
             self.send("speak_end", id=sid)
 
+    def _answer_lang(self, text):
+        """Le istruzioni interne sono in italiano e gemma tende a seguirle: se l'utente scrive in inglese, lo diciamo
+        chiaro, per la risposta e per tutto ciò che vede (titoli dei passi, sezioni)."""
+        if self._lang_of(f" {text} ") == "en":
+            return ("\n\nTHE USER WRITES IN ENGLISH: write all your output in English (answer, headings, step titles), "
+                    "even though these instructions are in Italian, and cite pages as (p. N).")
+        return ""
+
     @staticmethod
     def _lang_of(text):
         it_words = sum(text.lower().count(w) for w in (" il ", " che ", " di ", " è ", " per ", " una ", " non "))
@@ -1457,6 +1465,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
                  "vincoli dell'utente da rispettare (riportali per intero), file o fonti da usare, che forma deve avere il "
                  "risultato. Non mettere un passo finale di sola 'sintesi': la risposta finale la scrivi tu dopo. "
                  "goal = l'obiettivo completo con tutti i requisiti dell'utente." +
+                 self._answer_lang(next((str(m.get("content", "")) for m in reversed(msgs) if m.get("role") == "user"), "")) +
                  (f"\n\nMATERIALE GIÀ RACCOLTO DAI DOCUMENTI ALLEGATI (lo riceverà anche ogni passo, non serve rileggerli):\n"
                   f"{st['plan_context'][:int(int(body['options'].get('num_ctx', 16384)) * 3.2 * 0.3)]}" if st.get("plan_context") else "")}],
                  st, self.PLAN_SCHEMA))
@@ -1527,7 +1536,8 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
                     f"IL TUO PASSO ({i + 1} di {len(steps)}): {step['title']}\n{step['brief']}")
             wbody = dict(body)
             note = self.WORKER_NOTE + (self.DOC_WORKER_NOTE if is_doc and step["sezione"] else "")
-            wbody["messages"] = self._lang([{"role": "system", "content": system + note}, {"role": "user", "content": user}])
+            wbody["messages"] = self._lang([{"role": "system", "content": system + note + self._answer_lang(goal)},
+                                            {"role": "user", "content": user}])
             if wtools:
                 wbody["tools"] = wtools
             else:
@@ -1817,8 +1827,8 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
                 "Controlla anche le PREMESSE della domanda: se dà per scontato qualcosa che i documenti non dicono o "
                 "contraddicono (un metodo, un tipo di dati, un risultato attribuito al documento sbagliato), dillo subito "
                 "e correggilo prima di rispondere, invece di ragionare su una premessa falsa. Le pagine da citare sono "
-                "quelle del PDF indicate negli estratti (pag. N), non i numeri stampati sulla pagina. Scrivi «pag. N» solo se "
-                "rispondi in italiano; in inglese scrivi «p. N», nelle altre lingue l'abbreviazione di quella lingua.\n\n" +
+                "quelle del PDF indicate negli estratti (pag. N), non i numeri stampati sulla pagina. Abbrevia «pagina» nella "
+                "lingua della risposta (in inglese «p. N»)." + self._answer_lang(question) + "\n\n" +
                 "\n\n".join(blocks))
         if msgs and msgs[0].get("role") == "system":
             msgs[0] = {**msgs[0], "content": msgs[0].get("content", "") + note}

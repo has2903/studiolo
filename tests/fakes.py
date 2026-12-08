@@ -35,6 +35,7 @@ class FakeModel:
     def stream(self, h, rid, body, st):
         u = body["messages"][-1]["content"]
         self.calls.append(("stream", rid, u))
+        self.bodies = getattr(self, "bodies", []) + [(rid, json.loads(json.dumps(body["messages"], default=str)))]
         if "Compila la SCHEDA" in u:
             name = re.search(r"Il tuo è il documento \d+: «([^»]+)»", u).group(1)
             t = (f"## Riferimento\nPaper {name}\n## Citazione breve\nAutore{name[:3]} 2023\n## Metodo\nmetodo\n"
