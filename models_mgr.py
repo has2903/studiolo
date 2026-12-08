@@ -1,4 +1,4 @@
-"""Gestione dei modelli e del motore Ollama dentro Chat Locale, senza passare da Alpaca.
+"""Gestione dei modelli e del motore Ollama dentro Studiolo, senza passare da Alpaca.
 
 - elenco dei modelli con dimensione, parametri, quantizzazione; quali sono caricati e quanta VRAM usano
 - scaricare (pull, con avanzamento), eliminare, scaricare dalla memoria
@@ -14,12 +14,17 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-APP_HOME = Path.home() / ".local/share/chat-locale"
+def _home(new, old):
+    """La cartella nuova, oppure quella col vecchio nome dell'app (Chat Locale) se c'è già solo quella."""
+    return old if old.exists() and not new.exists() else new
+
+
+APP_HOME = _home(Path.home() / ".local/share/studiolo", Path.home() / ".local/share/chat-locale")
 APP_ENGINE = APP_HOME / "ollama"                 # bin/ollama + lib/ollama (CUDA)
 APP_MODELS = APP_HOME / "models"
 ALPACA = Path.home() / ".var/app/com.jeffser.Alpaca/data"
 RELEASE_API = "https://api.github.com/repos/ollama/ollama/releases/latest"
-UA = "chat-locale"
+UA = "studiolo"
 
 # modelli consigliati, scaricabili con un clic (nome Ollama, descrizione, dimensione indicativa)
 SUGGESTED = [
@@ -100,7 +105,7 @@ def unload(engine_url, name):
 
 
 def make_standalone(settings, log):
-    """Copia il motore di Alpaca e sposta i modelli nella cartella dell'app (~/.local/share/chat-locale).
+    """Copia il motore di Alpaca e sposta i modelli nella cartella dell'app (~/.local/share/studiolo).
 
     Il motore viene copiato (su btrfs la copia è istantanea e non occupa spazio in più). I modelli vengono
     SPOSTATI (stesso disco: istantaneo) e al loro posto resta un collegamento, così Alpaca, se c'è ancora,

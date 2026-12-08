@@ -249,7 +249,7 @@ class RealPdfFiles(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.dir = Path(tempfile.mkdtemp(prefix="chatlocale-pdf-test-"))
+        cls.dir = Path(tempfile.mkdtemp(prefix="studiolo-pdf-test-"))
         d = cls.dir
         two = page_ps(["Pagina uno: Loihi usa 128 core neuromorfici."]) + " " + page_ps(["Pagina due: risultati a 4 bit."])
         cls.good = gs_pdf(d / "good.pdf", two)

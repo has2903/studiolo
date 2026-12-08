@@ -185,7 +185,7 @@ as soon as it's done (10-30 seconds).`, ex: [] },
   { id: "share", icon: "⤴", title: "Sharing the app", text: `
 Settings → **⤴ Share** prepares an archive in Downloads (about 50 MB) with only the program and the installer:
 **no chats, memories, settings or keys**. Whoever receives it (Linux needed, recent Fedora or Ubuntu) extracts it and runs
-\`./installa.sh\`: it installs everything, picks the right model for their GPU and puts Chat Locale in the menu.`, ex: [] },
+\`./installa.sh\`: it installs everything, picks the right model for their GPU and puts Studiolo in the menu.`, ex: [] },
 
   { id: "settings", icon: "⚙", title: "Settings", text: `
 Interface language, system prompt, temperature, context length, notes folders, reading voice, dictation

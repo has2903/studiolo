@@ -6,7 +6,9 @@ imagegen/bin/
 # configurazione locale con la chiave segreta (il modello è settings.example.yml)
 searxng/settings.yml
 # lanciatore con i percorsi di questo PC (lo crea installa.sh)
+io.github.has2903.Studiolo.desktop
 it.omenspace.ChatLocale.desktop
+chat_locale.py
 # immagini fatte con chat e appunti personali
 docs-screenshot-*.png
 logo-anteprima.png

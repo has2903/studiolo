@@ -8,7 +8,7 @@ import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import chat_locale as C  # noqa: E402
+import studiolo as C  # noqa: E402
 
 W = C.Window
 
@@ -87,7 +87,7 @@ def make(ctx=8192, model=None):
     events = []
     h.settings = {"num_ctx": ctx, "model": "m"}
     h.streams, h.runs = {}, {}
-    h.docs = C.docmod.DocStore(tempfile.mkdtemp(prefix="chatlocale-test-"))
+    h.docs = C.docmod.DocStore(tempfile.mkdtemp(prefix="studiolo-test-"))
     h.send = lambda k, **p: events.append((k, p))
     m = model or FakeModel()
     h._stream_once = lambda rid, body, st: m.stream(h, rid, body, st)

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Chat Locale
+Name=Studiolo
 Comment=Chat con modelli locali: Markdown, LaTeX, SVG, codice eseguibile
-Exec=/usr/bin/python3 CARTELLA/chat_locale.py
+Exec=/usr/bin/python3 CARTELLA/studiolo.py
 Icon=CARTELLA/icon.svg
 Terminal=false
 Categories=Utility;
 Keywords=AI;LLM;Ollama;chat;gemma;
 StartupNotify=true
-StartupWMClass=it.omenspace.ChatLocale
+StartupWMClass=io.github.has2903.Studiolo

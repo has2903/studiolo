@@ -1,6 +1,6 @@
-"""Processo della voce, nell'ambiente micromamba "chatlocale-voice" (faster-whisper + piper-tts).
+"""Processo della voce, nell'ambiente micromamba "studiolo-voice" (faster-whisper + piper-tts).
 
-Parla con chat_locale.py/voice.py su stdin/stdout, una riga JSON per messaggio:
+Parla con studiolo.py/voice.py su stdin/stdout, una riga JSON per messaggio:
   {"op": "stt", "id": n, "wav": percorso, "lang": "auto"|"it"|"en"}   -> {"id": n, "text": ..., "lang": ...}
   {"op": "say", "id": n, "text": ..., "voice": percorso .onnx, "speed": 1.0} -> mette in coda la frase da dire
   {"op": "stop"}                                                      -> ferma subito la voce e svuota la coda

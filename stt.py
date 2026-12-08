@@ -16,7 +16,7 @@ from pathlib import Path
 ALPACA = Path.home() / ".var/app/com.jeffser.Alpaca"
 WHISPER_DIR = ALPACA / "data/whisper"
 # cartella visibile sia fuori sia dentro il sandbox di Alpaca
-AUDIO_DIR = ALPACA / "cache/chat-locale"
+AUDIO_DIR = ALPACA / "cache/studiolo"
 
 WORKER = r'''
 import sys, json, os, warnings

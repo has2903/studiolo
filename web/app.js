@@ -1,7 +1,7 @@
 "use strict";
 translateDom(document.body);
 const GUIDE_L = LANG === "en" && typeof GUIDE_EN !== "undefined" ? GUIDE_EN : GUIDE;
-/* Chat Locale: interfaccia. Il backend Python risponde tramite window.fromBackend(). */
+/* Studiolo: interfaccia. Il backend Python risponde tramite window.fromBackend(). */
 
 const $ = (s, el = document) => el.querySelector(s);
 const send = (op, data = {}) => window.webkit.messageHandlers.bridge.postMessage(JSON.stringify({ op, ...data }));
@@ -1024,7 +1024,7 @@ function handleBackend(msg) {
     case "engine_latest": {
       if (msg.error) { toast(tr("Impossibile controllare: ") + msg.error, 5000); break; }
       if (msg.version === msg.current) { toast(L`Il motore è già all'ultima versione (Ollama ${msg.current})`, 4000); break; }
-      ask(L`È uscita Ollama ${msg.version} (ora hai ${msg.current || "?"}).\nScaricarla da GitHub (${(msg.size / 1e9).toFixed(1)} GB) e usarla al posto di quella attuale?\nLa versione vecchia resta da parte in ~/.local/share/chat-locale/ollama.old.`, { ok: tr("Aggiorna") })
+      ask(L`È uscita Ollama ${msg.version} (ora hai ${msg.current || "?"}).\nScaricarla da GitHub (${(msg.size / 1e9).toFixed(1)} GB) e usarla al posto di quella attuale?\nLa versione vecchia resta da parte in ~/.local/share/studiolo/ollama.old.`, { ok: tr("Aggiorna") })
         .then((y) => y && send("engine_update"));
       break;
     }
@@ -1213,7 +1213,7 @@ function handleBackend(msg) {
       $("#notes-reindex").disabled = !!msg.building;
       break;
     case "print_done":
-      document.title = "Chat Locale";
+      document.title = "Studiolo";
       break;
     case "dictation": onDictation(msg); break;
     case "memories": state.memories = msg.memories; renderMemories(); break;
@@ -2170,7 +2170,7 @@ function renderModelsDlg(info) {
     L`<div class="muted small">${esc(shortPath(info.engine_bin))}<br>modelli in ${esc(shortPath(info.models_dir))}</div></div>` +
     (g ? L`<div class="vram"><b>Scheda video</b> ${esc(g.name.replace("NVIDIA GeForce ", ""))}<div class="vbar"><div style="width:${Math.round(100 * g.used / g.total)}%"></div></div>` +
       L`<span class="muted small">${(g.used / 1024).toFixed(1)} di ${(g.total / 1024).toFixed(1)} GB usati</span></div>` : "") +
-    `<div class="md-eng-btns">` + (info.standalone ? "" : L`<button type="button" data-md="standalone" class="primary" title="Copia il motore e sposta i modelli in ~/.local/share/chat-locale: dopo Alpaca non serve più">Rendi indipendente da Alpaca</button>`) +
+    `<div class="md-eng-btns">` + (info.standalone ? "" : L`<button type="button" data-md="standalone" class="primary" title="Copia il motore e sposta i modelli in ~/.local/share/studiolo: dopo Alpaca non serve più">Rendi indipendente da Alpaca</button>`) +
     L`<button type="button" data-md="check">Cerca aggiornamenti del motore</button><button type="button" data-md="refresh">↻</button></div>`;
   const installed = new Set(info.models.map((m) => m.name));
   $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row${m.loaded ? " loaded" : ""}">` +
@@ -2230,7 +2230,7 @@ $("#models-dlg").addEventListener("click", (e) => {
     case "check": send("engine_check"); toast(tr("Controllo l'ultima versione di Ollama…")); break;
     case "jobstop": send("engine_job_stop"); break;
     case "standalone":
-      ask(tr("Rendere Chat Locale indipendente da Alpaca?\n\n• Il motore Ollama viene copiato in ~/.local/share/chat-locale/ollama (istantaneo, non occupa spazio in più).\n• I modelli vengono spostati in ~/.local/share/chat-locale/models e al loro posto resta un collegamento, così Alpaca continua a vederli.\n\nDopo potrai disinstallare Alpaca senza perdere i modelli."), { ok: tr("Procedi") }).then((y) => y && send("engine_standalone"));
+      ask(tr("Rendere Studiolo indipendente da Alpaca?\n\n• Il motore Ollama viene copiato in ~/.local/share/studiolo/ollama (istantaneo, non occupa spazio in più).\n• I modelli vengono spostati in ~/.local/share/studiolo/models e al loro posto resta un collegamento, così Alpaca continua a vederli.\n\nDopo potrai disinstallare Alpaca senza perdere i modelli."), { ok: tr("Procedi") }).then((y) => y && send("engine_standalone"));
       break;
   }
 });
@@ -2590,7 +2590,7 @@ addEventListener("keydown", (e) => {
   else return;
   e.preventDefault(); e.stopPropagation();
 }, true);
-// pizzico sul touchpad: lo intercetta la finestra (chat_locale.py) e lo manda qui
+// pizzico sul touchpad: lo intercetta la finestra (studiolo.py) e lo manda qui
 window.pinchZoom = (phase, scale) => {
   if (phase === "begin") pinchBase = chatZoom();
   else setChatZoom(pinchBase * scale, phase === "end", true);

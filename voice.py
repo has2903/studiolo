@@ -1,6 +1,6 @@
 """Voce naturale (Piper), trascrizione senza Alpaca (faster-whisper) e conversazione a mani libere.
 
-Il lavoro pesante lo fa voice_worker.py, nell'ambiente micromamba "chatlocale-voice". Qui ci sono:
+Il lavoro pesante lo fa voice_worker.py, nell'ambiente micromamba "studiolo-voice". Qui ci sono:
 - VoiceEngine: avvia il processo, trascrive file wav, mette in coda frasi da dire, ferma la voce
 - Conversation: ascolta il microfono di continuo (pw-record), capisce da solo quando inizi e finisci di
   parlare (energia del segnale con soglia adattiva), e se parli mentre gemma sta parlando la interrompe.
@@ -16,10 +16,13 @@ import urllib.request
 import wave
 from pathlib import Path
 
-ENV_PY = Path.home() / "micromamba/envs/chatlocale-voice/bin/python"
+import models_mgr
+
+ENV_PY = next((p for p in (Path.home() / f"micromamba/envs/{n}/bin/python" for n in ("studiolo-voice", "chatlocale-voice"))
+               if p.exists()), Path.home() / "micromamba/envs/studiolo-voice/bin/python")   # chatlocale-voice: nome vecchio
 WORKER = Path(__file__).with_name("voice_worker.py")
-VOICES_DIR = Path.home() / ".local/share/chat-locale/piper"
-AUDIO_DIR = Path.home() / ".cache/chat-locale"
+VOICES_DIR = models_mgr.APP_HOME / "piper"
+AUDIO_DIR = Path.home() / ".cache/studiolo"
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0"
 # voci Piper scaricabili: nome -> (cartella sul sito, descrizione)
 PIPER_VOICES = {
@@ -78,7 +81,7 @@ class VoiceEngine:
             if self.proc and self.proc.poll() is None:
                 return
             if not available():
-                raise RuntimeError("ambiente della voce non installato (vedi README: chatlocale-voice)")
+                raise RuntimeError("ambiente della voce non installato (vedi README: studiolo-voice)")
             self.proc = subprocess.Popen([str(ENV_PY), str(WORKER), self.stt_model], stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
             line = self.proc.stdout.readline()

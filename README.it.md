@@ -1,17 +1,22 @@
-# Chat Locale
+# Studiolo
+
+**Uno studiolo privato sul tuo computer: chat con l'intelligenza artificiale locale, lettura e confronto di PDF e paper, senza internet.**
 
 *[English](README.md) · Italiano*
+
+> Nel Rinascimento lo *studiolo* era la piccola stanza privata dove si studiava circondati dai libri.
+> Quest'app è la stessa idea: i tuoi documenti e un'intelligenza artificiale che gira sulla tua scheda video, e niente esce dalla stanza.
 
 Chat con i modelli di intelligenza artificiale che girano **sul tuo PC** (gemma4 e altri), al posto di Alpaca.
 Niente internet, niente account: tutto resta in questa cartella.
 
-- **Dove si trova:** `~/Progetti/ChatLocale/`, con gli altri progetti. `~/Documenti` resta per i documenti veri e propri.
-- **Come si apre:** dal menu delle applicazioni ("Chat Locale"), oppure da terminale:
+- **Dove si trova:** `~/Progetti/studiolo/`, con gli altri progetti. `~/Documenti` resta per i documenti veri e propri.
+- **Come si apre:** dal menu delle applicazioni ("Studiolo"), oppure da terminale:
 
-      python3 ~/Progetti/ChatLocale/chat_locale.py
+      python3 ~/Progetti/studiolo/studiolo.py
 
 - **Requisiti:** Fedora con GTK4, libadwaita e WebKitGTK 6 (già presenti), più Alpaca installato,
-  perché Chat Locale usa il suo motore e i suoi modelli. Nessun pacchetto Python da installare.
+  perché Studiolo usa il suo motore e i suoi modelli. Nessun pacchetto Python da installare.
 
 ---
 
@@ -194,8 +199,8 @@ Il bordo si trascina. Modificare il blocco con ✎ aggiorna il pannello. Ogni bl
   (più lento; per i modelli "a esperti" come 30b-a3b resta abbastanza veloce), 🔴 troppo grande. È evidenziata la
   versione migliore che sta nella scheda. I modelli Hugging Face si scaricano come `hf.co/utente/modello:Q4_K_M`.
   Sotto, "Consigliati e nome esatto" per scrivere un nome a mano. Avanzamento e ■ per fermare; **Elimina** chiede conferma.
-- **Rendi indipendente da Alpaca**: copia il motore in `~/.local/share/chat-locale/ollama` e sposta i modelli in
-  `~/.local/share/chat-locale/models`, lasciando un collegamento al vecchio posto (Alpaca continua a vederli).
+- **Rendi indipendente da Alpaca**: copia il motore in `~/.local/share/studiolo/ollama` e sposta i modelli in
+  `~/.local/share/studiolo/models`, lasciando un collegamento al vecchio posto (Alpaca continua a vederli).
   Dopo, Alpaca si può disinstallare.
 - **Controlla aggiornamenti**: confronta con l'ultima versione di Ollama su GitHub e, se vuoi, la scarica (circa 2 GB).
   La versione precedente resta in `ollama.old`.
@@ -212,7 +217,7 @@ Se sì:
 In chat il riquadro 📋 mostra i passi che avanzano (○ ✱ ✓), e ogni passo si apre per vedere istruzioni, strumenti usati e
 risultato. ■ ferma anche i passi; le domande (❓) e le conferme dell'agente funzionano anche dentro i passi.
 gemma può anche decidere da sola di fare un piano (strumento `create_plan`). Codice: `_maybe_plan` e `_plan_call` in
-`chat_locale.py`, `planStepHtml` in `web/app.js`. Prova reale: uno studio in 4 punti sul pendolo smorzato, 3 passi, circa 4 minuti.
+`studiolo.py`, `planStepHtml` in `web/app.js`. Prova reale: uno studio in 4 punti sul pendolo smorzato, 3 passi, circa 4 minuti.
 
 **Testi lunghi** (report, relazione, tesina, articolo, manuale): il piano è di tipo `documento`, fino a 12 passi, e ogni
 passo con `sezione=true` scrive una sezione che verrà incollata così com'è. Dopo le sezioni ci sono due passi automatici:
@@ -222,7 +227,7 @@ passo con `sezione=true` scrive una sezione che verrà incollata così com'è. D
 - **Correzioni e montaggio**: ogni sezione con problemi viene riscritta cambiando il meno possibile (se la versione nuova
   è molto più corta si tiene la vecchia), poi le sezioni vengono unite sotto un titolo e il documento viene mostrato
   intero, senza farlo riscrivere a gemma (così non si accorcia).
-Codice: `_doc_review` in `chat_locale.py`.
+Codice: `_doc_review` in `studiolo.py`.
 
 ### Documenti grandi: lettura a parti e mappa (📄)
 Un PDF o un file di testo che supera il 45% di `num_ctx` non va nel messaggio. Viene salvato in `data/docs/<id>.json`
@@ -234,7 +239,7 @@ Un PDF o un file di testo che supera il 45% di `num_ctx` non va nel messaggio. V
   `search_document` (pagine più pertinenti per parole chiave) e `read_document_pages` (testo completo di alcune pagine).
 - Prova reale: il manuale di hwloc, 314 pagine e circa 216.000 token, con `num_ctx` 40.960. È stato letto in 13 parti
   (25-55 s ciascuna) e la risposta è arrivata in 7 min 40 s in tutto. Le pagine citate sono giuste.
-Codice: `_docs_prepare`, `_doc_read`, `_doc_tool` in `chat_locale.py`.
+Codice: `_docs_prepare`, `_doc_read`, `_doc_tool` in `studiolo.py`.
 
 **Quando un PDF va a parti.** Ogni PDF allegato viene salvato come documento. Va a parti se da solo supera il 45% di `num_ctx`,
 oppure se gli allegati di testo **tutti insieme** lo superano: in quel caso tutti i PDF passano alla lettura a parti.
@@ -252,7 +257,7 @@ Se allo stesso messaggio vanno a parti **due o più documenti**:
    documento riceve schede e confronto come materiale per ogni sezione, e alla fine c'è il controllo di coerenza.
 
 Le schede restano salvate nei documenti: alle domande dopo vanno nel prompt di sistema e `search_document` senza
-`document` cerca in tutti i documenti della chat. Codice: `_papers_read`, `_overview_md` in `chat_locale.py`.
+`document` cerca in tutti i documenti della chat. Codice: `_papers_read`, `_overview_md` in `studiolo.py`.
 
 ### Memoria della chat e compattazione (📝)
 La barretta in alto a destra è il contesto usato. Quando supera l'**80%**, **alla fine della risposta in corso** (mai a
@@ -269,7 +274,7 @@ metà di un compito, anche lungo), l'app compatta la chat:
 A gemma arriva il riassunto nel prompt di sistema + gli ultimi messaggi. Tu continui a vedere tutta la chat; la riga
 "📝 Conversazione compattata qui" mostra il riassunto e permette di annullare. Clic sulla barretta: compatta subito.
 Rigenerare o modificare un messaggio che sta prima del taglio annulla la compattazione. Il riassunto è salvato nella chat
-(`chat.compact`). Codice: `compactChat` in `web/app.js`, `do_compact` in `chat_locale.py`.
+(`chat.compact`). Codice: `compactChat` in `web/app.js`, `do_compact` in `studiolo.py`.
 
 ### Allegati (📎, trascina o incolla)
 - **Immagini**: le leggono i modelli con visione (gemma4 la ha).
@@ -341,7 +346,7 @@ velocità: con testi molto lunghi la prima risposta può richiedere decine di se
 ### Architettura in breve
 
 ```
-┌──────────── finestra GTK4 / libadwaita (chat_locale.py) ─────────────┐
+┌──────────── finestra GTK4 / libadwaita (studiolo.py) ─────────────┐
 │  WebKitGTK: tutta l'interfaccia è una pagina web locale (web/)       │
 │     app.js  ──postMessage──►  Python  ──evaluate_javascript──► app.js │
 └───────┬──────────────┬──────────────┬──────────────┬─────────────────┘
@@ -362,11 +367,11 @@ velocità: con testi molto lunghi la prima risposta può richiedere decine di se
   e il tema chiaro o scuro segue quello di sistema. Le icone sono SVG lineari disegnati nel codice, non emoji.
 
 ### Il motore dei modelli
-- Se esistono, usa **il proprio motore e i propri modelli** in `~/.local/share/chat-locale/ollama` e
-  `~/.local/share/chat-locale/models` (creati da "Rendi indipendente da Alpaca"). Altrimenti usa l'Ollama scaricato
+- Se esistono, usa **il proprio motore e i propri modelli** in `~/.local/share/studiolo/ollama` e
+  `~/.local/share/studiolo/models` (creati da "Rendi indipendente da Alpaca"). Altrimenti usa l'Ollama scaricato
   da Alpaca (`~/.var/app/com.jeffser.Alpaca/data/ollama_installation/bin/ollama`, con CUDA) e i suoi modelli
   (`~/.var/app/com.jeffser.Alpaca/data/.ollama/models`). I modelli si scaricano da ⚙ Gestisci modelli, senza Alpaca.
-- All'avvio Chat Locale **chiude Alpaca**, se è aperto, così i due programmi non si contendono la scheda video.
+- All'avvio Studiolo **chiude Alpaca**, se è aperto, così i due programmi non si contendono la scheda video.
   Poi riusa Ollama se è già attivo, altrimenti lo avvia.
 - Alla chiusura ferma Ollama e tutti i suoi processi figli (`killpg`), così non resta memoria video occupata.
   Log in `data/ollama.log`.
@@ -402,14 +407,14 @@ viene convertito (marked) e ripulito (DOMPurify), infine le formule vengono dise
   circa 8 GB liberi sui 12 disponibili. Gemma si ricarica da sola per la risposta successiva, qualche secondo in più.
 
 ### Voce: dettatura, Piper, conversazione
-Tutto gira nell'ambiente **micromamba `chatlocale-voice`** (Python 3.12 + faster-whisper + piper-tts, circa 650 MB),
+Tutto gira nell'ambiente **micromamba `studiolo-voice`** (Python 3.12 + faster-whisper + piper-tts, circa 650 MB),
 separato dal Python di sistema. `voice.py` (nell'app) avvia `voice_worker.py` in quell'ambiente e gli parla con una
 riga JSON per messaggio; il processo resta aperto, quindi i modelli si caricano una volta sola.
 
 - **Trascrizione**: faster-whisper `large-v3-turbo`, sul processore in int8 (la scheda video è occupata da gemma).
   Il wav viene letto con numpy invece che con PyAV, che nella versione installata ha un'incompatibilità.
 - **Voce**: Piper genera l'audio a pezzi e lo manda a `pw-cat` in un unico flusso, quindi tra una frase e l'altra
-  non ci sono pause. Le voci stanno in `~/.local/share/chat-locale/piper/` (da huggingface rhasspy/piper-voices).
+  non ci sono pause. Le voci stanno in `~/.local/share/studiolo/piper/` (da huggingface rhasspy/piper-voices).
 - **Conversazione**: `pw-record` resta aperto a 16 kHz; ogni 30 ms si misura l'energia del segnale con una soglia
   che si adatta al rumore di fondo. 0,2 s di voce aprono una frase, 0,85 s di silenzio la chiudono. Mentre gemma parla
   la soglia è 2,6 volte più alta (per non interrompersi da sola con le casse) e 0,33 s di voce la interrompono.
@@ -417,8 +422,8 @@ riga JSON per messaggio; il processo resta aperto, quindi i modelli si caricano 
 
 Per ricrearlo su un altro PC:
 
-    micromamba create -n chatlocale-voice -c conda-forge python=3.12 -y
-    ~/micromamba/envs/chatlocale-voice/bin/pip install faster-whisper piper-tts
+    micromamba create -n studiolo-voice -c conda-forge python=3.12 -y
+    ~/micromamba/envs/studiolo-voice/bin/pip install faster-whisper piper-tts
 
 Il modello Whisper si scarica da solo al primo uso (circa 1,6 GB, in `~/.cache/huggingface`); le voci dalle Impostazioni.
 
@@ -459,13 +464,13 @@ per questo viene cercata per tipo. C'è un foglio di stile apposito per la stamp
 ## 4. Cartelle e file
 
 ```
-ChatLocale/
+studiolo/
 ├── docs.py               documenti grandi: pagine, parti, ricerca per pagina
-├── chat_locale.py        finestra, ponte JS↔Python, motore, strumenti, esecuzione codice, PDF
+├── studiolo.py        finestra, ponte JS↔Python, motore, strumenti, esecuzione codice, PDF
 ├── notes.py              indice e ricerca negli appunti (BM25)
 ├── stt.py                dettatura con il Whisper di Alpaca (riserva)
 ├── voice.py              voce: processo Piper/Whisper, conversazione a mani libere (rilevamento della voce)
-├── voice_worker.py       gira nell'ambiente chatlocale-voice: faster-whisper + Piper
+├── voice_worker.py       gira nell'ambiente studiolo-voice: faster-whisper + Piper
 ├── agent_tools.py        strumenti della modalità agente (file, comandi, annulla)
 ├── models_mgr.py         gestione modelli e motore (scarica, elimina, indipendenza da Alpaca, aggiornamenti)
 ├── research.py           ricerca approfondita
@@ -490,14 +495,13 @@ ChatLocale/
 │   ├── notes_vectors.bin vettori degli appunti per la ricerca per significato (si ricrea da solo)
 │   └── ollama.log        log del motore
 ├── icon.svg              logo ("Vortice")
-├── loghi/               le altre proposte di logo: per cambiarlo copiane uno sopra icon.svg
-└── it.omenspace.ChatLocale.desktop   lanciatore per il menu delle app
+└── io.github.has2903.Studiolo.desktop   lanciatore per il menu delle app
 ```
 
 ### Lanciatore nel menu
 Il file `.desktop` va copiato una volta tra le applicazioni di sistema:
 
-    sudo cp ~/Progetti/ChatLocale/it.omenspace.ChatLocale.desktop /usr/share/applications/
+    sudo cp ~/Progetti/studiolo/io.github.has2903.Studiolo.desktop /usr/share/applications/
 
 Se sposti la cartella, aggiorna i percorsi `Exec=` e `Icon=` in quel file e ricopialo.
 
@@ -506,7 +510,7 @@ L'app non ha percorsi scritti nel codice, quindi la cartella si può spostare do
 1. Chiudi l'app prima di spostarla: le chat si salvano dentro `data/`.
 2. Correggi `Exec=` e `Icon=` nel file `.desktop`, poi esegui:
 
-       sudo cp <nuova-cartella>/it.omenspace.ChatLocale.desktop /usr/share/applications/
+       sudo cp <nuova-cartella>/io.github.has2903.Studiolo.desktop /usr/share/applications/
        sudo update-desktop-database /usr/share/applications
 
 3. **Esci e rientra nella sessione**: finché non lo fai, GNOME continua ad aprire il vecchio percorso e a mostrare la vecchia icona.
@@ -518,7 +522,7 @@ I modelli sono in `extra/searxng/`:
     sed -i "s/CAMBIAMI/$(openssl rand -hex 32)/" searxng/settings.yml
     mkdir -p ~/.config/containers/systemd && cp extra/searxng/searxng.container ~/.config/containers/systemd/
 
-Se la cartella dell'app non è `~/Progetti/ChatLocale`, correggi la riga `Volume=` di `searxng.container`.
+Se la cartella dell'app non è `~/Progetti/studiolo`, correggi la riga `Volume=` di `searxng.container`.
 Poi `podman pull docker.io/searxng/searxng:latest`, `systemctl --user daemon-reload` e
 `systemctl --user start searxng`.
 
@@ -533,30 +537,30 @@ Basta copiare `data/`. Tutto il resto si può ricreare. `imagegen/models` si pu�
 
 ## 5. Portarla su un altro PC
 
-Chat Locale funziona su **Linux** con GNOME o con un desktop simile. Non gira su Windows né su macOS.
+Studiolo funziona su **Linux** con GNOME o con un desktop simile. Non gira su Windows né su macOS.
 La cartella è autonoma, quindi basta copiarla. Prima però serve installare alcune cose sul nuovo PC.
 
 ### Il modo veloce: ⤴ Condividi + installa.sh
-In **Impostazioni → Condividi l'app → ⤴ Condividi** l'app prepara in Scaricati `ChatLocale-AAAA-MM-GG.tar.gz`
+In **Impostazioni → Condividi l'app → ⤴ Condividi** l'app prepara in Scaricati `Studiolo-AAAA-MM-GG.tar.gz`
 (circa 50 MB) con **solo il necessario**: il programma, `installa.sh`, i programmi per le immagini e la configurazione
 di SearXNG con una chiave segreta nuova. **Non** contiene `data/` (chat, ricordi, impostazioni, chiavi), i modelli,
 le immagini di documentazione fatte con le tue chat né percorsi della tua cartella personale (codice in `share.py`).
 
 Chi lo riceve:
 
-    tar -xzf ChatLocale-*.tar.gz && cd ChatLocale && ./installa.sh
+    tar -xzf Studiolo-*.tar.gz && cd studiolo && ./installa.sh
 
 `installa.sh` (Fedora con dnf, Ubuntu/Debian con apt) installa i pacchetti, scarica l'ultimo motore Ollama in
-`~/.local/share/chat-locale/ollama`, crea l'ambiente della voce con micromamba (chiede conferma), sceglie il modello
+`~/.local/share/studiolo/ollama`, crea l'ambiente della voce con micromamba (chiede conferma), sceglie il modello
 adatto alla scheda video (gemma4:26b da 12 GB in su, e4b da 8 GB, e2b sotto) e lo scarica se vuoi, scarica i modelli per
-le immagini se la scheda li regge (facoltativo, 6,3 GB) e aggiunge Chat Locale al menu. Si può rilanciare: salta quello
+le immagini se la scheda li regge (facoltativo, 6,3 GB) e aggiunge Studiolo al menu. Si può rilanciare: salta quello
 che c'è già. SearXNG non viene installato (la ricerca web usa DuckDuckGo o una chiave Tavily).
 
 I passi qui sotto sono il modo manuale, o per portare anche i tuoi dati.
 
 ### 1. Cosa copiare
-- **Tutta la cartella `ChatLocale/`** (6,4 GB) su chiavetta o disco esterno, oppure in rete con
-  `rsync -a ~/Progetti/ChatLocale/ utente@altro-pc:~/Progetti/ChatLocale/`.
+- **Tutta la cartella `studiolo/`** (6,4 GB) su chiavetta o disco esterno, oppure in rete con
+  `rsync -a ~/Progetti/studiolo/ utente@altro-pc:~/Progetti/studiolo/`.
 - Per risparmiare spazio puoi non copiare `imagegen/models/` e riscaricare i modelli (vedi §4, Backup).
 - **Attenzione alla privacy:** `data/` contiene le tue chat, i ricordi e le immagini. Se il PC non è tuo,
   oppure dai l'app a qualcun altro, copia la cartella **senza `data/`**. L'app la ricrea vuota al primo avvio.
@@ -578,12 +582,12 @@ A cosa serve ciascuno:
 | poppler-utils | leggere i PDF | i PDF non si allegano |
 | bubblewrap | Python di gemma, in isolamento | gemma non può eseguire codice |
 | espeak-ng | 🔊 Leggi | niente lettura ad alta voce |
-| micromamba + ambiente chatlocale-voice | voce naturale, conversazione, dettatura senza Alpaca | vedi "Voce" nella parte 3 |
+| micromamba + ambiente studiolo-voice | voce naturale, conversazione, dettatura senza Alpaca | vedi "Voce" nella parte 3 |
 | tesseract + lingua ita | PDF scansionati | usa le immagini delle pagine al posto del testo |
 
 ### 3. Il motore e i modelli
 **Strada più semplice: Alpaca.** Installa Alpaca da Flathub (`flatpak install flathub com.jeffser.Alpaca`), aprilo una
-volta e scarica gemma4 (per esempio `gemma4:12b` se la scheda video ha meno di 12 GB). Chat Locale trova da sola sia
+volta e scarica gemma4 (per esempio `gemma4:12b` se la scheda video ha meno di 12 GB). Studiolo trova da solo sia
 il motore sia i modelli. La dettatura usa il Whisper di Alpaca: copia anche `~/.var/app/com.jeffser.Alpaca/data/whisper/small.pt`
 dal vecchio PC nella stessa cartella del nuovo. È circa 460 MB e dà la qualità migliore in italiano.
 
@@ -596,10 +600,10 @@ Serve una scheda video con almeno 8 GB di memoria e i driver Vulkan, che di soli
 Immagini diventa grigio, oppure la generazione dà un errore.
 
 ### 5. Lanciatore e impostazioni
-1. Apri `it.omenspace.ChatLocale.desktop` con un editor di testo. Nelle righe `Exec=` e `Icon=` sostituisci
-   `~/Progetti/ChatLocale` con il nuovo percorso, poi:
+1. Apri `io.github.has2903.Studiolo.desktop` con un editor di testo. Nelle righe `Exec=` e `Icon=` sostituisci
+   `~/Progetti/studiolo` con il nuovo percorso, poi:
 
-       sudo cp ChatLocale/it.omenspace.ChatLocale.desktop /usr/share/applications/
+       sudo cp studiolo/io.github.has2903.Studiolo.desktop /usr/share/applications/
        sudo update-desktop-database /usr/share/applications
 
 2. Apri l'app e, in **Impostazioni**, controlla "Interprete Python" e "Cartelle degli appunti", che contengono percorsi
@@ -617,7 +621,7 @@ Immagini diventa grigio, oppure la generazione dà un errore.
 | Gemma dice di aver generato un'immagine ma non si vede | corretto l'8 dicembre 2026 (vedi §3, "Come funzionano gli strumenti"); se ricapita, chiedi "generala davvero" |
 | La ricerca su internet dice "verifica anti-robot" | DuckDuckGo limita chi fa molte ricerche ravvicinate: aspetta qualche minuto e riprova, oppure metti una chiave Tavily nelle Impostazioni |
 | La generazione di immagini dà errore di memoria | chiudi altri programmi che usano la GPU (giochi, Blender) e riprova |
-| Un modello nuovo non compare | scaricalo in Alpaca, poi torna su Chat Locale: la lista si aggiorna |
+| Un modello nuovo non compare | scaricalo in Alpaca, poi torna su Studiolo: la lista si aggiorna |
 | La dettatura non parte | serve il microfono attivo in PipeWire, e il modello Whisper in `~/.var/app/com.jeffser.Alpaca/data/whisper/` |
 | Gemma non trova nei miei appunti | controlla le cartelle nelle Impostazioni e premi "Aggiorna indice"; prova parole chiave diverse |
 | Super+A non apre l'app, o mostra il logo vecchio, dopo averla spostata | ricopia il `.desktop` (vedi §4), poi `sudo update-desktop-database /usr/share/applications` ed esci e rientra nella sessione. GNOME Shell tiene in memoria il vecchio lanciatore e la vecchia icona finché non rientri |

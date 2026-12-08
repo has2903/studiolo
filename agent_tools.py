@@ -1,7 +1,7 @@
 """Modalità agente: gemma lavora sui file di UNA cartella scelta dall'utente.
 
 Leggere, elencare e cercare sono liberi; scrivere, modificare e lanciare comandi passano dall'approvazione
-dell'utente (chat_locale.py). Ogni percorso viene risolto dentro la cartella: niente ../ né link che escono.
+dell'utente (studiolo.py). Ogni percorso viene risolto dentro la cartella: niente ../ né link che escono.
 Nessuna libreria esterna.
 """
 import codecs

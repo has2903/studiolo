@@ -1,12 +1,12 @@
-# SearXNG per Chat Locale (riserva per la ricerca web). Parte da solo al login.
+# SearXNG per Studiolo (riserva per la ricerca web). Parte da solo al login.
 [Unit]
-Description=SearXNG locale per Chat Locale
+Description=SearXNG locale per Studiolo
 
 [Container]
 ContainerName=searxng
 Image=docker.io/searxng/searxng:latest
 PublishPort=127.0.0.1:8888:8080
-Volume=%h/Progetti/ChatLocale/searxng:/etc/searxng:Z
+Volume=%h/Progetti/studiolo/searxng:/etc/searxng:Z
 Environment=SEARXNG_BASE_URL=http://127.0.0.1:8888/
 
 [Service]

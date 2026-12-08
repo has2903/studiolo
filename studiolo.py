@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chat Locale: client leggero per Ollama (GTK4 + WebKitGTK).
+"""Studiolo: client leggero per Ollama (GTK4 + WebKitGTK).
 
 L'interfaccia è HTML/JS (web/), il Python fa da ponte:
   - avvia/ferma il motore Ollama (quello scaricato da Alpaca),
@@ -43,7 +43,7 @@ import share  # noqa: E402
 import docs as docmod  # noqa: E402
 import voice as voicemod  # noqa: E402
 
-APP_ID = "it.omenspace.ChatLocale"
+APP_ID = "io.github.has2903.Studiolo"
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 DATA = ROOT / "data"
@@ -53,10 +53,10 @@ SETTINGS_FILE = DATA / "settings.json"
 ALPACA_DATA = Path.home() / ".var/app/com.jeffser.Alpaca/data"
 DEFAULTS = {
     "host": "http://127.0.0.1:11435",
-    # motore e modelli: quelli dell'app (~/.local/share/chat-locale) se ci sono, altrimenti quelli di Alpaca
-    "ollama_bin": str(next((p for p in (Path.home() / ".local/share/chat-locale/ollama/bin/ollama",)
+    # motore e modelli: quelli dell'app (~/.local/share/studiolo) se ci sono, altrimenti quelli di Alpaca
+    "ollama_bin": str(next((p for p in (models_mgr.APP_ENGINE / "bin/ollama",)
                             if p.exists()), ALPACA_DATA / "ollama_installation/bin/ollama")),
-    "models_dir": str(next((p for p in (Path.home() / ".local/share/chat-locale/models",) if p.is_dir()),
+    "models_dir": str(next((p for p in (models_mgr.APP_MODELS,) if p.is_dir()),
                            ALPACA_DATA / ".ollama/models")),
     "model": "gemma4:26b",
     "system_prompt": "",
@@ -161,12 +161,12 @@ UI_EN = {
     "Impostazioni salvate": "Settings saved",
     "Impossibile leggere i modelli: {e}": "Could not read the models: {e}",
     "Impossibile eliminare: {e}": "Could not delete: {e}",
-    "Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca.": "Done: Chat Locale now uses its own engine and models, without Alpaca.",
+    "Fatto: Studiolo ora usa il suo motore e i suoi modelli, senza Alpaca.": "Done: Studiolo now uses its own engine and models, without Alpaca.",
     "Motore aggiornato a Ollama {tag}.": "Engine updated to Ollama {tag}.",
     "Aggiornamento non riuscito: {e}": "Update failed: {e}",
     "Piper non disponibile ({e}): uso espeak": "Piper not available ({e}): using espeak",
     "espeak-ng non installato": "espeak-ng not installed",
-    "manca l'ambiente della voce (chatlocale-voice): vedi README": "the voice environment (chatlocale-voice) is missing: see README",
+    "manca l'ambiente della voce (studiolo-voice): vedi README": "the voice environment (studiolo-voice) is missing: see README",
     "nessuna voce Piper: scaricane una in Impostazioni → Voce che legge": "no Piper voice: download one in Settings → Reading voice",
     "\n\n*(troppi passaggi con gli strumenti: interrotto)*": "\n\n*(too many tool steps: stopped)*",
     "pagine non valide (il documento ne ha {total})": "invalid pages (the document has {total})",
@@ -349,7 +349,7 @@ class Engine:
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Chat Locale")
+        super().__init__(application=app, title="Studiolo")
         self.set_default_size(1200, 850)
         self.settings = load_settings()
         self.engine = Engine(self.settings)
@@ -384,7 +384,7 @@ class Window(Adw.ApplicationWindow):
         self.view.load_uri((WEB / "index.html").as_uri() + "?lang=" + str(self.settings.get("ui_lang") or "it"))
         # barra della finestra con i pulsanti chiudi / riduci / ingrandisci
         header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="Chat Locale"))
+        header.set_title_widget(Adw.WindowTitle(title="Studiolo"))
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(header)
         toolbar.set_content(self.view)
@@ -642,7 +642,7 @@ class Window(Adw.ApplicationWindow):
                 self.settings.update(new)
                 save_json(SETTINGS_FILE, self.settings)
                 self._restart_engine(log)
-                self.send("engine_job", text=self.ui("Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca."), done=True)
+                self.send("engine_job", text=self.ui("Fatto: Studiolo ora usa il suo motore e i suoi modelli, senza Alpaca."), done=True)
             except Exception as e:
                 self.send("engine_job", text=self._engine_text(f"Non riuscito: {e}"), done=True, error=True)
             self.do_models_info({})
@@ -978,7 +978,7 @@ class Window(Adw.ApplicationWindow):
     # ---------- 🎙 conversazione a voce a mani libere ----------
     def do_conv_start(self, msg):
         if not voicemod.available():
-            self.send("conv", state="errore", error=self.ui("manca l'ambiente della voce (chatlocale-voice): vedi README"))
+            self.send("conv", state="errore", error=self.ui("manca l'ambiente della voce (studiolo-voice): vedi README"))
             return
         if self.conv and self.conv.running:
             return
@@ -2744,7 +2744,7 @@ Al massimo circa {words} parole."""
     def exec_code(self, lang, code, on_line, key, sandbox=False, timeout=120.0, interactive=False):
         """Esegue codice in una cartella temporanea. Ritorna (exit code, immagini prodotte)."""
         fname, cmd = self.RUNNERS[lang]
-        work = Path(tempfile.mkdtemp(prefix="chatlocale-run-"))
+        work = Path(tempfile.mkdtemp(prefix="studiolo-run-"))
         src = work / fname
         extra_env = {}
         if lang in ("python", "py") and ("matplotlib" in code or "pyplot" in code):
@@ -2877,7 +2877,7 @@ Al massimo circa {words} parole."""
         save_json(SETTINGS_FILE, self.settings)
         self.send("pdf_study", path=path, name=Path(path).name, title=title, pages=pages)
 
-    PDF_CACHE = Path(tempfile.gettempdir()) / "chat-locale-pdf"
+    PDF_CACHE = Path(tempfile.gettempdir()) / "studiolo-pdf"
 
     def do_pdf_study_page(self, msg):
         """Immagine di una pagina (PNG come data URL), resa con pdftoppm e tenuta in cache."""
@@ -3031,7 +3031,7 @@ Al massimo circa {words} parole."""
 
     def _scanned_pdf(self, pdf):
         """Ritorna (testo OCR, immagini base64, errore)."""
-        with tempfile.TemporaryDirectory(prefix="chatlocale-pdf-") as d:
+        with tempfile.TemporaryDirectory(prefix="studiolo-pdf-") as d:
             tess = shutil.which("tesseract")
             dpi = "200" if tess else "110"
             try:

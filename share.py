@@ -28,14 +28,14 @@ def _files():
 
 def make_package(dest_dir: Path, progress=None):
     dest_dir.mkdir(parents=True, exist_ok=True)
-    out = dest_dir / f"ChatLocale-{time.strftime('%Y-%m-%d')}.tar.gz"
+    out = dest_dir / f"Studiolo-{time.strftime('%Y-%m-%d')}.tar.gz"
     files = list(_files())
     total = sum(p.stat().st_size for p, _ in files)
     done = 0
     tmp = out.with_suffix(".part")
     with tarfile.open(tmp, "w:gz", compresslevel=6) as tar:
         for p, rel in files:
-            info = tar.gettarinfo(str(p), arcname=str(Path("ChatLocale") / rel))
+            info = tar.gettarinfo(str(p), arcname=str(Path("Studiolo") / rel))
             info.uid = info.gid = 0
             info.uname = info.gname = ""
             if rel.as_posix() == "installa.sh" or rel.parts[0] == "imagegen" and rel.parts[1:2] == ("bin",) and p.stat().st_mode & 0o111:

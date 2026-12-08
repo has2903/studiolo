@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Installa Chat Locale su questo PC (Linux x86_64: Fedora, oppure Ubuntu/Debian recenti).
+# Installa Studiolo su questo PC (Linux x86_64: Fedora, oppure Ubuntu/Debian recenti).
 # Uso: dalla cartella estratta, ./installa.sh
 # Fa tutto da solo e chiede conferma solo per i passi lunghi. Si può rilanciare: salta quello che c'è già.
 set -euo pipefail
 
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOME_APP="$HOME/.local/share/chat-locale"
+HOME_APP="$HOME/.local/share/studiolo"
+if [[ -d "$HOME/.local/share/chat-locale" && ! -d "$HOME_APP" ]]; then HOME_APP="$HOME/.local/share/chat-locale"; fi   # nome vecchio dell'app
 ENGINE="$HOME_APP/ollama"
 MODELS="$HOME_APP/models"
 MAMBA_ROOT="$HOME/micromamba"
-VOICE_ENV="$MAMBA_ROOT/envs/chatlocale-voice"
+VOICE_ENV="$MAMBA_ROOT/envs/studiolo-voice"
+if [[ -x "$MAMBA_ROOT/envs/chatlocale-voice/bin/python" && ! -d "$VOICE_ENV" ]]; then VOICE_ENV="$MAMBA_ROOT/envs/chatlocale-voice"; fi
 PORT=11435
 
 b() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -53,7 +55,7 @@ elif ask "Installo la voce? (circa 650 MB; senza, la lettura usa espeak e la det
     curl -fLs https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C "$HOME/.local" bin/micromamba
     MM="$HOME/.local/bin/micromamba"
   fi
-  "$MM" create -y -r "$MAMBA_ROOT" -n chatlocale-voice -c conda-forge python=3.12
+  "$MM" create -y -r "$MAMBA_ROOT" -n studiolo-voice -c conda-forge python=3.12
   "$VOICE_ENV/bin/pip" install --no-cache-dir faster-whisper piper-tts
   ok "voce installata (il modello Whisper, 1,6 GB, si scarica al primo uso; le voci da Impostazioni)"
 fi
@@ -116,11 +118,11 @@ fi
 
 b "6. Lanciatore nel menu delle applicazioni"
 mkdir -p "$HOME/.local/share/applications"
-DESK="$APP/it.omenspace.ChatLocale.desktop"; [[ -f "$DESK" ]] || DESK="$APP/extra/it.omenspace.ChatLocale.desktop.in"
-sed -e "s|^Exec=.*|Exec=/usr/bin/python3 $APP/chat_locale.py|" -e "s|^Icon=.*|Icon=$APP/icon.svg|" \
-  "$DESK" > "$HOME/.local/share/applications/it.omenspace.ChatLocale.desktop"
-ok "\"Chat Locale\" è nel menu"
+DESK="$APP/io.github.has2903.Studiolo.desktop"; [[ -f "$DESK" ]] || DESK="$APP/extra/io.github.has2903.Studiolo.desktop.in"
+sed -e "s|^Exec=.*|Exec=/usr/bin/python3 $APP/studiolo.py|" -e "s|^Icon=.*|Icon=$APP/icon.svg|" \
+  "$DESK" > "$HOME/.local/share/applications/io.github.has2903.Studiolo.desktop"
+ok "\"Studiolo\" è nel menu"
 
 b "Fatto!"
-echo "   Apri Chat Locale dal menu (oppure: python3 $APP/chat_locale.py)."
+echo "   Apri Studiolo dal menu (oppure: python3 $APP/studiolo.py)."
 echo "   Dentro l'app, 📖 Guida spiega ogni funzione con esempi."

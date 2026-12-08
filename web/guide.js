@@ -187,7 +187,7 @@ appena ha finito (10-30 secondi).`, ex: [] },
   { id: "share", icon: "⤴", title: "Condividere l'app", text: `
 Impostazioni → **⤴ Condividi** prepara in Scaricati un archivio (circa 50 MB) con solo il programma e l'installatore:
 **niente chat, ricordi, impostazioni o chiavi**. Chi lo riceve (serve Linux, Fedora o Ubuntu recente) lo estrae e lancia
-\`./installa.sh\`: installa tutto, sceglie il modello giusto per la sua scheda video e mette Chat Locale nel menu.`, ex: [] },
+\`./installa.sh\`: installa tutto, sceglie il modello giusto per la sua scheda video e mette Studiolo nel menu.`, ex: [] },
 
   { id: "settings", icon: "⚙", title: "Impostazioni", text: `
 Prompt di sistema, temperatura, lunghezza del contesto, cartelle degli appunti, voce che legge, lingua della

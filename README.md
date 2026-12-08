@@ -1,6 +1,11 @@
-# Chat Locale
+# Studiolo
+
+**A private AI study room on your own computer: chat with local LLMs, read and compare your PDFs and papers, offline.**
 
 *English · [Italiano](README.it.md)*
+
+> In the Italian Renaissance a *studiolo* was a small private room for study, lined with books.
+> This app is the same idea: your documents and an AI that runs on your GPU, and nothing leaves the room.
 
 A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux.
 No account and no cloud: chats, memories and documents stay in the app folder, and the model runs on your GPU.
@@ -73,16 +78,16 @@ mention each name, so answers like "which hardware appears in more than one pape
 ## Install
 
 ```bash
-git clone <this repository> ChatLocale
-cd ChatLocale
+git clone https://github.com/has2903/studiolo.git
+cd studiolo
 ./installa.sh
 ```
 
 The installer is re-runnable and asks before each long download. It installs the system packages, the Ollama
-engine in `~/.local/share/chat-locale/`, optionally the voice environment, a chat model chosen for your GPU,
+engine in `~/.local/share/studiolo/`, optionally the voice environment, a chat model chosen for your GPU,
 optionally the image models and the stable-diffusion.cpp binaries, and a launcher in the applications menu.
 
-Then open **Chat Locale** from the menu, or run `python3 chat_locale.py`.
+Then open **Studiolo** from the menu, or run `python3 studiolo.py`.
 
 The local SearXNG search engine is optional; the templates are in `extra/searxng/` (see the Italian README,
 "SearXNG su un altro PC").
@@ -90,7 +95,7 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 ## How it works
 
 ```
-┌──────────── GTK4 / libadwaita window (chat_locale.py) ──────────────┐
+┌──────────── GTK4 / libadwaita window (studiolo.py) ──────────────┐
 │  WebKitGTK: the whole UI is a local web page (web/)                 │
 │     app.js ──postMessage──► Python ──evaluate_javascript──► app.js  │
 └───────┬──────────────┬──────────────┬──────────────┬────────────────┘
@@ -109,7 +114,7 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 
 | File | Role |
 |---|---|
-| `chat_locale.py` | window, bridge, chat loop, tools, plans, document pipelines |
+| `studiolo.py` | window, bridge, chat loop, tools, plans, document pipelines |
 | `docs.py` | document store, page splitting, keyword search, shared names across papers |
 | `agent_tools.py` | agent mode file and command tools, confined to the chosen folder |
 | `notes.py` | notes index and hybrid search |
