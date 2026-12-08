@@ -1,4 +1,6 @@
 "use strict";
+translateDom(document.body);
+const GUIDE_L = LANG === "en" && typeof GUIDE_EN !== "undefined" ? GUIDE_EN : GUIDE;
 /* Chat Locale: interfaccia. Il backend Python risponde tramite window.fromBackend(). */
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -44,22 +46,22 @@ const AGENT_HINT = (root) => `
   I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili.`;
 
 const MODES = {
-  generale: { name: "Generale", prompt: "" },
-  tutor: { name: "Tutor di matematica", prompt: `
+  generale: { name: tr("Generale"), prompt: "" },
+  tutor: { name: tr("Tutor di matematica"), prompt: `
 Modalità TUTOR: spiega passo per passo come a uno studente di ingegneria. Mostra i passaggi intermedi in LaTeX, verifica i calcoli numerici con run_python quando possibile, evidenzia gli errori tipici e alla fine fai un breve riassunto e proponi un esercizio simile (senza soluzione, a meno che venga chiesta).` },
-  programmatore: { name: "Programmatore", prompt: `
+  programmatore: { name: tr("Programmatore"), prompt: `
 Modalità PROGRAMMATORE: risposte concise e tecniche. Codice completo e funzionante in blocchi con il linguaggio indicato, niente pezzi omessi. Spiega solo l'essenziale, segnala bug, casi limite e complessità. Se puoi, prova il codice con run_python prima di consegnarlo.` },
-  studio: { name: "Studio dagli appunti", prompt: `
+  studio: { name: tr("Studio dagli appunti"), prompt: `
 Modalità STUDIO: prima di rispondere cerca SEMPRE negli appunti dell'utente con search_notes (anche più ricerche con parole diverse). Basa la risposta su quello che trovi, cita i file, e di' chiaramente cosa non è negli appunti.` },
-  traduttore: { name: "Traduttore", prompt: `
+  traduttore: { name: tr("Traduttore"), prompt: `
 Modalità TRADUTTORE: traduci il testo dell'utente (italiano↔inglese, o nella lingua che chiede) in modo fedele e naturale, mantenendo formattazione, formule e terminologia tecnica. Nessun commento, solo la traduzione.` },
-  sviluppatore: { name: "Sviluppatore (agente)", tools: { "tools-toggle": true, "web-toggle": true, "ask-toggle": true,
+  sviluppatore: { name: tr("Sviluppatore (agente)"), tools: { "tools-toggle": true, "web-toggle": true, "ask-toggle": true,
     "agent-toggle": true, "notes-toggle": false, "images-toggle": false }, prompt: `
 Ruolo SVILUPPATORE: lavori come un programmatore esperto sul progetto nella cartella di lavoro. Prima capisci il progetto
 (struttura, file principali, come si compila e si prova), poi fai modifiche piccole, verifichi con run_command (compila,
 esegui, test) e correggi finché funziona. Se la richiesta è ambigua chiedi con ask_user. Alla fine: cosa hai cambiato,
 in quali file, e il comando per provarlo.` },
-  revisore: { name: "Revisore testi", prompt: `
+  revisore: { name: tr("Revisore testi"), prompt: `
 Modalità REVISORE: correggi grammatica, punteggiatura, stile e chiarezza del testo dell'utente mantenendone il senso. Mostra prima il testo corretto, poi un elenco breve delle modifiche principali.` },
 };
 
@@ -93,14 +95,14 @@ const ICON = {
   dots: '<svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/></svg>',
 };
 const SUGGESTIONS = [
-  ["Spiegami", "la decomposizione SVD con un esempio numerico"],
-  ["Disegna", "una città futuristica al tramonto, stile illustrazione"],
-  ["Scrivi in Python", "una simulazione di un pendolo con grafico"],
-  ["Riassumi", "i miei appunti sulle trasformazioni SE(2)"],
+  [tr("Spiegami"), tr("la decomposizione SVD con un esempio numerico")],
+  [tr("Disegna"), tr("una città futuristica al tramonto, stile illustrazione")],
+  [tr("Scrivi in Python"), tr("una simulazione di un pendolo con grafico")],
+  [tr("Riassumi"), tr("i miei appunti sulle trasformazioni SE(2)")],
 ];
 function emptyHtml() {
-  return `<div class="empty"><img class="empty-logo" src="../icon.svg" alt=""><h1>Di cosa hai bisogno?</h1>` +
-    `<p>Tutto gira sul tuo PC: formule, codice eseguibile, appunti, immagini.</p><div class="suggest">` +
+  return L`<div class="empty"><img class="empty-logo" src="../icon.svg" alt=""><h1>Di cosa hai bisogno?</h1>` +
+    L`<p>Tutto gira sul tuo PC: formule, codice eseguibile, appunti, immagini.</p><div class="suggest">` +
     SUGGESTIONS.map(([a, b]) => `<button class="sugg" data-text="${esc(a + " " + b)}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`).join("") +
     `</div></div>`;
 }
@@ -181,11 +183,11 @@ marked.use({
       const btn = (act, label, cls = "") => `<button data-act="${act}" class="${cls}">${label}</button>`;
       return `<div class="codeblock" data-lang="${esc(lang)}" data-kind="${kind}"><div class="bar">` +
         `<span class="lang">${esc(lang || "testo")}</span>` +
-        (kind ? btn("toggle", "Codice") : "") +
-        (kind === "html" || DOC_LANGS.has(lang) ? btn("preview", "Anteprima") : "") +
-        (kind === "html" || kind === "svg" ? btn("panel", "⧉ Pannello") : "") +
-        btn("edit", "✎ Modifica") + btn("copy", "Copia") + btn("save", "Salva") +
-        (RUNNABLE.has(lang) ? btn("run", "▶ Esegui", "run") : "") +
+        (kind ? btn("toggle", tr("Codice")) : "") +
+        (kind === "html" || DOC_LANGS.has(lang) ? btn("preview", tr("Anteprima")) : "") +
+        (kind === "html" || kind === "svg" ? btn("panel", tr("⧉ Pannello")) : "") +
+        btn("edit", tr("✎ Modifica")) + btn("copy", tr("Copia")) + btn("save", tr("Salva")) +
+        (RUNNABLE.has(lang) ? btn("run", tr("▶ Esegui"), "run") : "") +
         `</div><pre><code class="hljs">${hl}</code></pre></div>`;
     },
   },
@@ -269,7 +271,7 @@ async function finalizeBlocks(root) {
       } catch (e) {
         const prev = document.createElement("div");
         prev.className = "preview katex-error";
-        prev.textContent = "Diagramma Mermaid non valido: " + (e.message || e);
+        prev.textContent = tr("Diagramma Mermaid non valido: ") + (e.message || e);
         block.insertBefore(prev, $(":scope > pre", block));
       }
     }
@@ -297,7 +299,7 @@ function messageEl(m, index) {
 function contentHtml(m, streaming) {
   let html = "";
   if (m.thinking?.trim()) {
-    html += `<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>Ragionamento</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>`;
+    html += L`<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>Ragionamento</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>`;
   }
   let body = renderMarkdown((m.content || "").replace(FAKE_TOOL_RE, "\n\n"));
   if (m.steps?.length) {
@@ -318,11 +320,11 @@ function fillMessage(el, m, streaming) {
     for (const a of m.attachments || []) {
       if (a.mime?.startsWith("image/")) html += `<img class="attached" src="data:${a.mime};base64,${a.data}" alt="${esc(a.name)}">`;
     }
-    if (m.pdf) html += `<button class="pdf-chip" data-pdfgo="${m.pdf.page}" data-path="${esc(m.pdf.path || "")}" title="Torna a questa pagina">📄 ${esc(m.pdf.name)} · pag. ${m.pdf.page}</button>`;
+    if (m.pdf) html += L`<button class="pdf-chip" data-pdfgo="${m.pdf.page}" data-path="${esc(m.pdf.path || "")}" title="Torna a questa pagina">📄 ${esc(m.pdf.name)} · pag. ${m.pdf.page}</button>`;
   }
   if (m.alt) {
     html += `<div class="compare"><div class="col"><div class="col-head">${esc(m.model || "")}${speed(m)}</div>${contentHtml(m, streaming === true)}</div>` +
-      `<div class="col"><div class="col-head">${esc(m.alt.model)}${speed(m.alt)}<button data-mact="drop-alt" title="Chiudi il confronto">✕</button><button data-mact="use-alt" title="Tieni questa risposta">Usa questa</button></div>${contentHtml(m.alt, streaming === "alt")}</div></div>`;
+      L`<div class="col"><div class="col-head">${esc(m.alt.model)}${speed(m.alt)}<button data-mact="drop-alt" title="Chiudi il confronto">✕</button><button data-mact="use-alt" title="Tieni questa risposta">Usa questa</button></div>${contentHtml(m.alt, streaming === "alt")}</div></div>`;
   } else {
     html += contentHtml(m, !!streaming);
   }
@@ -334,11 +336,11 @@ function fillMessage(el, m, streaming) {
   if (m.role === "assistant") {
     if (m.model && !m.alt) parts.push(`<span>${esc(m.model)}${speed(m)}</span>`);
     if (m.stopped) parts.push(`<span>interrotta</span>`);
-    parts.push(`<button data-mact="copy">Copia</button><button data-mact="speak">${speaking === m ? "■ Ferma" : "🔊 Leggi"}</button><button data-mact="regen">Rigenera</button><button data-mact="compare" title="Fai la stessa domanda a un altro modello">⇄ Confronta</button>`);
+    parts.push(L`<button data-mact="copy">Copia</button><button data-mact="speak">${speaking === m ? tr("■ Ferma") : tr("🔊 Leggi")}</button><button data-mact="regen">Rigenera</button><button data-mact="compare" title="Fai la stessa domanda a un altro modello">⇄ Confronta</button>`);
   } else {
-    parts.push(`<button data-mact="copy">Copia</button><button data-mact="edit">Modifica</button>`);
+    parts.push(L`<button data-mact="copy">Copia</button><button data-mact="edit">Modifica</button>`);
   }
-  parts.push(`<button data-mact="delete">Elimina</button>`);
+  parts.push(L`<button data-mact="delete">Elimina</button>`);
   meta.innerHTML = parts.join("");
   finalizeBlocks(bubble);
   decorateVersions(bubble, m);
@@ -351,18 +353,19 @@ function planStepHtml(st) {
   const items = st.plan || [];
   const done = items.filter((p) => p.status === "done").length;
   const running = st.code === undefined;
-  const word = st.kind === "doc" ? "parti" : "passi";
-  const status = running ? `${done} di ${items.length} ${word}` : st.code ? `interrotto · ${done} di ${items.length}` : `${items.length} ${word} completat${st.kind === "doc" ? "e" : "i"}`;
-  const head = st.kind === "doc" ? "📄" : st.kind === "papers" ? "📚" : st.title === "Documento" ? "📝" : "📋";
-  return `<div class="tool-step plan"><div class="plan-head">${head} <b>${esc(st.title || "Piano")}</b> <span class="muted">${status}</span>` +
+  const word = st.kind === "doc" ? tr("parti") : tr("passi");
+  const status = running ? L`${done} di ${items.length} ${word}` : st.code ? L`interrotto · ${done} di ${items.length}`
+    : `${items.length} ${word} ` + (st.kind === "doc" ? tr("completate") : tr("completati"));
+  const head = st.kind === "doc" ? "📄" : st.kind === "papers" ? "📚" : st.kind === "document" || st.title === "Documento" ? "📝" : "📋";
+  return `<div class="tool-step plan"><div class="plan-head">${head} <b>${esc(st.title || tr("Piano"))}</b> <span class="muted">${status}</span>` +
     `<div class="plan-goal muted">${esc(st.code_src || "")}</div></div><ol class="plan-list">` +
     items.map((p, n) => {
       const open = p.status === "running" || p.open;
       const body = p.sub ? `<div class="plan-sub">${contentHtml(p.sub, p.status === "running")}</div>` : "";
       return `<li class="plan-item ${p.status}"><details data-plan="${n}"${open ? " open" : ""}><summary>` +
         `<span class="pi-ico">${PLAN_ICON[p.status] || "○"}</span><span class="pi-title">${esc(p.title)}</span>` +
-        `<span class="muted small">${p.secs ? p.secs + " s" : p.status === "running" ? "in corso…" : ""}</span></summary>` +
-        `<div class="plan-brief"><b>${st.kind === "doc" ? "Cosa fa" : "Istruzioni del passo"}:</b> ${esc(p.brief || "")}</div>${body}` +
+        `<span class="muted small">${p.secs ? p.secs + " s" : p.status === "running" ? tr("in corso…") : ""}</span></summary>` +
+        `<div class="plan-brief"><b>${st.kind === "doc" ? tr("Cosa fa") : tr("Istruzioni del passo")}:</b> ${esc(p.brief || "")}</div>${body}` +
         (p.error ? `<div class="error">⚠ ${esc(p.error)}</div>` : "") + `</details></li>`;
     }).join("") + `</ol></div>`;
 }
@@ -381,61 +384,61 @@ function stepHtml(st, idx) {
   if (!st) return "";
   if (st.tool === "plan") return planStepHtml(st);
   if (st.tool === "image") {
-    const head = `🎨 gemma ha generato un'immagine`;
-    const prompt = `<div class="img-prompt" title="Prompt usato">${esc(st.code_src || "")}</div>`;
+    const head = L`🎨 gemma ha generato un'immagine`;
+    const prompt = L`<div class="img-prompt" title="Prompt usato">${esc(st.code_src || "")}</div>`;
     if (st.image) {
       const src = encodeURI("file://" + st.image.path);
       return `<div class="tool-step image"><div class="img-head">${head} <span class="muted">${st.image.secs} s · seed ${st.image.seed}</span>` +
-        `<span class="img-actions"><button data-img="save" data-path="${esc(st.image.path)}">Salva</button>` +
-        `<a href="${src}" title="Apri nel visualizzatore">Apri</a></span></div>` +
+        L`<span class="img-actions"><button data-img="save" data-path="${esc(st.image.path)}">Salva</button>` +
+        L`<a href="${src}" title="Apri nel visualizzatore">Apri</a></span></div>` +
         `<a class="img-link" href="${src}"><img src="${src}" alt="${esc(st.code_src || "")}"></a>${prompt}</div>`;
     }
-    if (st.code !== undefined) return `<div class="tool-step image"><div class="img-head">🎨 Generazione non riuscita <span class="muted">${esc(st.error || "")}</span></div>${prompt}</div>`;
+    if (st.code !== undefined) return L`<div class="tool-step image"><div class="img-head">🎨 Generazione non riuscita <span class="muted">${esc(st.error || "")}</span></div>${prompt}</div>`;
     const pct = st.progress ? Math.round(100 * st.progress[0] / st.progress[1]) : 0;
-    const label = st.progress ? `passo ${st.progress[0]}/${st.progress[1]}` : "carico il modello…";
-    return `<div class="tool-step image"><div class="img-head">🎨 Genero l'immagine… <span class="muted">${label}</span></div>` +
+    const label = st.progress ? `passo ${st.progress[0]}/${st.progress[1]}` : tr("carico il modello…");
+    return L`<div class="tool-step image"><div class="img-head">🎨 Genero l'immagine… <span class="muted">${label}</span></div>` +
       `<div class="img-progress"><div style="width:${pct}%"></div></div>${prompt}</div>`;
   }
-  if (st.tool === "memory") return `<div class="tool-step memory">🧠 Ricordato: «${esc(st.code_src)}»</div>`;
+  if (st.tool === "memory") return L`<div class="tool-step memory">🧠 Ricordato: «${esc(st.code_src)}»</div>`;
   if (st.tool === "ask") {
     const ans = st.answer ? `<span class="ask-answer">${mathText(st.answer)}</span>`
-      : st.code === undefined ? `<span class="muted">aspetto la tua risposta…</span>` : `<span class="muted">nessuna risposta</span>`;
+      : st.code === undefined ? L`<span class="muted">aspetto la tua risposta…</span>` : L`<span class="muted">nessuna risposta</span>`;
     return `<div class="tool-step ask-step"><span class="ask-q">❓ ${mathText(st.code_src)}</span>${ans}</div>`;
   }
   if (st.tool === "web") {
     const items = (st.results || []).map((r) => `<li><a href="${esc(r.url)}" title="${esc(r.url)}">${esc(r.title || r.url)}</a><small>${esc(hostOf(r.url))} · ${esc((r.snippet || "").slice(0, 200))}</small></li>`).join("");
-    const status = st.code === undefined ? "cerco…" : st.error ? "errore: " + esc(st.error) : st.results?.length ? `${st.results.length} risultati${st.via ? " · " + esc(st.via) : ""}` : "nessun risultato";
-    return `<div class="tool-step"><details><summary>🌐 gemma ha cercato su internet: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+    const status = st.code === undefined ? tr("cerco…") : st.error ? tr("errore:") + " " + esc(st.error) : st.results?.length ? L`${st.results.length} risultati${st.via ? " · " + esc(st.via) : ""}` : tr("nessun risultato");
+    return L`<div class="tool-step"><details><summary>🌐 gemma ha cercato su internet: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
   }
   if (st.tool === "page") {
     const r = st.results?.[0];
-    const status = st.code === undefined ? "leggo…" : st.error ? "non riuscita: " + esc(st.error) : "letta";
-    return `<div class="tool-step memory">📄 gemma ha letto&nbsp;<a href="${esc(r?.path || st.code_src)}" title="${esc(st.code_src)}">${esc(r?.title || st.code_src)}</a>&nbsp;<span class="muted">${status}</span></div>`;
+    const status = st.code === undefined ? tr("leggo…") : st.error ? tr("non riuscita: ") + esc(st.error) : "letta";
+    return L`<div class="tool-step memory">📄 gemma ha letto&nbsp;<a href="${esc(r?.path || st.code_src)}" title="${esc(st.code_src)}">${esc(r?.title || st.code_src)}</a>&nbsp;<span class="muted">${status}</span></div>`;
   }
   if (st.tool === "fs") return fsStepHtml(st, idx);
   if (st.tool === "research") return researchStepHtml(st);
   if (st.tool === "doc") {
     const status = st.code === undefined ? "…" : st.error ? esc(st.error) : "";
     if (st.fn === "read_document_pages")
-      return `<div class="tool-step memory">📄 gemma ha riletto&nbsp;<b>pag. ${esc(st.code_src)}</b>&nbsp;di «${esc(st.doc || "")}» <span class="muted">${status}</span></div>`;
+      return L`<div class="tool-step memory">📄 gemma ha riletto&nbsp;<b>pag. ${esc(st.code_src)}</b>&nbsp;di «${esc(st.doc || "")}» <span class="muted">${status}</span></div>`;
     const items = (st.results || []).map((r) => `<li><b>${r.doc && r.doc !== st.doc ? esc(r.doc) + ", " : ""}pag. ${r.page}</b><small>${esc(r.snippet.slice(0, 200))}…</small></li>`).join("");
     const pres = (st.presence || []).map((p) => `<li>${esc(p.replace(/^- /, ""))}</li>`).join("");
-    return `<div class="tool-step"><details><summary>🔎 gemma ha cercato in «${esc(st.doc || "")}»: «${esc(st.code_src)}» <span class="muted">${status || (st.results?.length ? st.results.length + " pagine" : "nessuna pagina")}</span></summary>${items ? `<ol>${items}</ol>` : ""}` +
-      (pres ? `<div class="muted small">Dove compaiono:</div><ul>${pres}</ul>` : "") + `</details></div>`;
+    return L`<div class="tool-step"><details><summary>🔎 gemma ha cercato in «${esc(st.doc || "")}»: «${esc(st.code_src)}» <span class="muted">${status || (st.results?.length ? st.results.length + " " + tr("pagine") : tr("nessuna pagina"))}</span></summary>${items ? `<ol>${items}</ol>` : ""}` +
+      (pres ? L`<div class="muted small">Dove compaiono:</div><ul>${pres}</ul>` : "") + `</details></div>`;
   }
   if (st.tool === "notes") {
     const items = (st.results || []).map((r) => {
       const name = r.path.split("/").pop();
       return `<li><a href="file://${encodeURI(r.path)}${r.page ? "#page=" + r.page : ""}" title="${esc(r.path)}">${esc(name)}${r.page ? ` · pag. ${r.page}` : ""}</a><small>${esc(r.snippet.replace(/\s+/g, " ").slice(0, 200))}…</small></li>`;
     }).join("");
-    const status = st.code === undefined ? "cerco…" : st.results?.length ? `${st.results.length} risultati` : "nessun risultato";
-    return `<div class="tool-step"><details><summary>📚 gemma ha cercato negli appunti: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+    const status = st.code === undefined ? tr("cerco…") : st.results?.length ? L`${st.results.length} risultati` : tr("nessun risultato");
+    return L`<div class="tool-step"><details><summary>📚 gemma ha cercato negli appunti: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
   }
-  const status = st.code === undefined ? "in esecuzione…" : st.code === 0 ? "✓" : `✗ codice ${st.code}`;
+  const status = st.code === undefined ? tr("in esecuzione…") : st.code === 0 ? "✓" : L`✗ codice ${st.code}`;
   const code = hljs.highlight(st.code_src || "", { language: "python", ignoreIllegals: true }).value;
   const out = esc(st.output || "");
   const imgs = (st.images || []).map((i) => `<img src="${i.src}" alt="${esc(i.name)}">`).join("");
-  return `<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 gemma ha eseguito Python <span class="muted">${status}</span></summary>` +
+  return L`<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 gemma ha eseguito Python <span class="muted">${status}</span></summary>` +
     `<pre><code class="hljs">${code}</code></pre>` + (out ? `<pre class="tool-out">${out}</pre>` : "") +
     `</details>${imgs ? `<div class="tool-imgs">${imgs}</div>` : ""}</div>`;
 }
@@ -460,7 +463,7 @@ function renderChat() {
 }
 
 function newChat() {
-  if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+  if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
   const wd = state.chat?.workdir || state.settings?.last_workdir;
   state.chat = { id: uid(), title: "", model: $("#model-select").value || state.settings.model,
     mode: $("#mode-select").value || state.settings.mode || "generale", messages: [] };
@@ -565,7 +568,7 @@ function assistantApi(m) {
             (st.presence?.length ? "\n\nDOVE COMPAIONO QUESTI NOMI:\n" + st.presence.join("\n") : "")
           : `(Testo delle pagine ${st.code_src} letto allora; per rivederlo richiama read_document_pages.)`;
       } else if (st.tool === "plan" && (st.kind === "doc" || st.kind === "papers")) {
-        args = st.kind === "papers" ? { documents: (st.plan || []).slice(0, -1).map((p) => p.title.replace(/^Scheda: /, "")) }
+        args = st.kind === "papers" ? { documents: (st.plan || []).slice(0, -1).map((p) => p.doc || p.title.replace(/^Scheda: /, "")) }
           : { document: st.title?.replace(/^Lettura di «|»$/g, "") || "" };
         result = "APPUNTI DI LETTURA:\n\n" + (st.plan || []).map((p, n, all) => {
           let r = (p.sub?.content || "").trim();
@@ -644,11 +647,11 @@ function sendMessage(override) {
   if (state.compacting?.chat === state.chat?.id) {
     // si aspetta il riassunto (pochi secondi), poi parte da solo
     const text = (override ?? $("#input").value);
-    toast("Finisco di compattare la chat, poi invio…", 3000);
+    toast(tr("Finisco di compattare la chat, poi invio…"), 3000);
     const wait = () => (state.compacting?.chat === state.chat?.id ? setTimeout(wait, 300) : sendMessage(text));
     return wait();
   }
-  if ($("#agent-toggle").checked && !state.chat?.workdir) { pickWorkdir(); toast("Prima scegli la cartella su cui lavora l'agente"); return; }
+  if ($("#agent-toggle").checked && !state.chat?.workdir) { pickWorkdir(); toast(tr("Prima scegli la cartella su cui lavora l'agente")); return; }
   const input = $("#input");
   let text = (override ?? input.value).trim();
   if (!text && !state.attachments.length) return;
@@ -660,13 +663,13 @@ function sendMessage(override) {
   if (totalTok > limit || state.attachments.some((a) => a.doc && a.text === undefined)) {
     const moved = state.attachments.filter((a) => a.doc && a.text !== undefined);
     moved.forEach((a) => delete a.text);
-    if (moved.length) toast(`Gli allegati insieme (~${Math.round(totalTok / 1000)}k token) superano la memoria: ${moved.length > 1 ? "ogni documento lo legge un assistente a parte" : "lo leggo a parti"}`, 6000);
+    if (moved.length) toast(L`Gli allegati insieme (~${Math.round(totalTok / 1000)}k token) superano la memoria: ${moved.length > 1 ? tr("ogni documento lo legge un assistente a parte") : tr("lo leggo a parti")}`, 6000);
   }
   for (const a of state.attachments.filter((a) => a.text !== undefined)) {
     text += `\n\n**File: ${a.name}**\n\`\`\`\n${a.text}\n\`\`\``;
   }
   const docs = state.attachments.filter((a) => a.doc && a.text === undefined).map((a) => a.doc);
-  for (const d of docs) text += `\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
+  for (const d of docs) text += L`\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
   const attachments = state.attachments.filter((a) => a.mime?.startsWith("image/"))
     .map(({ name, mime, data }) => ({ name, mime, data }));
   const um = { role: "user", content: text, attachments, time: Date.now() };
@@ -674,7 +677,7 @@ function sendMessage(override) {
   const pctx = pdfContextFor();
   if (pctx) um.pdf = pctx;
   state.chat.messages.push(um);
-  if (!state.chat.title) state.chat.title = text.replace(/\s+/g, " ").slice(0, 60) || "Immagine";
+  if (!state.chat.title) state.chat.title = text.replace(/\s+/g, " ").slice(0, 60) || tr("Immagine");
   $("#chat-title").textContent = state.chat.title;
   input.value = "";
   autoGrow();
@@ -722,7 +725,7 @@ function loadPdfPage(n) {
 function pdfPageArrived(msg) {
   if (msg.path !== pdf.path) return;
   const el = $(`.pdf-page[data-n="${msg.page}"]`, $("#pdf-pages"));
-  if (msg.error) { pdf.imgs[msg.page] = null; if (el) el.innerHTML = `<div class="pdf-ph">errore: ${esc(msg.error)}</div>`; return; }
+  if (msg.error) { pdf.imgs[msg.page] = null; if (el) el.innerHTML = L`<div class="pdf-ph">errore: ${esc(msg.error)}</div>`; return; }
   pdf.imgs[msg.page] = msg.data;
   if (el) el.innerHTML = `<img src="data:image/png;base64,${msg.data}" alt="pagina ${msg.page}">`;
 }
@@ -747,8 +750,8 @@ function renderPdfBar() {
   const bar = $("#pdf-bar");
   if (!pdf.path) { bar.hidden = true; return; }
   bar.hidden = false;
-  bar.innerHTML = `<label class="switch-mini"><input type="checkbox" ${pdf.attach ? "checked" : ""}> 📄 Includi la <b>pagina ${pdf.page}</b> di ${esc(pdf.name)} nella domanda</label>` +
-    `<span class="muted">(testo e immagine della pagina: gemma vede anche formule e figure)</span>`;
+  bar.innerHTML = L`<label class="switch-mini"><input type="checkbox" ${pdf.attach ? "checked" : ""}> 📄 Includi la <b>pagina ${pdf.page}</b> di ${esc(pdf.name)} nella domanda</label>` +
+    L`<span class="muted">(testo e immagine della pagina: gemma vede anche formule e figure)</span>`;
   $("input", bar).addEventListener("change", (e) => { pdf.attach = e.target.checked; });
 }
 function closePdf() {
@@ -773,7 +776,7 @@ $("#pdfpane").addEventListener("click", (e) => {
       const box = $("#pdf-pages"), on = box.classList.toggle("show-text");
       b.classList.toggle("on", on);
       const el = $(`.pdf-page[data-n="${pdf.page}"]`, box);
-      if (on && el && pdf.texts[pdf.page] != null) el.insertAdjacentHTML("beforeend", `<pre class="pdf-text">${esc(pdf.texts[pdf.page] || "(nessun testo: pagina scansionata)")}</pre>`);
+      if (on && el && pdf.texts[pdf.page] != null) el.insertAdjacentHTML("beforeend", `<pre class="pdf-text">${esc(pdf.texts[pdf.page] || tr("(nessun testo: pagina scansionata)"))}</pre>`);
       if (!on) box.querySelectorAll(".pdf-text").forEach((x) => x.remove());
       break;
     }
@@ -808,7 +811,7 @@ function openArtifact(block) {
   art.block = block;
   art.code = $(":scope > pre > code", block).textContent;
   art.lang = block.dataset.kind === "svg" ? "svg" : "html";
-  const t = art.code.match(/<title>([^<]*)<\/title>/i)?.[1] || (art.lang === "svg" ? "Disegno SVG" : "App HTML");
+  const t = art.code.match(/<title>([^<]*)<\/title>/i)?.[1] || (art.lang === "svg" ? tr("Disegno SVG") : tr("App HTML"));
   $("#art-title").textContent = t;
   $("#art-frame").srcdoc = artifactDoc(art.code, art.lang);
   $("#art-code code").innerHTML = hl(art.code, art.lang === "svg" ? "xml" : "html");
@@ -861,13 +864,13 @@ $(".art-resize").addEventListener("pointerdown", (e) => {
 /* ---------- 🔬 ricerca approfondita (research.py) ---------- */
 function renderResearchBtn() {
   $("#research-btn").classList.toggle("on", !!state.research);
-  $("#input").placeholder = state.research ? "Cosa vuoi approfondire? gemma cerca, legge le fonti e scrive un rapporto…"
-    : $("#input").clientWidth < 560 ? "Scrivi un messaggio…" : "Scrivi un messaggio… (Invio per inviare, Maiusc+Invio per andare a capo)";
+  $("#input").placeholder = state.research ? tr("Cosa vuoi approfondire? gemma cerca, legge le fonti e scrive un rapporto…")
+    : $("#input").clientWidth < 560 ? tr("Scrivi un messaggio…") : tr("Scrivi un messaggio… (Invio per inviare, Maiusc+Invio per andare a capo)");
 }
 $("#research-btn").addEventListener("click", () => {
   state.research = !state.research;
   renderResearchBtn();
-  if (state.research) toast("Ricerca approfondita: scrivi la domanda e invia (usa internet)", 3500);
+  if (state.research) toast(tr("Ricerca approfondita: scrivi la domanda e invia (usa internet)"), 3500);
   $("#input").focus();
 });
 function startResearch(question) {
@@ -888,18 +891,18 @@ function startResearch(question) {
     .map((x) => `${x.role === "user" ? "Utente" : "Assistente"}: ${(x.content || "").replace(/KXTOOL\d+KX/g, "").slice(0, 800)}`).join("\n");
   send("research", { rid, model, question, context });
 }
-const PHASE = { piano: "preparo il piano", cerco: "cerco sul web", "scarico le pagine": "scarico le pagine", leggo: "leggo le fonti",
-  approfondisco: "approfondisco i punti mancanti", "scrivo il rapporto": "scrivo il rapporto", fatto: "fatto", fermata: "fermata" };
+const PHASE = { piano: tr("preparo il piano"), cerco: tr("cerco sul web"), "scarico le pagine": tr("scarico le pagine"), leggo: tr("leggo le fonti"),
+  approfondisco: tr("approfondisco i punti mancanti"), "scrivo il rapporto": tr("scrivo il rapporto"), fatto: tr("fatto"), fermata: tr("fermata") };
 function researchStepHtml(st) {
   const r = st.research || { phase: "piano", queries: [], sources: [] };
   const running = st.code === undefined;
   const useful = r.sources.filter((x) => x.ok).length;
-  const status = st.error ? "errore: " + esc(st.error) : running ? (PHASE[r.phase] || r.phase) + "…" : `${useful} fonti utili su ${r.sources.length} lette`;
+  const status = st.error ? tr("errore:") + " " + esc(st.error) : running ? (PHASE[r.phase] || r.phase) + "…" : L`${useful} fonti utili su ${r.sources.length} lette`;
   const qs = r.queries.length ? `<div class="rs-q">${r.queries.map((q) => `<span>🔎 ${esc(q)}</span>`).join("")}</div>` : "";
   const src = r.sources.map((x) => `<li class="${x.ok ? "ok" : /niente|non leggibile/.test(x.status) ? "no" : ""}"><a href="${esc(x.url)}" title="${esc(x.url)}">${esc(x.title || x.url)}</a>` +
     `<small>${esc(hostOf(x.url))} · ${esc(x.status)}</small></li>`).join("");
   const now = running && r.note ? `<div class="rs-now muted">${esc(r.note)}</div>` : "";
-  return `<div class="tool-step research"><details${running ? " open" : ""}><summary>🔬 Ricerca approfondita: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>` +
+  return L`<div class="tool-step research"><details${running ? " open" : ""}><summary>🔬 Ricerca approfondita: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>` +
     qs + (src ? `<ol class="rs-src">${src}</ol>` : "") + now + `</details></div>`;
 }
 
@@ -909,7 +912,7 @@ const target = (s) => { if (planRoute) return planRoute; const m = state.chat.me
 function startCompare(index) {
   const m = state.chat.messages[index];
   const other = state.models.find((x) => x !== m.model);
-  if (!other) return toast("Serve almeno un altro modello installato");
+  if (!other) return toast(tr("Serve almeno un altro modello installato"));
   m.alt = { content: "", thinking: "", steps: [], model: other };
   const el = messagesEl.querySelector(`.msg[data-index="${index}"]`);
   const rid = uid();
@@ -929,7 +932,7 @@ function setSending(on) {
   const b = $("#send");
   b.classList.toggle("stop", on);
   b.innerHTML = on ? ICON.stop : ICON.send;
-  b.title = on ? "Ferma" : "Invia";
+  b.title = on ? tr("Ferma") : tr("Invia");
 }
 
 /* aggiornamenti in streaming, al massimo uno per frame */
@@ -966,6 +969,7 @@ window.fromBackend = (msg) => {
 function handleBackend(msg) {
   switch (msg.kind) {
     case "settings":
+      if (msg.settings.ui_lang && msg.settings.ui_lang !== LANG) { setLang(msg.settings.ui_lang); return; }
       state.settings = msg.settings;
       $("#tools-toggle").checked = msg.settings.tools !== false;
       $("#notes-toggle").checked = msg.settings.notes_tool !== false;
@@ -1003,8 +1007,8 @@ function handleBackend(msg) {
       state.embedModels = msg.models.filter(isEmbed);
       state.models = msg.models.filter((m) => !isEmbed(m));
       sel.innerHTML = state.models.map((m) => `<option${m === want ? " selected" : ""}>${esc(m)}</option>`).join("");
-      if (!state.models.length) sel.innerHTML = "<option value=''>nessun modello</option>";
-      sel.insertAdjacentHTML("beforeend", `<option value="__models">⚙ Gestisci modelli…</option>`);
+      if (!state.models.length) sel.innerHTML = tr("<option value=''>nessun modello</option>");
+      sel.insertAdjacentHTML("beforeend", L`<option value="__models">⚙ Gestisci modelli…</option>`);
       break;
     }
     case "models_info": renderModelsDlg(msg); if (msearch.results.length) renderModelResults(); break;
@@ -1018,9 +1022,9 @@ function handleBackend(msg) {
     case "model_pull": modelPullProgress(msg); break;
     case "engine_job": engineJob(msg); break;
     case "engine_latest": {
-      if (msg.error) { toast("Impossibile controllare: " + msg.error, 5000); break; }
-      if (msg.version === msg.current) { toast(`Il motore è già all'ultima versione (Ollama ${msg.current})`, 4000); break; }
-      ask(`È uscita Ollama ${msg.version} (ora hai ${msg.current || "?"}).\nScaricarla da GitHub (${(msg.size / 1e9).toFixed(1)} GB) e usarla al posto di quella attuale?\nLa versione vecchia resta da parte in ~/.local/share/chat-locale/ollama.old.`, { ok: "Aggiorna" })
+      if (msg.error) { toast(tr("Impossibile controllare: ") + msg.error, 5000); break; }
+      if (msg.version === msg.current) { toast(L`Il motore è già all'ultima versione (Ollama ${msg.current})`, 4000); break; }
+      ask(L`È uscita Ollama ${msg.version} (ora hai ${msg.current || "?"}).\nScaricarla da GitHub (${(msg.size / 1e9).toFixed(1)} GB) e usarla al posto di quella attuale?\nLa versione vecchia resta da parte in ~/.local/share/chat-locale/ollama.old.`, { ok: tr("Aggiorna") })
         .then((y) => y && send("engine_update"));
       break;
     }
@@ -1055,7 +1059,7 @@ function handleBackend(msg) {
       if (conv.on && conv.rid === s.rid) {
         conv.rid = null;
         if (msg.error || msg.stopped || !convFeed(m.content, true)) send("conv_listen");
-        if (msg.error) toast("Errore: " + msg.error, 5000);
+        if (msg.error) toast(tr("Errore: ") + msg.error, 5000);
       }
       const stick = nearBottom();
       fillMessage(s.el, main, false);
@@ -1076,7 +1080,7 @@ function handleBackend(msg) {
       const t = $("#images-toggle");
       t.disabled = !msg.ok;
       t.closest("label").classList.toggle("off", !msg.ok);
-      if (!msg.ok) t.closest("label").title = "Generazione immagini non disponibile: " + msg.text;
+      if (!msg.ok) t.closest("label").title = tr("Generazione immagini non disponibile: ") + msg.text;
       break;
     }
     case "tool_progress": {
@@ -1146,7 +1150,7 @@ function handleBackend(msg) {
     case "pdf_images": {
       msg.images.forEach((data, i) => state.attachments.push({ name: `${msg.name} p.${i + 1}`, mime: "image/jpeg", data }));
       renderAttachments();
-      toast(`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (gemma le legge)`, 6000);
+      toast(L`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (gemma le legge)`, 6000);
       break;
     }
     case "pdf_text": {
@@ -1155,22 +1159,22 @@ function handleBackend(msg) {
         // sta nel messaggio; se insieme agli altri allegati diventa troppo, all'invio passa alla lettura a parti
         state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, doc: msg.doc });
         renderAttachments();
-        toast(`${msg.name}: testo estratto (~${Math.round(msg.text.length / 3.5)} token)`);
+        toast(L`${msg.name}: testo estratto (~${Math.round(msg.text.length / 3.5)} token)`);
         break;
       }
       if (msg.doc) {
         // troppo grande per stare intero nel messaggio: gemma lo leggerà a parti quando invii
         state.attachments.push({ name: msg.name, mime: "text/plain", doc: msg.doc });
         renderAttachments();
-        toast(`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria di gemma: lo leggerà a parti quando invii`, 7000);
+        toast(L`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria di gemma: lo leggerà a parti quando invii`, 7000);
         break;
       }
       state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text });
       renderAttachments();
       const tokens = Math.round(msg.text.length / 3.5);
       const ctx = state.settings.num_ctx || 16384;
-      if (tokens > ctx * 0.6) toast(`${msg.name}: ~${tokens} token, troppo per il contesto (${ctx}). Aumentalo nelle Impostazioni.`, 7000);
-      else toast(`${msg.name}: testo estratto (~${tokens} token)`);
+      if (tokens > ctx * 0.6) toast(L`${msg.name}: ~${tokens} token, troppo per il contesto (${ctx}). Aumentalo nelle Impostazioni.`, 7000);
+      else toast(L`${msg.name}: testo estratto (~${tokens} token)`);
       break;
     }
     case "run_out": {
@@ -1187,13 +1191,13 @@ function handleBackend(msg) {
     case "run_end": {
       const box = document.getElementById("run-" + msg.runid);
       if (!box) return;
-      $(".status", box).textContent = msg.code === 0 ? "✓ completato" : `terminato (codice ${msg.code})`;
+      $(".status", box).textContent = msg.code === 0 ? tr("✓ completato") : `terminato (codice ${msg.code})`;
       $("[data-ract=stop]", box)?.remove();
       $("form.stdin", box)?.remove();
       if (msg.code !== 0) {
         const fix = document.createElement("button");
         fix.dataset.ract = "fix";
-        fix.textContent = "🔧 Correggi";
+        fix.textContent = tr("🔧 Correggi");
         $(".head", box).insertBefore(fix, $("[data-ract=close]", box));
       }
       for (const img of msg.images || []) {
@@ -1201,11 +1205,11 @@ function handleBackend(msg) {
         i.src = img.src; i.alt = img.name; i.title = img.name;
         box.appendChild(i);
       }
-      if (!$("pre", box).textContent && !(msg.images || []).length) $("pre", box).textContent = "(nessun output)";
+      if (!$("pre", box).textContent && !(msg.images || []).length) $("pre", box).textContent = tr("(nessun output)");
       break;
     }
     case "notes_status":
-      $("#notes-status").textContent = "Appunti: " + msg.text;
+      $("#notes-status").textContent = tr("Appunti: ") + msg.text;
       $("#notes-reindex").disabled = !!msg.building;
       break;
     case "print_done":
@@ -1230,7 +1234,7 @@ function handleBackend(msg) {
       if (msg.error) toast(msg.error);
       break;
     case "toast": toast(msg.text); break;
-    case "error": toast("Errore: " + msg.text, 5000); break;
+    case "error": toast(tr("Errore: ") + msg.text, 5000); break;
   }
 };
 
@@ -1239,7 +1243,7 @@ function handleBackend(msg) {
 /* ------------------------------------------------------------------ */
 
 function copyText(text) {
-  const done = () => toast("Copiato");
+  const done = () => toast(tr("Copiato"));
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
   } else fallbackCopy(text, done);
@@ -1355,7 +1359,7 @@ function toggleEdit(block, btn) {
     const text = ta.value.replace(/\n$/, "");
     ta.remove();
     block.classList.remove("editing");
-    btn.textContent = "✎ Modifica";
+    btn.textContent = tr("✎ Modifica");
     if (block.dataset.orig) block._mod = text;
     code.innerHTML = hl(text, lang);
     docPreview(block, text);
@@ -1367,7 +1371,7 @@ function toggleEdit(block, btn) {
   if (block.dataset.ver && block.dataset.ver !== "mod") setVersion(block, "mod");
   block.classList.remove("collapsed");
   block.classList.add("editing");
-  btn.textContent = "✓ Fatto";
+  btn.textContent = tr("✓ Fatto");
   ta = document.createElement("textarea");
   ta.className = "code-edit";
   ta.spellcheck = false;
@@ -1400,7 +1404,7 @@ function saveBlock(block, text) {
   const blocks = [...msgEl.querySelectorAll(".bubble .codeblock")].filter((b) => !b.closest(".thinking, .doc-preview"));
   const n = blocks.indexOf(block);
   if ((m.content.match(FENCE_RE) || []).length !== blocks.length) {
-    toast("Modifica attiva solo per ora: questo blocco non si può salvare nella chat");
+    toast(tr("Modifica attiva solo per ora: questo blocco non si può salvare nella chat"));
     return;
   }
   let k = -1, changed = false;
@@ -1415,7 +1419,7 @@ function saveBlock(block, text) {
   });
   if (changed) {
     m.edited = true; saveChat();
-    toast("Codice modificato e salvato. L'originale resta: scegli la vista nella barra del riquadro");
+    toast(tr("Codice modificato e salvato. L'originale resta: scegli la vista nella barra del riquadro"));
     decorateVersions($(".bubble", msgEl), m);
   }
 }
@@ -1440,8 +1444,8 @@ function decorateVersions(bubble, m) {
     $(".ver", block)?.remove();
     const seg = document.createElement("span");
     seg.className = "ver";
-    seg.innerHTML = `<button data-ver="mod" class="on">Modificata</button><button data-ver="orig">Originale</button><button data-ver="side">Affiancate</button>` +
-      `<button data-ver="reset" class="reset" title="Elimina la versione modificata e torna a quella originale">↺ Ripristina</button>`;
+    seg.innerHTML = L`<button data-ver="mod" class="on">Modificata</button><button data-ver="orig">Originale</button><button data-ver="side">Affiancate</button>` +
+      L`<button data-ver="reset" class="reset" title="Elimina la versione modificata e torna a quella originale">↺ Ripristina</button>`;
     $(".bar .lang", block).after(seg);
     setVersion(block, "mod");
   });
@@ -1449,7 +1453,7 @@ function decorateVersions(bubble, m) {
 async function resetBlock(block) {
   const msgEl = block.closest(".msg");
   const m = msgEl && state.chat?.messages[+msgEl.dataset.index];
-  if (!m?.codeOrig || !(await ask("Eliminare la versione modificata e tornare al codice originale?", { ok: "Ripristina", danger: true }))) return;
+  if (!m?.codeOrig || !(await ask(tr("Eliminare la versione modificata e tornare al codice originale?"), { ok: tr("Ripristina"), danger: true }))) return;
   if ($("textarea.code-edit", block)) $("[data-act=edit]", block).click();
   const blocks = [...$(".bubble", msgEl).querySelectorAll(".codeblock")].filter((b) => !b.closest(".thinking, .compare, .doc-preview"));
   const n = blocks.indexOf(block), orig = m.codeOrig[n];
@@ -1463,7 +1467,7 @@ async function resetBlock(block) {
   if (!Object.keys(m.codeOrig).length) delete m.codeOrig;
   saveChat();
   fillMessage(msgEl, m, false);
-  toast("Tornato al codice originale");
+  toast(tr("Tornato al codice originale"));
 }
 function setVersion(block, ver) {
   const lang = block.dataset.lang, code = $(":scope > pre > code", block);
@@ -1480,9 +1484,9 @@ function setVersion(block, ver) {
   if (ver === "side") {
     const pane = document.createElement("div");
     pane.className = "orig-pane";
-    pane.innerHTML = `<div class="pane-title">Originale</div><pre><code class="hljs">${markLines(hl(orig, lang), orig, mod)}</code></pre>`;
+    pane.innerHTML = L`<div class="pane-title">Originale</div><pre><code class="hljs">${markLines(hl(orig, lang), orig, mod)}</code></pre>`;
     $(":scope > pre", block).before(pane);
-    $(":scope > pre", block).dataset.title = "Modificata";
+    $(":scope > pre", block).dataset.title = tr("Modificata");
   }
 }
 messagesEl.addEventListener("keydown", (e) => {
@@ -1516,9 +1520,9 @@ function runBlock(block, lang, code) {
   box = document.createElement("div");
   box.className = "run-out";
   box.id = "run-" + runid;
-  box.innerHTML = `<div class="head"><span class="status">in esecuzione…</span><button data-ract="stop">■ Ferma</button><button data-ract="close">✕</button></div><pre></pre>` +
-    `<form class="stdin"><span class="prompt">⌨</span><input placeholder="Input per il programma: scrivi e premi Invio" autocomplete="off" spellcheck="false">` +
-    `<button type="button" data-ract="eof" title="Chiude l'input (come Ctrl+D): per i programmi che leggono fino alla fine">Fine input</button></form>`;
+  box.innerHTML = L`<div class="head"><span class="status">in esecuzione…</span><button data-ract="stop">■ Ferma</button><button data-ract="close">✕</button></div><pre></pre>` +
+    L`<form class="stdin"><span class="prompt">⌨</span><input placeholder="Input per il programma: scrivi e premi Invio" autocomplete="off" spellcheck="false">` +
+    L`<button type="button" data-ract="eof" title="Chiude l'input (come Ctrl+D): per i programmi che leggono fino alla fine">Fine input</button></form>`;
   const form = $("form.stdin", box), inp = $("input", form);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1542,10 +1546,10 @@ function runBlock(block, lang, code) {
     if (b.dataset.ract === "eof") { send("run_stdin", { runid, eof: true }); form.remove(); }
     if (b.dataset.ract === "close") { send("run_stop", { runid }); box.remove(); }
     if (b.dataset.ract === "fix") {
-      if (state.streaming) return toast("Aspetta la fine della risposta");
+      if (state.streaming) return toast(tr("Aspetta la fine della risposta"));
       let out = $("pre", box).textContent;
       if (out.length > 4000) out = out.slice(0, 1000) + "\n...\n" + out.slice(-2800);
-      sendMessage(`Questo codice ha dato un errore. Trova la causa, spiegala in breve e dammi il codice corretto completo.\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\nOutput:\n\`\`\`\n${out}\n\`\`\``);
+      sendMessage(L`Questo codice ha dato un errore. Trova la causa, spiegala in breve e dammi il codice corretto completo.\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\nOutput:\n\`\`\`\n${out}\n\`\`\``);
     }
   });
   block.appendChild(box);
@@ -1562,7 +1566,7 @@ function moveChat(id, group) {
   send("chat_group", { id, group });
 }
 async function newGroup(thenMove) {
-  const name = await ask("Nome della nuova categoria:", { ok: "Crea", input: "" });
+  const name = await ask(tr("Nome della nuova categoria:"), { ok: tr("Crea"), input: "" });
   if (!name) return;
   const g = { id: uid(), name, collapsed: false };
   state.groups.push(g);
@@ -1573,13 +1577,13 @@ function chatItem(c) {
   const it = document.createElement("div");
   it.className = "chat-item" + (state.chat?.id === c.id ? " active" : "");
   it.draggable = true;
-  it.innerHTML = `<span title="${esc(c.title)}">${esc(c.title || "Chat")}</span>` +
-    `<button data-ci="move" title="Sposta in una categoria">📁</button><button data-ci="del" title="Sposta nel cestino">🗑</button>`;
+  it.innerHTML = `<span title="${esc(c.title)}">${esc(c.title || tr("Chat"))}</span>` +
+    L`<button data-ci="move" title="Sposta in una categoria">📁</button><button data-ci="del" title="Sposta nel cestino">🗑</button>`;
   it.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/chat-id", c.id); e.dataTransfer.effectAllowed = "move"; });
   it.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b?.dataset.ci === "del") {
-      ask(`Spostare "${c.title || "Chat"}" nel cestino?`, { ok: "🗑 Elimina", danger: true }).then((y) => {
+      ask(L`Spostare "${c.title || tr("Chat")}" nel cestino?`, { ok: tr("🗑 Elimina"), danger: true }).then((y) => {
         if (!y) return;
         send("delete_chat", { id: c.id });
         if (state.chat?.id === c.id) newChat();
@@ -1587,7 +1591,7 @@ function chatItem(c) {
       return;
     }
     if (b?.dataset.ci === "move") return groupMenu(b, c);
-    if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+    if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
     send("load_chat", { id: c.id });
   });
   return it;
@@ -1596,10 +1600,10 @@ function groupMenu(anchor, c) {
   document.querySelector(".group-menu")?.remove();
   const menu = document.createElement("div");
   menu.className = "group-menu";
-  const items = [["", "Nessuna categoria"], ...state.groups.map((g) => [g.id, g.name])];
+  const items = [["", tr("Nessuna categoria")], ...state.groups.map((g) => [g.id, g.name])];
   menu.innerHTML = items.map(([id, name]) =>
     `<button data-g="${esc(id)}" class="${(c.group || "") === id ? "on" : ""}">${id ? "📁 " : ""}${esc(name)}</button>`).join("") +
-    `<button data-g="__new">＋ Nuova categoria…</button>`;
+    L`<button data-g="__new">＋ Nuova categoria…</button>`;
   const r = anchor.getBoundingClientRect();
   menu.style.left = Math.min(r.left, innerWidth - 230) + "px";
   menu.style.top = Math.min(r.bottom + 4, innerHeight - 40 - 34 * (items.length + 1)) + "px";
@@ -1637,20 +1641,20 @@ function renderChatList() {
     sec.className = "group" + (g.collapsed && !q ? " collapsed" : "");
     sec.innerHTML = `<div class="group-head"><span class="chev">▾</span><span class="gname" title="${esc(g.name)}">${esc(g.name)}</span>` +
       `<span class="count">${chats.length}</span>` +
-      `<button data-ga="new" title="Nuova chat in questa categoria">＋</button><button data-ga="ren" title="Rinomina">✎</button>` +
-      `<button data-ga="del" title="Elimina la categoria (le chat restano)">🗑</button></div><div class="group-body"></div>`;
+      L`<button data-ga="new" title="Nuova chat in questa categoria">＋</button><button data-ga="ren" title="Rinomina">✎</button>` +
+      L`<button data-ga="del" title="Elimina la categoria (le chat restano)">🗑</button></div><div class="group-body"></div>`;
     const head = $(".group-head", sec), body = $(".group-body", sec);
     chats.forEach((c) => body.appendChild(chatItem(c)));
-    if (!chats.length) body.innerHTML = `<div class="group-empty muted">Trascina qui le chat</div>`;
+    if (!chats.length) body.innerHTML = L`<div class="group-empty muted">Trascina qui le chat</div>`;
     head.addEventListener("click", (e) => {
       const a = e.target.closest("button")?.dataset.ga;
-      if (a === "new") { newChat(); state.chat.group = g.id; toast(`Nuova chat in «${g.name}»`); return; }
+      if (a === "new") { newChat(); state.chat.group = g.id; toast(L`Nuova chat in «${g.name}»`); return; }
       if (a === "ren") {
-        ask("Nuovo nome della categoria:", { ok: "Rinomina", input: g.name }).then((n) => { if (n) { g.name = n; saveGroups(); } });
+        ask(tr("Nuovo nome della categoria:"), { ok: tr("Rinomina"), input: g.name }).then((n) => { if (n) { g.name = n; saveGroups(); } });
         return;
       }
       if (a === "del") {
-        ask(`Eliminare la categoria «${g.name}»? Le sue ${chats.length} chat restano, senza categoria.`, { ok: "Elimina", danger: true }).then((y) => {
+        ask(L`Eliminare la categoria «${g.name}»? Le sue ${chats.length} chat restano, senza categoria.`, { ok: tr("Elimina"), danger: true }).then((y) => {
           if (y) { state.groups = state.groups.filter((x) => x !== g); saveGroups(); }
         });
         return;
@@ -1663,21 +1667,21 @@ function renderChatList() {
   const loose = visible.filter((c) => !c.group || !ids.has(c.group));
   const sec = document.createElement("div");
   sec.className = "group loose";
-  if (state.groups.length) sec.innerHTML = `<div class="group-head plain"><span class="gname">Chat</span></div>`;
+  if (state.groups.length) sec.innerHTML = L`<div class="group-head plain"><span class="gname">Chat</span></div>`;
   loose.forEach((c) => sec.appendChild(chatItem(c)));
   dropTarget(sec, "");
   list.appendChild(sec);
   if (!q) {
     const add = document.createElement("button");
     add.className = "new-group";
-    add.textContent = "＋ Nuova categoria";
+    add.textContent = tr("＋ Nuova categoria");
     add.onclick = () => newGroup();
     list.insertBefore(add, list.firstChild);
   }
 }
 
 /* allegati */
-const DOC_LINE_RE = /\n\n📄 \*\*[^\n]*\*\* — documento grande \(\d+ pagine\): letto a parti/g;
+const DOC_LINE_RE = /\n\n📄 \*\*[^\n]*\*\* — (?:documento grande \(\d+ pagine\): letto a parti|large document \(\d+ pages\): read in parts)/g;
 function renderAttachments() {
   const box = $("#attachments");
   box.innerHTML = "";
@@ -1685,8 +1689,8 @@ function renderAttachments() {
     const chip = document.createElement("div");
     chip.className = "chip";
     chip.innerHTML = (a.mime?.startsWith("image/") ? `<img src="data:${a.mime};base64,${a.data}">` : "📄 ") +
-      `<span>${esc(a.name)}</span>` + (a.doc && a.text === undefined ? `<small class="muted" title="Più grande della memoria di gemma: verrà letto a parti">${a.doc.pages} pag. · a parti</small>` : "") +
-      `<button title="Rimuovi">✕</button>`;
+      `<span>${esc(a.name)}</span>` + (a.doc && a.text === undefined ? L`<small class="muted" title="Più grande della memoria di gemma: verrà letto a parti">${a.doc.pages} pag. · a parti</small>` : "") +
+      L`<button title="Rimuovi">✕</button>`;
     $("button", chip).onclick = () => { state.attachments.splice(i, 1); renderAttachments(); };
     box.appendChild(chip);
   });
@@ -1696,8 +1700,8 @@ function addFiles(files) {
   for (const f of files) {
     const r = new FileReader();
     if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
-      if (f.size > 60_000_000) { toast(`${f.name}: PDF troppo grande`); continue; }
-      r.onload = () => { send("pdf_text", { name: f.name, data: r.result.split(",")[1] }); toast(`Leggo ${f.name}…`); };
+      if (f.size > 60_000_000) { toast(L`${f.name}: PDF troppo grande`); continue; }
+      r.onload = () => { send("pdf_text", { name: f.name, data: r.result.split(",")[1] }); toast(L`Leggo ${f.name}…`); };
       r.readAsDataURL(f);
     } else if (f.type.startsWith("image/")) {
       r.onload = () => {
@@ -1706,7 +1710,7 @@ function addFiles(files) {
       };
       r.readAsDataURL(f);
     } else {
-      if (f.size > 2_000_000) { toast(`${f.name}: troppo grande (max 2 MB di testo)`); continue; }
+      if (f.size > 2_000_000) { toast(L`${f.name}: troppo grande (max 2 MB di testo)`); continue; }
       r.onload = () => {
         // un testo più grande della memoria di gemma diventa un documento letto a parti
         if (r.result.length / 3.5 > (Number(state.settings.num_ctx) || 16384) * 0.45) send("doc_store", { name: f.name, text: r.result });
@@ -1755,7 +1759,7 @@ const agentProfile = (k) => allAgents()[k || "generale"] || allAgents().generale
 function fillModeSelect() {
   const cur = state.chat?.mode || state.settings?.mode || "generale";
   $("#mode-select").innerHTML = Object.entries(allAgents()).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join("") +
-    `<option value="__manage">⚙ Gestisci agenti…</option>`;
+    L`<option value="__manage">⚙ Gestisci agenti…</option>`;
   $("#mode-select").value = allAgents()[cur] ? cur : "generale";
 }
 function applyAgentTools(a) {
@@ -1774,7 +1778,7 @@ $("#mode-select").addEventListener("change", (e) => {
   send("save_settings", { settings: { mode: e.target.value }, quiet: true });
   const a = agentProfile(e.target.value);
   applyAgentTools(a);
-  toast(`Agente: ${a.name}`);
+  toast(L`Agente: ${a.name}`);
 });
 
 let agEditing = null;  // chiave dell'agente aperto nel dialogo
@@ -1788,7 +1792,7 @@ function renderAgentsDlg() {
   if (agEditing !== "__new" && !all[agEditing]) agEditing = "generale";
   $("#ag-items").innerHTML = Object.entries(all).map(([k, v]) =>
     `<button type="button" data-ag="${k}" class="${k === agEditing ? "on" : ""}">${esc(v.name)}${v.builtin ? "" : ' <small class="muted">(tuo)</small>'}</button>`).join("") +
-    (agEditing === "__new" ? `<button type="button" class="on">Nuovo agente</button>` : "");
+    (agEditing === "__new" ? L`<button type="button" class="on">Nuovo agente</button>` : "");
   const a = agEditing === "__new" ? { name: "", prompt: "" } : all[agEditing];
   $("#ag-name").value = a.name || "";
   $("#ag-prompt").value = (a.prompt || "").trim();
@@ -1796,7 +1800,7 @@ function renderAgentsDlg() {
   for (const c of all$("#ag-tools input")) c.checked = a.tools ? !!a.tools[c.dataset.t] : !!document.getElementById(c.dataset.t)?.checked;
   $("#ag-tools").classList.toggle("off", !a.tools);
   const edited = a.builtin && !!state.settings.agents?.[agEditing];
-  $("#ag-delete").textContent = a.builtin ? "Ripristina originale" : "Elimina";
+  $("#ag-delete").textContent = a.builtin ? tr("Ripristina originale") : tr("Elimina");
   $("#ag-delete").hidden = agEditing === "__new" || (a.builtin && !edited);
 }
 $("#ag-items").addEventListener("click", (e) => {
@@ -1812,7 +1816,7 @@ function saveAgents(agents) {
 }
 $("#ag-save").addEventListener("click", () => {
   const name = $("#ag-name").value.trim();
-  if (!name) { toast("Dai un nome all'agente"); $("#ag-name").focus(); return; }
+  if (!name) { toast(tr("Dai un nome all'agente")); $("#ag-name").focus(); return; }
   const agents = { ...(state.settings.agents || {}) };
   const key = agEditing === "__new" ? "ag_" + uid().slice(0, 8) : agEditing;
   const tools = $("#ag-settools").checked ? Object.fromEntries(all$("#ag-tools input").map((c) => [c.dataset.t, c.checked])) : null;
@@ -1820,12 +1824,12 @@ $("#ag-save").addEventListener("click", () => {
   saveAgents(agents);
   agEditing = key;
   renderAgentsDlg();
-  toast(`Agente salvato: ${name}`);
+  toast(L`Agente salvato: ${name}`);
 });
 $("#ag-delete").addEventListener("click", async () => {
   const a = allAgents()[agEditing];
   if (!a) return;
-  if (!(await ask(a.builtin ? `Rimettere "${MODES[agEditing].name}" com'era all'inizio?` : `Eliminare l'agente "${a.name}"?`, { ok: a.builtin ? "Ripristina" : "Elimina", danger: true }))) return;
+  if (!(await ask(a.builtin ? L`Rimettere "${MODES[agEditing].name}" com'era all'inizio?` : L`Eliminare l'agente "${a.name}"?`, { ok: a.builtin ? tr("Ripristina") : tr("Elimina"), danger: true }))) return;
   const agents = { ...(state.settings.agents || {}) };
   delete agents[agEditing];
   saveAgents(agents);
@@ -1845,7 +1849,7 @@ $("#export-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#exp
 document.addEventListener("click", () => { $("#export-menu").hidden = true; });
 $("#export-menu").addEventListener("click", (e) => {
   const kind = e.target.dataset.exp;
-  if (!kind || !state.chat?.messages.length) return toast("Chat vuota");
+  if (!kind || !state.chat?.messages.length) return toast(tr("Chat vuota"));
   const name = (state.chat.title || "chat").replace(/[\\/:*?"<>|]+/g, "").slice(0, 50).trim() || "chat";
   if (kind === "md") send("save_file", { name: name + ".md", data: chatMarkdown() });
   if (kind === "pdf") {
@@ -1859,7 +1863,7 @@ $("#export-menu").addEventListener("click", (e) => {
 });
 
 function chatMarkdown() {
-  const lines = [`# ${state.chat.title || "Chat"}`, ""];
+  const lines = [`# ${state.chat.title || tr("Chat")}`, ""];
   for (const m of state.chat.messages) {
     lines.push(m.role === "user" ? "## 🧑 Tu" : `## 🤖 ${m.model || "assistente"}`, "");
     lines.push(m.role === "assistant" ? expandSteps(m, true) : m.content, "");
@@ -1879,15 +1883,15 @@ function updateCtx(maybeWarn) {
   const pct = Math.min(100, Math.round((used / limit) * 100));
   $(".fill", el).style.width = pct + "%";
   $(".label", el).textContent = `${pct}%`;
-  el.title = `~${used.toLocaleString("it")} di ${limit.toLocaleString("it")} token di contesto`;
+  el.title = L`~${used.toLocaleString(LANG)} di ${limit.toLocaleString(LANG)} token di contesto`;
   el.classList.toggle("warn", pct >= 70 && pct < 90);
   el.classList.toggle("full", pct >= 90);
-  if (compactInfo()) el.title += `\n📝 Compattata: i primi ${compactInfo().upto} messaggi sono un riassunto`;
-  el.title += "\nClic: compatta ora";
+  if (compactInfo()) el.title += L`\n📝 Compattata: i primi ${compactInfo().upto} messaggi sono un riassunto`;
+  el.title += tr("\nClic: compatta ora");
   if (state.compacting?.chat === state.chat.id) $(".label", el).textContent = "📝…";
   if (maybeWarn && pct >= 80 && ctxWarned !== state.chat.id && state.settings.compact_auto === false) {
     ctxWarned = state.chat.id;
-    toast("La chat sta riempiendo la memoria: gemma inizierà a dimenticare l'inizio. Compattala (clic sulla barretta) o apri una nuova chat.", 8000);
+    toast(tr("La chat sta riempiendo la memoria: gemma inizierà a dimenticare l'inizio. Compattala (clic sulla barretta) o apri una nuova chat."), 8000);
   }
   return pct;
 }
@@ -1920,7 +1924,7 @@ function compactText(m) {
 function compactChat(manual) {
   const chat = state.chat;
   if (!chat || state.compacting) return;
-  if (state.streaming) return toast("Compatto alla fine della risposta");
+  if (state.streaming) return toast(tr("Compatto alla fine della risposta"));
   const limit = Number(state.settings.num_ctx) || 16384;
   const msgs = chat.messages, prev = compactInfo();
   // i primissimi messaggi (la tua richiesta iniziale e la prima risposta) non si riassumono mai
@@ -1935,7 +1939,7 @@ function compactChat(manual) {
   }
   if (cut >= msgs.length) cut = msgs.map((m) => m.role).lastIndexOf("user");  // tieni almeno l'ultimo scambio
   if (cut <= start) {
-    if (manual) toast("Niente da compattare: la chat è già al minimo (ultimo scambio + riassunto)", 4000);
+    if (manual) toast(tr("Niente da compattare: la chat è già al minimo (ultimo scambio + riassunto)"), 4000);
     return;
   }
   const items = msgs.slice(start, cut).filter((m) => m.content || m.role === "user").map((m) => ({ role: m.role, text: compactText(m) }));
@@ -1944,14 +1948,14 @@ function compactChat(manual) {
   send("compact", { cid: state.compacting.cid, model: chat.model, previous: prev?.summary || "", items, context });
   placeCompactMark();
   updateCtx();
-  toast(manual ? "Compatto la chat…" : "Memoria all'80%: compatto la chat (i messaggi restano tutti visibili)…", 4000);
+  toast(manual ? tr("Compatto la chat…") : tr("Memoria all'80%: compatto la chat (i messaggi restano tutti visibili)…"), 4000);
 }
 function compactDone(msg) {
   const c = state.compacting;
   if (!c || c.cid !== msg.cid) return;
   state.compacting = null;
   const compact = { upto: c.upto, head: c.head, summary: msg.summary, time: Date.now() };
-  if (msg.error) { toast("Compattazione non riuscita: " + msg.error, 6000); }
+  if (msg.error) { toast(tr("Compattazione non riuscita: ") + msg.error, 6000); }
   else if (state.chat?.id === c.chat) {
     const before = updateCtx();
     compact.count = (state.chat.compact?.count || 0) + 1;
@@ -1959,7 +1963,7 @@ function compactDone(msg) {
     state.chat.ctx_used = 0;   // il dato del modello era per la chat intera: si riparte dalla stima
     const after = updateCtx();
     saveChat();
-    toast(`📝 Chat compattata: memoria ${before}% → ${after}%`, 4000);
+    toast(L`📝 Chat compattata: memoria ${before}% → ${after}%`, 4000);
   } else {
     // sei passato a un'altra chat: il riassunto si aggiunge al suo file, senza toccare i messaggi
     send("chat_set_compact", { id: c.chat, compact });
@@ -1977,15 +1981,15 @@ function placeCompactMark() {
   if (!at) return;
   const d = document.createElement("div");
   d.className = "compact-mark";
-  d.innerHTML = busy ? `<div class="cm-line"><span>📝 Riassumo i messaggi sopra… ${busy.step ? `(${busy.step}/${busy.total})` : ""}</span></div>`
-    : `<details><summary class="cm-line"><span>📝 Conversazione compattata qui: gemma vede intera la tua richiesta iniziale, ` +
-      `i messaggi ${(cp.head || 0) + 1}–${upto} come riassunto, da qui in giù tutto intero</span></summary>` +
+  d.innerHTML = busy ? L`<div class="cm-line"><span>📝 Riassumo i messaggi sopra… ${busy.step ? `(${busy.step}/${busy.total})` : ""}</span></div>`
+    : L`<details><summary class="cm-line"><span>📝 Conversazione compattata qui: gemma vede intera la tua richiesta iniziale, ` +
+      L`i messaggi ${(cp.head || 0) + 1}–${upto} come riassunto, da qui in giù tutto intero</span></summary>` +
       `<div class="md cm-body">${renderMarkdown(cp.summary)}</div>` +
-      `<div class="cm-acts"><button type="button" data-cm="undo" title="gemma tornerà a ricevere i messaggi originali (se ci stanno)">Annulla compattazione</button></div></details>`;
+      L`<div class="cm-acts"><button type="button" data-cm="undo" title="gemma tornerà a ricevere i messaggi originali (se ci stanno)">Annulla compattazione</button></div></details>`;
   at.before(d);
   d.querySelector("[data-cm=undo]")?.addEventListener("click", () => {
     delete state.chat.compact; state.chat.ctx_used = 0; saveChat(); placeCompactMark(); updateCtx();
-    toast("Compattazione annullata");
+    toast(tr("Compattazione annullata"));
   });
 }
 // conferme e domande piccole, vicino al pulsante cliccato (niente finestre che coprono tutto)
@@ -1998,7 +2002,7 @@ function ask(text, { ok = "OK", danger = false, input = null } = {}) {
     pop.id = "ask-pop";
     pop.innerHTML = `<div class="ask-text">${esc(text).replace(/\n/g, "<br>")}</div>` +
       (input !== null ? `<input type="text" class="ask-input">` : "") +
-      `<div class="ctx-pop-btns"><button type="button" data-ap="no">Annulla</button>` +
+      L`<div class="ctx-pop-btns"><button type="button" data-ap="no">Annulla</button>` +
       `<button type="button" class="primary${danger ? " danger" : ""}" data-ap="ok">${esc(ok)}</button></div>`;
     const inp = $(".ask-input", pop);
     if (inp) inp.value = input;
@@ -2038,10 +2042,10 @@ $("#ctx").addEventListener("click", (e) => {
   const cp = compactInfo();
   pop = document.createElement("div");
   pop.id = "ctx-pop";
-  pop.innerHTML = `<div><b>Memoria della chat</b></div><div class="muted small">${esc($("#ctx").title.split("\n")[0])}` +
-    (cp ? `<br>Già compattata una volta: i messaggi ${(cp.head || 0) + 1}–${cp.upto} sono un riassunto.` : "") + `</div>` +
-    `<div class="muted small">Compattare: la tua richiesta iniziale e gli ultimi messaggi restano interi, quelli in mezzo diventano un riassunto per gemma. In chat vedi sempre tutto.</div>` +
-    `<div class="ctx-pop-btns"><button type="button" data-cp="no">Annulla</button><button type="button" class="primary" data-cp="go"${state.compacting || state.streaming ? " disabled" : ""}>📝 Compatta ora</button></div>`;
+  pop.innerHTML = L`<div><b>Memoria della chat</b></div><div class="muted small">${esc($("#ctx").title.split("\n")[0])}` +
+    (cp ? L`<br>Già compattata una volta: i messaggi ${(cp.head || 0) + 1}–${cp.upto} sono un riassunto.` : "") + `</div>` +
+    L`<div class="muted small">Compattare: la tua richiesta iniziale e gli ultimi messaggi restano interi, quelli in mezzo diventano un riassunto per gemma. In chat vedi sempre tutto.</div>` +
+    L`<div class="ctx-pop-btns"><button type="button" data-cp="no">Annulla</button><button type="button" class="primary" data-cp="go"${state.compacting || state.streaming ? " disabled" : ""}>📝 Compatta ora</button></div>`;
   document.body.appendChild(pop);
   const r = $("#ctx").getBoundingClientRect();
   pop.style.top = r.bottom + 6 + "px";
@@ -2070,22 +2074,22 @@ const pulling = {};  // nome -> {status, done, total}
 let mdInfo = null;
 function openModels() {
   $("#models-dlg").showModal();
-  if (!mdInfo) $("#md-list").innerHTML = `<p class="muted">Carico…</p>`;
+  if (!mdInfo) $("#md-list").innerHTML = L`<p class="muted">Carico…</p>`;
   send("models_info");
   if (!msearch.done) modelSearch();
 }
 
 /* ricerca tra i modelli aperti (libreria di Ollama + GGUF su Hugging Face) */
 const msearch = { seq: 0, q: "", src: "all", page: 1, results: [], more: false, open: {}, variants: {}, vram: 0, done: false };
-const CAP_LABEL = { vision: "vede immagini", tools: "strumenti", thinking: "ragiona", embedding: "ricerca appunti", audio: "audio", cloud: "solo cloud" };
-const FIT = { gpu: ["🟢", "sta tutto nella scheda video"], split: ["🟡", "in parte sul processore: più lento"], no: ["🔴", "troppo grande per questo PC"] };
+const CAP_LABEL = { vision: tr("vede immagini"), tools: "strumenti", thinking: "ragiona", embedding: tr("ricerca appunti"), audio: "audio", cloud: tr("solo cloud") };
+const FIT = { gpu: ["🟢", tr("sta tutto nella scheda video")], split: ["🟡", tr("in parte sul processore: più lento")], no: ["🔴", tr("troppo grande per questo PC")] };
 const fmtN = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e3 ? Math.round(n / 1e3) + " k" : String(n || 0);
 let msTimer;
 function modelSearch(page = 1) {
   msearch.done = true;
   msearch.q = $("#md-q").value.trim();
   msearch.page = page;
-  if (page === 1) $("#md-results").innerHTML = `<p class="muted">Cerco…</p>`;
+  if (page === 1) $("#md-results").innerHTML = L`<p class="muted">Cerco…</p>`;
   send("model_search", { q: msearch.q, source: msearch.src, page, seq: ++msearch.seq });
 }
 $("#md-q").addEventListener("input", () => { clearTimeout(msTimer); msTimer = setTimeout(() => modelSearch(), 450); });
@@ -2105,15 +2109,15 @@ function modelSearchResults(msg) {
   if (msg.page === 1) msearch.results = res.sort((a, b) => (a.source === b.source ? b.downloads - a.downloads : a.source === "ollama" ? -1 : 1));
   else msearch.results.push(...res);
   msearch.more = msg.more;
-  $("#md-fitnote").textContent = (msg.vram ? `Scheda video da ${Math.round(msg.vram)} GB, ${Math.round(msg.ram)} GB di RAM. ` : "") +
-    "Apri un modello per vederne le versioni: 🟢 sta tutto nella scheda video (veloce) · 🟡 in parte sul processore (più lento) · 🔴 troppo grande.";
+  $("#md-fitnote").textContent = (msg.vram ? L`Scheda video da ${Math.round(msg.vram)} GB, ${Math.round(msg.ram)} GB di RAM. ` : "") +
+    tr("Apri un modello per vederne le versioni: 🟢 sta tutto nella scheda video (veloce) · 🟡 in parte sul processore (più lento) · 🔴 troppo grande.");
   renderModelResults(msg.errors);
 }
 function renderModelResults(errors = []) {
   const installed = new Set((mdInfo?.models || []).map((m) => m.name));
   const box = $("#md-results");
   if (!msearch.results.length) {
-    box.innerHTML = `<p class="muted">${errors.length ? "Ricerca non riuscita: " + esc(errors.join("; ")) : "Nessun modello trovato."}</p>`;
+    box.innerHTML = `<p class="muted">${errors.length ? tr("Ricerca non riuscita: ") + esc(errors.join("; ")) : tr("Nessun modello trovato.")}</p>`;
     return;
   }
   box.innerHTML = msearch.results.map((r, i) => {
@@ -2123,9 +2127,9 @@ function renderModelResults(errors = []) {
     let vhtml = "";
     if (open) {
       const v = msearch.variants[key];
-      if (!v) vhtml = `<div class="muted small md-vars">Carico le versioni…</div>`;
+      if (!v) vhtml = L`<div class="muted small md-vars">Carico le versioni…</div>`;
       else if (v.error) vhtml = `<div class="danger-text small md-vars">${esc(v.error)}</div>`;
-      else if (!v.list.length) vhtml = `<div class="muted small md-vars">Nessuna versione scaricabile (forse è solo nel cloud o ha più file).</div>`;
+      else if (!v.list.length) vhtml = L`<div class="muted small md-vars">Nessuna versione scaricabile (forse è solo nel cloud o ha più file).</div>`;
       else {
         // consigliata: la più grande (migliore) che sta tutta nella scheda video, escluse quelle non compresse
         const ok = v.list.filter((x) => x.fit === "gpu" && !/(bf16|fp16|f16|f32)/i.test(x.name) && !x.name.endsWith(":latest"));
@@ -2135,11 +2139,11 @@ function renderModelResults(errors = []) {
         const moe = v.list.some((x) => /[-_:]a\d+(\.\d+)?b\b/i.test(x.name)) || /-a\d+b/i.test(r.name);
         vhtml = `<div class="md-vars">` + v.list.map((x) => {
           const have = installed.has(x.name) || installed.has(x.name + ":latest");
-          const f = x.fit === "split" && moe ? ["🟡", "in parte sul processore: è un modello a esperti, resta abbastanza veloce"] : FIT[x.fit] || ["", ""];
+          const f = x.fit === "split" && moe ? ["🟡", tr("in parte sul processore: è un modello a esperti, resta abbastanza veloce")] : FIT[x.fit] || ["", ""];
           return `<div class="md-var${x.name === best ? " best" : ""}"><span class="fit" title="${f[1]}">${f[0]}</span>` +
             `<span class="vname">${esc(r.source === "hf" ? x.quant : x.name.split(":")[1] || x.name)}${x.name === best ? ' <span class="pill ok">consigliata</span>' : ""}</span>` +
-            `<span class="muted small">${x.size ? x.size.toFixed(1) + " GB" : ""}${x.usage && x.usage !== x.size ? " · ~" + x.usage.toFixed(1) + " GB in memoria" : ""}${x.ctx ? " · contesto " + esc(x.ctx) : ""}</span>` +
-            (have ? `<span class="pill ok">c'è già</span>` : `<button type="button" data-md="pull" data-name="${esc(x.name)}" data-fit="${x.fit}">Scarica</button>`) + `</div>`;
+            `<span class="muted small">${x.size ? x.size.toFixed(1) + " GB" : ""}${x.usage && x.usage !== x.size ? " · ~" + x.usage.toFixed(1) + tr(" GB in memoria") : ""}${x.ctx ? " · contesto " + esc(x.ctx) : ""}</span>` +
+            (have ? L`<span class="pill ok">c'è già</span>` : L`<button type="button" data-md="pull" data-name="${esc(x.name)}" data-fit="${x.fit}">Scarica</button>`) + `</div>`;
         }).join("") + `</div>`;
       }
     }
@@ -2147,8 +2151,8 @@ function renderModelResults(errors = []) {
       `<span class="md-res-name"><b>${esc(r.name)}</b> <span class="pill src-${r.source}">${r.source === "hf" ? "Hugging Face" : "Ollama"}</span>${caps}${sizes}</span>` +
       `<span class="muted small md-res-desc">${esc(r.desc)}</span>` +
       `<span class="muted small">⤓ ${fmtN(r.downloads)}${r.updated ? " · " + esc(r.updated) : ""} ${open ? "▴" : "▾"}</span></button>${vhtml}</div>`;
-  }).join("") + (msearch.more ? `<button type="button" class="md-moreres" data-md="morere">Altri risultati</button>` : "") +
-    (errors.length ? `<p class="muted small">Non raggiungibile: ${esc(errors.join("; "))}</p>` : "");
+  }).join("") + (msearch.more ? L`<button type="button" class="md-moreres" data-md="morere">Altri risultati</button>` : "") +
+    (errors.length ? L`<p class="muted small">Non raggiungibile: ${esc(errors.join("; "))}</p>` : "");
 }
 function modelVariants(msg) {
   const key = msg.source + ":" + msg.name;
@@ -2159,24 +2163,24 @@ function renderModelsDlg(info) {
   if (info) mdInfo = info;
   info = mdInfo;
   if (!info) return;
-  if (info.error) { $("#md-list").innerHTML = `<p class="muted">Motore non raggiungibile: ${esc(info.error)}</p>`; return; }
+  if (info.error) { $("#md-list").innerHTML = L`<p class="muted">Motore non raggiungibile: ${esc(info.error)}</p>`; return; }
   const g = info.gpu;
   $("#md-engine").innerHTML =
-    `<div><b>Motore</b> Ollama ${esc(info.version || "?")} ${info.standalone ? '<span class="pill ok">indipendente</span>' : '<span class="pill">usa i file di Alpaca</span>'}` +
-    `<div class="muted small">${esc(shortPath(info.engine_bin))}<br>modelli in ${esc(shortPath(info.models_dir))}</div></div>` +
-    (g ? `<div class="vram"><b>Scheda video</b> ${esc(g.name.replace("NVIDIA GeForce ", ""))}<div class="vbar"><div style="width:${Math.round(100 * g.used / g.total)}%"></div></div>` +
-      `<span class="muted small">${(g.used / 1024).toFixed(1)} di ${(g.total / 1024).toFixed(1)} GB usati</span></div>` : "") +
-    `<div class="md-eng-btns">` + (info.standalone ? "" : `<button type="button" data-md="standalone" class="primary" title="Copia il motore e sposta i modelli in ~/.local/share/chat-locale: dopo Alpaca non serve più">Rendi indipendente da Alpaca</button>`) +
-    `<button type="button" data-md="check">Cerca aggiornamenti del motore</button><button type="button" data-md="refresh">↻</button></div>`;
+    L`<div><b>Motore</b> Ollama ${esc(info.version || "?")} ${info.standalone ? '<span class="pill ok">indipendente</span>' : tr('<span class="pill">usa i file di Alpaca</span>')}` +
+    L`<div class="muted small">${esc(shortPath(info.engine_bin))}<br>modelli in ${esc(shortPath(info.models_dir))}</div></div>` +
+    (g ? L`<div class="vram"><b>Scheda video</b> ${esc(g.name.replace("NVIDIA GeForce ", ""))}<div class="vbar"><div style="width:${Math.round(100 * g.used / g.total)}%"></div></div>` +
+      L`<span class="muted small">${(g.used / 1024).toFixed(1)} di ${(g.total / 1024).toFixed(1)} GB usati</span></div>` : "") +
+    `<div class="md-eng-btns">` + (info.standalone ? "" : L`<button type="button" data-md="standalone" class="primary" title="Copia il motore e sposta i modelli in ~/.local/share/chat-locale: dopo Alpaca non serve più">Rendi indipendente da Alpaca</button>`) +
+    L`<button type="button" data-md="check">Cerca aggiornamenti del motore</button><button type="button" data-md="refresh">↻</button></div>`;
   const installed = new Set(info.models.map((m) => m.name));
   $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row${m.loaded ? " loaded" : ""}">` +
-    `<div class="md-name"><b>${esc(m.name)}</b>${m.name === state.settings.model ? ' <span class="pill">predefinito</span>' : ""}${m.embedding || isEmbed(m.name) ? ' <span class="pill">per la ricerca negli appunti</span>' : ""}` +
-    `<div class="muted small">${[m.params, m.quant, gb(m.size), m.loaded ? `in memoria: ${gb(m.vram)} sulla GPU` : ""].filter(Boolean).map(esc).join(" · ")}</div></div>` +
-    (m.loaded ? `<button type="button" data-md="unload" data-name="${esc(m.name)}" title="Libera la memoria della scheda video">Scarica dalla memoria</button>` : "") +
-    `<button type="button" data-md="delete" data-name="${esc(m.name)}" class="danger-text">Elimina</button></div>`).join("") ||
-    `<p class="muted">Nessun modello: scaricane uno qui sotto.</p>`;
+    `<div class="md-name"><b>${esc(m.name)}</b>${m.name === state.settings.model ? L` <span class="pill">predefinito</span>` : ""}${m.embedding || isEmbed(m.name) ? tr(' <span class="pill">per la ricerca negli appunti</span>') : ""}` +
+    `<div class="muted small">${[m.params, m.quant, gb(m.size), m.loaded ? L`in memoria: ${gb(m.vram)} sulla GPU` : ""].filter(Boolean).map(esc).join(" · ")}</div></div>` +
+    (m.loaded ? L`<button type="button" data-md="unload" data-name="${esc(m.name)}" title="Libera la memoria della scheda video">Scarica dalla memoria</button>` : "") +
+    L`<button type="button" data-md="delete" data-name="${esc(m.name)}" class="danger-text">Elimina</button></div>`).join("") ||
+    L`<p class="muted">Nessun modello: scaricane uno qui sotto.</p>`;
   $("#md-sugg").innerHTML = info.suggested.map((x) => `<button type="button" class="md-s" data-md="pull" data-name="${esc(x.name)}"${installed.has(x.name) || installed.has(x.name + ":latest") ? " disabled" : ""}>` +
-    `<b>${esc(x.name)}</b><span class="muted small">${esc(x.desc)} · ${esc(x.size)}</span>${installed.has(x.name) || installed.has(x.name + ":latest") ? '<span class="pill ok">c\'è già</span>' : ""}</button>`).join("");
+    `<b>${esc(x.name)}</b><span class="muted small">${esc(x.desc)} · ${esc(x.size)}</span>${installed.has(x.name) || installed.has(x.name + ":latest") ? tr('<span class="pill ok">c\'è già</span>') : ""}</button>`).join("");
   renderPulls();
 }
 function renderPulls() {
@@ -2185,7 +2189,7 @@ function renderPulls() {
   box.innerHTML = Object.entries(pulling).map(([n, p]) => {
     const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
     return `<div class="md-row pull"><div class="md-name"><b>${esc(n)}</b><div class="muted small">${esc(p.status)}${p.total ? ` · ${gb(p.done)} / ${gb(p.total)}` : ""}</div>` +
-      `<div class="vbar"><div style="width:${pct}%"></div></div></div><button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button></div>`;
+      L`<div class="vbar"><div style="width:${pct}%"></div></div></div><button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button></div>`;
   }).join("");
 }
 function modelPullProgress(msg) {
@@ -2197,7 +2201,7 @@ function engineJob(msg) {
   const box = $("#md-job");
   box.hidden = false;
   const pct = msg.total ? Math.round(100 * msg.done_bytes / msg.total) : null;
-  box.innerHTML = `<span class="${msg.error ? "danger-text" : ""}">${esc(msg.text)}</span>` + (pct !== null && !msg.done ? `<div class="vbar"><div style="width:${pct}%"></div></div><button type="button" data-md="jobstop">Annulla</button>` : "");
+  box.innerHTML = `<span class="${msg.error ? "danger-text" : ""}">${esc(msg.text)}</span>` + (pct !== null && !msg.done ? L`<div class="vbar"><div style="width:${pct}%"></div></div><button type="button" data-md="jobstop">Annulla</button>` : "");
   if (msg.done) toast(msg.text, 6000);
 }
 $("#models-dlg").addEventListener("click", (e) => {
@@ -2208,10 +2212,10 @@ $("#models-dlg").addEventListener("click", (e) => {
     case "refresh": send("models_info"); break;
     case "unload": send("model_unload", { name }); break;
     case "delete":
-      ask(`Eliminare definitivamente ${name} dal PC?\nPer riaverlo andrà riscaricato.`, { ok: "Elimina", danger: true }).then((y) => y && send("model_delete", { name }));
+      ask(L`Eliminare definitivamente ${name} dal PC?\nPer riaverlo andrà riscaricato.`, { ok: tr("Elimina"), danger: true }).then((y) => y && send("model_delete", { name }));
       break;
     case "pull":
-      if (b.dataset.fit === "no") ask(`${name} è più grande della memoria di questo PC: probabilmente non partirà o sarà lentissimo. Scaricarlo lo stesso?`, { ok: "Scarica" }).then((y) => y && startPull(name));
+      if (b.dataset.fit === "no") ask(L`${name} è più grande della memoria di questo PC: probabilmente non partirà o sarà lentissimo. Scaricarlo lo stesso?`, { ok: tr("Scarica") }).then((y) => y && startPull(name));
       else startPull(name);
       break;
     case "variants": {
@@ -2223,17 +2227,17 @@ $("#models-dlg").addEventListener("click", (e) => {
     }
     case "morere": modelSearch(msearch.page + 1); break;
     case "pullstop": send("model_pull_stop", { name }); break;
-    case "check": send("engine_check"); toast("Controllo l'ultima versione di Ollama…"); break;
+    case "check": send("engine_check"); toast(tr("Controllo l'ultima versione di Ollama…")); break;
     case "jobstop": send("engine_job_stop"); break;
     case "standalone":
-      ask("Rendere Chat Locale indipendente da Alpaca?\n\n• Il motore Ollama viene copiato in ~/.local/share/chat-locale/ollama (istantaneo, non occupa spazio in più).\n• I modelli vengono spostati in ~/.local/share/chat-locale/models e al loro posto resta un collegamento, così Alpaca continua a vederli.\n\nDopo potrai disinstallare Alpaca senza perdere i modelli.", { ok: "Procedi" }).then((y) => y && send("engine_standalone"));
+      ask(tr("Rendere Chat Locale indipendente da Alpaca?\n\n• Il motore Ollama viene copiato in ~/.local/share/chat-locale/ollama (istantaneo, non occupa spazio in più).\n• I modelli vengono spostati in ~/.local/share/chat-locale/models e al loro posto resta un collegamento, così Alpaca continua a vederli.\n\nDopo potrai disinstallare Alpaca senza perdere i modelli."), { ok: tr("Procedi") }).then((y) => y && send("engine_standalone"));
       break;
   }
 });
 function startPull(name) {
   name = (name || "").trim();
   if (!name) return;
-  pulling[name] = { status: "inizio…", done: 0, total: 0 };
+  pulling[name] = { status: tr("inizio…"), done: 0, total: 0 };
   renderPulls();
   send("model_pull", { name });
 }
@@ -2243,12 +2247,12 @@ $("#md-pull-name").addEventListener("keydown", (e) => { if (e.key === "Enter") {
 /* ---------- 📖 Guida: istruzioni ed esempi (contenuto in guide.js) ---------- */
 function renderGuide(filter = "") {
   const q = filter.trim().toLowerCase();
-  const items = GUIDE.filter((g) => !q || (g.title + g.text + g.ex.map((e) => e.p).join(" ")).toLowerCase().includes(q));
+  const items = GUIDE_L.filter((g) => !q || (g.title + g.text + g.ex.map((e) => e.p).join(" ")).toLowerCase().includes(q));
   $("#guide-toc").innerHTML = items.map((g) => `<a href="#g-${g.id}" data-gid="${g.id}"><span>${g.icon}</span>${esc(g.title)}</a>`).join("");
   $("#guide-content").innerHTML = items.map((g) => `<article id="g-${g.id}" class="md"><h3>${g.icon} ${esc(g.title)}</h3>${renderMarkdown(g.text.trim())}` +
-    (g.ex.length ? `<div class="g-ex"><div class="g-ex-title">Esempi da provare</div>` + g.ex.map((e, i) =>
-      `<button class="g-try" data-gid="${g.id}" data-i="${i}"><span class="g-p">${esc(e.p)}</span><span class="g-go">Prova ➤</span></button>`).join("") + `</div>` : "") +
-    `</article>`).join("") || `<p class="muted">Niente nella guida per «${esc(filter)}».</p>`;
+    (g.ex.length ? L`<div class="g-ex"><div class="g-ex-title">Esempi da provare</div>` + g.ex.map((e, i) =>
+      L`<button class="g-try" data-gid="${g.id}" data-i="${i}"><span class="g-p">${esc(e.p)}</span><span class="g-go">Prova ➤</span></button>`).join("") + `</div>` : "") +
+    `</article>`).join("") || L`<p class="muted">Niente nella guida per «${esc(filter)}».</p>`;
 }
 function openGuide() {
   renderGuide($("#guide-search").value);
@@ -2268,7 +2272,7 @@ $("#guide-toc").addEventListener("click", (e) => {
 $("#guide-content").addEventListener("click", (e) => {
   const b = e.target.closest(".g-try");
   if (!b) return;
-  const ex = GUIDE.find((g) => g.id === b.dataset.gid).ex[+b.dataset.i];
+  const ex = GUIDE_L.find((g) => g.id === b.dataset.gid).ex[+b.dataset.i];
   // apre una chat nuova con gli interruttori e l'agente giusti, e mette l'esempio nella casella (lo invii tu)
   if (state.chat?.messages.length) newChat();
   if (ex.agent && allAgents()[ex.agent]) { $("#mode-select").value = ex.agent; $("#mode-select").dispatchEvent(new Event("change")); }
@@ -2281,7 +2285,7 @@ $("#guide-content").addEventListener("click", (e) => {
   input.value = ex.p;
   input.dispatchEvent(new Event("input"));
   input.focus();
-  toast("Esempio pronto: premi Invio per mandarlo");
+  toast(tr("Esempio pronto: premi Invio per mandarlo"));
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#guide").hidden) { e.preventDefault(); e.stopPropagation(); closeGuide(); }
@@ -2289,8 +2293,8 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- modalità agente: gemma lavora sui file di una cartella ---------- */
 const FS_LABEL = {
-  list_files: ["Elenco file", "📁"], read_file: ["Letto", "📄"], search_files: ["Cercato nei file", "🔎"],
-  write_file: ["Scritto", "📝"], edit_file: ["Modificato", "✏️"], run_command: ["Comando", "⌨️"],
+  list_files: [tr("Elenco file"), "📁"], read_file: [tr("Letto"), "📄"], search_files: [tr("Cercato nei file"), "🔎"],
+  write_file: [tr("Scritto"), "📝"], edit_file: [tr("Modificato"), "✏️"], run_command: [tr("Comando"), "⌨️"],
 };
 const agentOn = () => $("#agent-toggle").checked && !!state.chat?.workdir;
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
@@ -2302,8 +2306,8 @@ function diffHtml(text) {
 function fsStepHtml(st, idx) {
   const [label, icon] = FS_LABEL[st.fs] || [st.fs, "🛠"];
   const running = st.code === undefined;
-  const status = st.denied ? "rifiutato" : st.undone ? "annullato" : running ? (st.approve ? "aspetta la tua conferma…" : "…")
-    : st.error ? "errore: " + esc(st.error) : st.fs === "run_command" ? (st.code === 0 ? "✓" : `✗ codice ${st.code}`) : "✓";
+  const status = st.denied ? "rifiutato" : st.undone ? "annullato" : running ? (st.approve ? tr("aspetta la tua conferma…") : "…")
+    : st.error ? tr("errore:") + " " + esc(st.error) : st.fs === "run_command" ? (st.code === 0 ? "✓" : L`✗ codice ${st.code}`) : "✓";
   const isEdit = st.fs === "write_file" || st.fs === "edit_file";
   let body = "";
   if (st.fs === "run_command") {
@@ -2315,7 +2319,7 @@ function fsStepHtml(st, idx) {
     body = `<pre class="tool-out">${esc(st.output)}</pre>`;
   }
   const undo = isEdit && !running && !st.error && !st.denied && !st.undone && st.before !== false && st.workdir
-    ? `<button class="fs-undo" data-fsundo="${idx}" title="Rimetti il file com'era prima di questa modifica">↺ Annulla</button>` : "";
+    ? L`<button class="fs-undo" data-fsundo="${idx}" title="Rimetti il file com'era prima di questa modifica">↺ Annulla</button>` : "";
   const name = st.fs === "run_command" ? `<code>${esc((st.code_src || "").split("\n")[0].slice(0, 90))}</code>` : `<b>${esc(st.code_src)}</b>`;
   return `<div class="tool-step fs-step${st.denied || st.undone ? " off" : ""}"><details${running && st.fs === "run_command" ? " open" : ""}>` +
     `<summary>${icon} ${label} ${name} <span class="muted">${status}</span>${undo}</summary>${body}</details></div>`;
@@ -2326,8 +2330,8 @@ async function fsUndo(btn) {
   if (!m) return;
   const st = m.steps[+btn.dataset.fsundo];
   if (!st || st.tool !== "fs") return;
-  const what = st.before === null ? `eliminare ${st.path} (il file l'aveva creato gemma; va nel cestino)` : `rimettere ${st.path} com'era prima di questa modifica`;
-  if (!(await ask(`Vuoi ${what}?\nLe modifiche fatte dopo a questo file andrebbero perse.`, { ok: "Annulla la modifica", danger: true }))) return;
+  const what = st.before === null ? L`eliminare ${st.path} (il file l'aveva creato gemma; va nel cestino)` : L`rimettere ${st.path} com'era prima di questa modifica`;
+  if (!(await ask(L`Vuoi ${what}?\nLe modifiche fatte dopo a questo file andrebbero perse.`, { ok: tr("Annulla la modifica"), danger: true }))) return;
   send("agent_undo", { workdir: st.workdir, path: st.path, before: st.before });
   st.undone = true;
   saveChat();
@@ -2343,7 +2347,7 @@ function setWorkdir(path) {
   if (state.chat.messages.length) saveChat();
   if (!$("#agent-toggle").checked) { $("#agent-toggle").checked = true; send("save_settings", { settings: { agent_tool: true }, quiet: true }); }
   renderWorkdir();
-  toast(`L'agente lavora in ${shortPath(path)}`);
+  toast(L`L'agente lavora in ${shortPath(path)}`);
 }
 function renderWorkdir() {
   const bar = $("#workdir-bar");
@@ -2352,10 +2356,10 @@ function renderWorkdir() {
   const auto = state.chat?.autoApprove || {};
   const perms = [auto.edit && "modifiche", auto.run && "comandi"].filter(Boolean);
   bar.innerHTML = `<span class="wd-ico">🤖</span>` + (wd
-    ? `<span>Agente nella cartella</span> <b title="${esc(wd)}">${esc(shortPath(wd))}</b>` +
-      (perms.length ? `<span class="muted">· consentiti senza chiedere: ${perms.join(" e ")}</span><button data-wd="reset" title="Torna a chiedere conferma ogni volta">chiedi sempre</button>` : "")
-    : `<span>Scegli la cartella su cui deve lavorare l'agente</span>`) +
-    `<button data-wd="pick">📂 ${wd ? "Cambia" : "Scegli cartella"}</button>`;
+    ? L`<span>Agente nella cartella</span> <b title="${esc(wd)}">${esc(shortPath(wd))}</b>` +
+      (perms.length ? L`<span class="muted">· consentiti senza chiedere: ${perms.join(" e ")}</span><button data-wd="reset" title="Torna a chiedere conferma ogni volta">chiedi sempre</button>` : "")
+    : L`<span>Scegli la cartella su cui deve lavorare l'agente</span>`) +
+    `<button data-wd="pick">📂 ${wd ? tr("Cambia") : tr("Scegli cartella")}</button>`;
   bar.hidden = false;
 }
 $("#workdir-bar").addEventListener("click", (e) => {
@@ -2379,14 +2383,14 @@ function showApprove(rid, step) {
   approveState = { rid, step };
   const box = $("#approve-panel");
   const run = step.approve === "run";
-  const title = run ? "gemma vuole eseguire questo comando" : step.new_file ? `gemma vuole creare <b>${esc(step.code_src)}</b>` : `gemma vuole modificare <b>${esc(step.code_src)}</b>`;
+  const title = run ? tr("gemma vuole eseguire questo comando") : step.new_file ? L`gemma vuole creare <b>${esc(step.code_src)}</b>` : L`gemma vuole modificare <b>${esc(step.code_src)}</b>`;
   const body = run ? `<pre><code class="hljs">${hljs.highlight(step.preview || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>`
     : step.new_file ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
-  box.innerHTML = `<div class="ask-head"><span class="ask-title">${run ? "⌨️" : "✏️"} ${title} <small class="muted">in ${esc(shortPath(state.chat?.workdir))}</small></span></div>` +
+  box.innerHTML = `<div class="ask-head"><span class="ask-title">${run ? "⌨️" : "✏️"} ${title} <small class="muted">${tr("in")} ${esc(shortPath(state.chat?.workdir))}</small></span></div>` +
     `<div class="ap-body">${body}</div>` +
-    `<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
-    `<button type="button" data-ap="always">Consenti sempre in questa chat (${run ? "comandi" : "modifiche"})</button>` +
-    `<form class="ap-no"><input placeholder="Rifiuta e spiega cosa preferisci (facoltativo)…" autocomplete="off"><button type="submit" data-ap="no">Rifiuta</button></form></div>`;
+    L`<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
+    L`<button type="button" data-ap="always">Consenti sempre in questa chat (${run ? tr("comandi") : tr("modifiche")})</button>` +
+    L`<form class="ap-no"><input placeholder="Rifiuta e spiega cosa preferisci (facoltativo)…" autocomplete="off"><button type="submit" data-ap="no">Rifiuta</button></form></div>`;
   box.hidden = false;
   setTimeout(() => $("[data-ap=yes]", box).focus({ preventScroll: true }), 30);
   scrollBottom();
@@ -2426,11 +2430,11 @@ function showAsk(rid, step) {
   const opts = (step.options || []).map((o, i) =>
     `<button type="button" class="ask-opt" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${mathText(o)}</span></button>`).join("");
   box.innerHTML = `<div class="ask-head"><span class="ask-title">${mathText(step.code_src)}</span>` +
-    `<button type="button" class="ask-close" title="Chiudi senza rispondere (Esc)">✕</button></div>` +
+    L`<button type="button" class="ask-close" title="Chiudi senza rispondere (Esc)">✕</button></div>` +
     `<div class="ask-opts">${opts}</div>` +
-    `<form class="ask-other"><input placeholder="Altro… scrivi una risposta tua e premi Invio" autocomplete="off">` +
-    (step.multiple ? `<button type="button" class="primary ask-confirm">Conferma</button>` : "") + `</form>` +
-    (step.multiple ? `<div class="ask-hint muted">Puoi sceglierne più di una</div>` : `<div class="ask-hint muted">Tasti 1–${(step.options || []).length} per scegliere</div>`);
+    L`<form class="ask-other"><input placeholder="Altro… scrivi una risposta tua e premi Invio" autocomplete="off">` +
+    (step.multiple ? L`<button type="button" class="primary ask-confirm">Conferma</button>` : "") + `</form>` +
+    (step.multiple ? L`<div class="ask-hint muted">Puoi sceglierne più di una</div>` : L`<div class="ask-hint muted">Tasti 1–${(step.options || []).length} per scegliere</div>`);
   box.hidden = false;
   setTimeout(() => $("input", box).focus({ preventScroll: true }), 30);
   scrollBottom();
@@ -2487,13 +2491,13 @@ $("#chat-search").addEventListener("input", () => {
 
 function renderSearchResults(results) {
   const list = $("#chat-list");
-  list.innerHTML = results.length ? "" : `<div class="muted" style="padding:8px">Nessuna chat contiene questo testo</div>`;
+  list.innerHTML = results.length ? "" : L`<div class="muted" style="padding:8px">Nessuna chat contiene questo testo</div>`;
   for (const c of results) {
     const it = document.createElement("div");
     it.className = "chat-item result" + (state.chat?.id === c.id ? " active" : "");
-    it.innerHTML = `<div><span>${esc(c.title || "Chat")}</span><small>${esc(c.snippet)}</small></div>`;
+    it.innerHTML = `<div><span>${esc(c.title || tr("Chat"))}</span><small>${esc(c.snippet)}</small></div>`;
     it.addEventListener("click", () => {
-      if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+      if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
       send("load_chat", { id: c.id });
     });
     list.appendChild(it);
@@ -2512,7 +2516,7 @@ function refreshMeta(m) {
   const i = state.chat?.messages.indexOf(m);
   const el = i >= 0 ? messagesEl.querySelector(`.msg[data-index="${i}"]`) : null;
   const b = el?.querySelector('[data-mact="speak"]');
-  if (b) b.textContent = speaking === m ? "■ Ferma" : "🔊 Leggi";
+  if (b) b.textContent = speaking === m ? tr("■ Ferma") : tr("🔊 Leggi");
 }
 function speak(m, el) {
   if (speaking === m) { send("speak_stop"); speaking = null; refreshMeta(m); return; }
@@ -2527,11 +2531,11 @@ function speak(m, el) {
 function renderMemories() {
   const box = $("#mem-list");
   if (!box) return;
-  box.innerHTML = state.memories.length ? "" : `<div class="muted">Nessun ricordo. Scrivi in chat "ricorda che…" oppure aggiungilo qui.</div>`;
+  box.innerHTML = state.memories.length ? "" : L`<div class="muted">Nessun ricordo. Scrivi in chat "ricorda che…" oppure aggiungilo qui.</div>`;
   for (const m of state.memories) {
     const row = document.createElement("div");
     row.className = "mem";
-    row.innerHTML = `<span>${esc(m.text)}</span><button type="button" title="Dimentica">✕</button>`;
+    row.innerHTML = L`<span>${esc(m.text)}</span><button type="button" title="Dimentica">✕</button>`;
     $("button", row).onclick = () => send("delete_memory", { id: m.id });
     box.appendChild(row);
   }
@@ -2565,7 +2569,7 @@ function setChatZoom(z, save = true, show = true) {
     messagesEl.style.zoom = z;
     messagesEl.scrollTop = ratio * (messagesEl.scrollHeight - messagesEl.clientHeight);
     if (state.settings) state.settings.chat_zoom = z;
-    if (show) toast(`Testo della chat: ${Math.round(z * 100)}%`, 1200);
+    if (show) toast(L`Testo della chat: ${Math.round(z * 100)}%`, 1200);
   }
   if (save) {
     clearTimeout(zoomSaveT);
@@ -2596,7 +2600,7 @@ window.pinchZoom = (phase, scale) => {
 const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
   "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
   "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
-  "piper_voice:s-piper_voice"].map((p) => p.split(":"));
+  "piper_voice:s-piper_voice", "ui_lang:s-ui_lang"].map((p) => p.split(":"));
 $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
@@ -2608,20 +2612,20 @@ $("#open-settings").addEventListener("click", () => {
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-share").addEventListener("click", () => {
   $("#s-share").disabled = true;
-  $("#share-status").textContent = "Preparo l'archivio…";
+  $("#share-status").textContent = tr("Preparo l'archivio…");
   send("share_app");
 });
 let sharePath = "";
 function shareApp(msg) {
   const st = $("#share-status");
-  if (!msg.done) { st.textContent = `Preparo l'archivio… ${msg.pct}%`; return; }
+  if (!msg.done) { st.textContent = L`Preparo l'archivio… ${msg.pct}%`; return; }
   $("#s-share").disabled = false;
-  if (msg.error) { st.textContent = "Non riuscito: " + msg.error; return; }
+  if (msg.error) { st.textContent = tr("Non riuscito: ") + msg.error; return; }
   sharePath = msg.path;
-  st.innerHTML = `Pronto: <b>${esc(msg.path.split("/").pop())}</b> (${(msg.size / 1e6).toFixed(0)} MB) in ${esc(shortPath(msg.path.replace(/\/[^/]*$/, "")))}. ` +
-    `Chi lo riceve lo estrae e lancia <code>./installa.sh</code>. <a href="#" id="share-reveal">Mostra il file</a>`;
+  st.innerHTML = L`Pronto: <b>${esc(msg.path.split("/").pop())}</b> (${(msg.size / 1e6).toFixed(0)} MB) in ${esc(shortPath(msg.path.replace(/\/[^/]*$/, "")))}. ` +
+    L`Chi lo riceve lo estrae e lancia <code>./installa.sh</code>. <a href="#" id="share-reveal">Mostra il file</a>`;
   $("#share-reveal").addEventListener("click", (e) => { e.preventDefault(); send("share_reveal", { path: sharePath }); });
-  toast("Archivio pronto in " + shortPath(msg.path), 5000);
+  toast(tr("Archivio pronto in ") + shortPath(msg.path), 5000);
 }
 $("#s-save").addEventListener("click", () => {
   const s = {};
@@ -2634,13 +2638,14 @@ $("#s-save").addEventListener("click", () => {
   Object.assign(state.settings, s);
   send("save_settings", { settings: s });
   if (reindex) send("notes_reindex");
+  if (s.ui_lang && s.ui_lang !== LANG) setTimeout(() => setLang(s.ui_lang), 300);
 });
 
 /* voce che legge: velocità, tono, timbro (si provano con ▶ Ascolta prima di salvare) */
 function ttsLabels() {
-  $("#o-tts_rate").textContent = $("#s-tts_rate").value + " parole/min";
+  $("#o-tts_rate").textContent = $("#s-tts_rate").value + " " + tr("parole/min");
   const p = Number($("#s-tts_pitch").value);
-  $("#o-tts_pitch").textContent = p < 35 ? `${p} (grave)` : p > 65 ? `${p} (acuto)` : `${p} (medio)`;
+  $("#o-tts_pitch").textContent = `${p} (${tr(p < 35 ? "grave" : p > 65 ? "acuto" : "medio")})`;
 }
 $("#s-tts_rate").addEventListener("input", ttsLabels);
 /* voci Piper: elenco, stato, download */
@@ -2649,7 +2654,7 @@ function renderVoices(msg) {
   if (msg) Object.assign(voices, { list: msg.voices, installed: msg.installed, available: msg.available });
   const sel = $("#s-piper_voice");
   const want = sel.value || state.settings.piper_voice || "it_IT-paola-medium";
-  sel.innerHTML = voices.list.map((v) => `<option value="${v.name}"${v.name === want ? " selected" : ""}>${esc(v.desc)}${voices.installed.includes(v.name) ? "" : " (da scaricare)"}</option>`).join("");
+  sel.innerHTML = voices.list.map((v) => `<option value="${v.name}"${v.name === want ? " selected" : ""}>${esc(v.desc)}${voices.installed.includes(v.name) ? "" : tr(" (da scaricare)")}</option>`).join("");
   pipersStatus();
 }
 function pipersStatus() {
@@ -2658,9 +2663,9 @@ function pipersStatus() {
   document.querySelectorAll("#settings .espeak-only").forEach((e) => (e.hidden = piper));
   const name = $("#s-piper_voice").value, ok = voices.installed.includes(name);
   const st = $("#piper-status"), dl = $("#piper-dl");
-  if (!voices.available) { st.textContent = "Ambiente della voce non installato (vedi README): uso espeak"; dl.hidden = true; return; }
-  if (voices.dl?.name === name) { st.textContent = `Scarico… ${voices.dl.pct}%`; dl.hidden = true; return; }
-  st.textContent = ok ? "✓ voce installata" : "Questa voce va scaricata (circa 60 MB, una volta sola)";
+  if (!voices.available) { st.textContent = tr("Ambiente della voce non installato (vedi README): uso espeak"); dl.hidden = true; return; }
+  if (voices.dl?.name === name) { st.textContent = L`Scarico… ${voices.dl.pct}%`; dl.hidden = true; return; }
+  st.textContent = ok ? tr("✓ voce installata") : tr("Questa voce va scaricata (circa 60 MB, una volta sola)");
   dl.hidden = ok;
 }
 $("#s-tts_engine").addEventListener("change", pipersStatus);
@@ -2673,7 +2678,7 @@ $("#piper-dl").addEventListener("click", () => {
 function voiceDownload(msg) {
   if (msg.finished) {
     voices.dl = null;
-    toast(msg.error ? "Download della voce fallito: " + msg.error : "Voce scaricata", msg.error ? 6000 : 2500);
+    toast(msg.error ? tr("Download della voce fallito: ") + msg.error : tr("Voce scaricata"), msg.error ? 6000 : 2500);
   } else voices.dl = { name: msg.name, pct: Math.round((100 * msg.done) / msg.total) };
   pipersStatus();
 }
@@ -2681,8 +2686,8 @@ $("#s-tts_pitch").addEventListener("input", ttsLabels);
 $("#tts-test").addEventListener("click", () => {
   if (speaking) { const old = speaking; speaking = null; refreshMeta(old); }
   const piper = $("#s-tts_engine").value === "piper";
-  send("speak", { lang: "it", text: piper ? "Ciao! Questa è la voce che leggerà le risposte e con cui parleremo in conversazione."
-    : "Ciao! Questa è la voce che leggerà le risposte. Puoi cambiarne velocità, tono e timbro.",
+  send("speak", { lang: "it", text: piper ? tr("Ciao! Questa è la voce che leggerà le risposte e con cui parleremo in conversazione.")
+    : tr("Ciao! Questa è la voce che leggerà le risposte. Puoi cambiarne velocità, tono e timbro."),
     tts_rate: Number($("#s-tts_rate").value), tts_pitch: Number($("#s-tts_pitch").value), tts_variant: $("#s-tts_variant").value,
     tts_engine: $("#s-tts_engine").value, piper_voice: $("#s-piper_voice").value });
 });
@@ -2701,13 +2706,13 @@ const VOICE_HINT = `
   Rispondi breve e parlato (2-5 frasi), niente elenchi, tabelle, codice, formule o emoji, a meno che l'utente non li chieda esplicitamente.
   Il testo dell'utente è una trascrizione automatica: se una parola sembra sbagliata, interpreta il senso.`;
 const conv = { on: false, rid: null, said: 0, lang: "it" };
-const CONV_LABEL = { ascolto: "Ti ascolto…", parli: "Stai parlando…", trascrivo: "Trascrivo…", pensa: "gemma pensa…", parlo: "gemma parla" };
+const CONV_LABEL = { ascolto: tr("Ti ascolto…"), parli: tr("Stai parlando…"), trascrivo: tr("Trascrivo…"), pensa: tr("gemma pensa…"), parlo: tr("gemma parla") };
 // testo da leggere: senza blocchi di codice, formule, segni Markdown e passi degli strumenti
 function speakable(raw, final) {
   let t = raw.replace(/KXTOOL\d+KX/g, " ");
   const fences = t.split("```");
   if (fences.length % 2 === 0 && !final) fences.pop(); // blocco di codice ancora aperto: si aspetta
-  t = fences.filter((_, i) => i % 2 === 0).join(" (codice nella chat) ");
+  t = fences.filter((_, i) => i % 2 === 0).join(tr(" (codice nella chat) "));
   return t.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/`/g, "").replace(/[*_#>|~]+/g, "").replace(/^\s*[-+]\s+/gm, "").replace(/[ \t]+/g, " ");
@@ -2729,11 +2734,11 @@ function convFeed(raw, final) {
 }
 function startConv() {
   if (conv.on) return endConv();
-  if (state.streaming) return toast("Aspetta che finisca la risposta");
+  if (state.streaming) return toast(tr("Aspetta che finisca la risposta"));
   conv.on = true;
   $("#conv-btn").classList.add("on");
   $("#conv-bar").hidden = false;
-  setConvLabel("ascolto", "Preparo la voce…");
+  setConvLabel("ascolto", tr("Preparo la voce…"));
   send("conv_start");
 }
 function endConv() {
@@ -2747,7 +2752,7 @@ function setConvLabel(st, text) {
   $("#conv-state").textContent = text || CONV_LABEL[st] || st;
 }
 function convState(msg) {
-  if (msg.state === "errore") { toast("Conversazione: " + msg.error, 7000); if (conv.on) endConv(); return; }
+  if (msg.state === "errore") { toast(tr("Conversazione: ") + msg.error, 7000); if (conv.on) endConv(); return; }
   if (msg.state === "spento" || !conv.on) return;
   setConvLabel(msg.state);
 }
@@ -2803,10 +2808,10 @@ function onDictation(msg) {
   if (msg.recording) return setMic("recording");
   if (msg.transcribing) return setMic("transcribing");
   setMic("idle");
-  if (msg.error) return toast("Dettatura: " + msg.error, 6000);
-  if (msg.cancelled) return toast("Dettatura annullata");
+  if (msg.error) return toast(tr("Dettatura: ") + msg.error, 6000);
+  if (msg.cancelled) return toast(tr("Dettatura annullata"));
   const text = (msg.text || "").trim();
-  if (!text) return toast("Non ho sentito niente");
+  if (!text) return toast(tr("Non ho sentito niente"));
   const input = $("#input");
   const sep = input.value && !/\s$/.test(input.value) ? " " : "";
   input.value += sep + text;

@@ -1,0 +1,193 @@
+/* In-app guide, English version of guide.js (same ids and examples, translated). */
+const GUIDE_EN = [
+  { id: "start", icon: "👋", title: "First steps", text: `
+Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line). gemma answers as it writes; **■** stops it.
+- Below the box, on the right, pick the **model** (at the bottom of the list *⚙ Manage models…*) and **💡 Think**;
+  on the left there are 📎 attachments, 📄 PDF, 🔬 research, 🎙 conversation and 🎤 dictation.
+- At the top pick the **agent** (the role: Tutor, Programmer…).
+- The **switches** at the top say what gemma may use on its own: 🐍 Python, 📚 Notes, 🎨 Images, 🌐 Internet, ❓ Questions, 🤖 Agent.
+- **Ctrl+N** opens a new chat; chats are in the sidebar and can be searched and grouped.
+- Everything runs on your PC: nothing leaves it, except when you turn on 🌐 Internet.`,
+    ex: [{ p: "Hi! What can you do? Answer with a short list." }] },
+
+  { id: "math", icon: "∑", title: "Formulas, tables and diagrams", text: `
+gemma writes formulas in LaTeX and the app renders them (\`$x^2$\` inline, \`$$...$$\` on their own line). Tables,
+**Mermaid** diagrams (flows, sequences, mind maps) and **SVG** drawings are shown ready too; the "Code" button
+shows the source.`,
+    ex: [{ p: "Write the formula of the Fourier transform and explain every symbol." },
+      { p: "Make a Mermaid diagram of the life cycle of a process in an operating system." },
+      { p: "Comparison table of the Euler, Runge-Kutta 4 and Verlet methods: order, stability, cost." }] },
+
+  { id: "code", icon: "✎", title: "Code: edit and compare", text: `
+Every code block has **✎ Edit**: type inside the block (it stays highlighted). Tab = 4 spaces, Ctrl+Enter closes
+and runs, Esc closes. On the first edit the original is kept: **Edited / Original / Side by side** (changed lines
+are highlighted) and **↺ Restore**. It works for every language: Python, C/C++, MATLAB, LaTeX, Markdown…
+Markdown and LaTeX also have **Preview**, which updates as you type.`,
+    ex: [{ p: "Write a C++ program that simulates a falling body with drag, with g and mass as constants at the top." },
+      { p: "Write a short LaTeX document with a title, one section and the Schrödinger equation." }] },
+
+  { id: "run", icon: "▶", title: "Running code", text: `
+**▶ Run** on Python, bash, JavaScript, **C and C++** blocks: the output arrives live and ■ stops it.
+- matplotlib plots (\`plt.show()\`) and saved images appear below.
+- If the program reads from the keyboard (\`cin\`, \`input()\`), there's an ⌨ box below the output.
+- C/C++ with a window (SFML, SDL2, raylib, OpenGL): the libraries are linked automatically.
+- If it fails, **🔧 Fix** sends it back to gemma with the error message.`,
+    ex: [{ p: "C++ program that asks the user for two numbers and prints their greatest common divisor." },
+      { p: "Python code that plots sin(x) and cos(x) between 0 and 2π with matplotlib." }] },
+
+  { id: "python", icon: "🐍", title: "gemma's Python (calculations)", text: `
+With **🐍 Python** on, gemma runs code on its own to do the maths instead of guessing: linear algebra,
+numerical integrals, statistics, plots. It runs sandboxed, with no network and no way to change your files. Every
+run is in a box you can open.`,
+    ex: [{ p: "Compute the eigenvalues and eigenvectors of the matrix [[2,1],[1,3]] and check the result.", on: ["tools-toggle"] },
+      { p: "Numerically integrate e^(-x^2) between 0 and 3 and compare with the exact value.", on: ["tools-toggle"] }] },
+
+  { id: "notes", icon: "📚", title: "Notes", text: `
+With **📚 Notes** gemma searches your documents (PDF, Word, PowerPoint, Markdown, code) in the folders chosen in
+**Settings**, and cites file and **page**. The search is twofold: by **words** and by **meaning** (embeddinggemma),
+so it finds a passage even when it uses different words from the question ("damping" ↔ "viscous friction").
+The *Study from notes* agent always searches there before answering.`,
+    ex: [{ p: "What do my notes say about the Laplace transform?", on: ["notes-toggle"] },
+      { p: "Where in my notes do they talk about how a system loses energy over time?", on: ["notes-toggle"] }] },
+
+  { id: "pdfstudy", icon: "📄", title: "Studying a PDF", text: `
+**📄** next to the box opens a PDF **to the left of the chat**. Scroll the pages: the question you write is about the
+page you're looking at (text + image of the page, so gemma also sees formulas and figures). In the bar above
+the box choose whether to attach the page; the 📄 chip on your message takes you back to that page.`,
+    ex: [{ p: "Explain this page step by step, like in a lecture." },
+      { p: "Give me 3 exam questions on this page, without solutions." }] },
+
+  { id: "research", icon: "🔬", title: "Deep research", text: `
+Press **🔬** and write the question: gemma plans 4-6 searches, reads up to 10 pages, takes notes, looks for
+what's missing and writes a **report with numbered sources** [1], [2]… In 2-4 minutes. You see the steps as it works.`,
+    ex: [{ p: "State of the art in 2026 of numerical solvers for stiff differential equations: methods, libraries, comparison." }] },
+
+  { id: "panel", icon: "⧉", title: "Apps and simulations in the panel", text: `
+Ask for an app, a game, a simulation or an interactive chart: gemma writes an HTML file and the app opens it
+**in a panel next to the chat**, ready to use. **Code** shows the source; if you edit it with ✎ the panel
+updates; **Save** saves it as .html (it opens in any browser). Every HTML or SVG block has **⧉ Panel**.`,
+    ex: [{ p: "Make an interactive simulation of a damped pendulum with sliders for length, damping and initial angle." },
+      { p: "Create a clickable 5-question quiz on derivatives, with a final score." }] },
+
+  { id: "images", icon: "🎨", title: "Images", text: `
+With **🎨 Images** gemma generates images on the GPU (about 20 seconds). You can ask for landscape or
+portrait; below the image there are Save and Open. Images attached with 📎 are instead **looked at** and described.`,
+    ex: [{ p: "Generate an image of a futuristic robotics lab, illustration style, landscape format.", on: ["images-toggle"] }] },
+
+  { id: "web", icon: "🌐", title: "Internet", text: `
+With **🌐 Internet** gemma searches the web (Tavily, then a local SearXNG, then DuckDuckGo) and reads pages, citing the sources.
+When it's off, nothing leaves the PC.`,
+    ex: [{ p: "What is the latest Fedora release and what's new in it?", on: ["web-toggle"] }] },
+
+  { id: "ask", icon: "❓", title: "Questions with options", text: `
+With **❓ Questions** gemma can ask you questions with clickable options above the box (keys 1–5 to choose, or type
+your own answer). It does so when the answer changes the result, or when you ask it to quiz you.`,
+    ex: [{ p: "Quiz me with 3 multiple-choice questions on derivatives, one at a time.", on: ["ask-toggle"] }] },
+
+  { id: "agents", icon: "🎭", title: "Agents (roles)", text: `
+The menu next to the model picks the **agent**: a role with its own instructions (Tutor, Programmer, Translator…) that
+can also turn on the right tools by itself. **⚙ Manage agents…** (last item) creates your own agents or edits
+the existing ones. Every chat remembers its agent.`,
+    ex: [{ p: "Explain Gauss's law for the electric field.", agent: "tutor" }] },
+
+  { id: "agentmode", icon: "🤖", title: "Agent mode on files", text: `
+With **🤖 Agent** gemma works on a **folder** you choose (📂 above the box): it explores the project, edits the
+files, builds and tests until it works. Reading is free; **before editing a file or running a command it asks for your
+approval**, showing the change in green/red. "Always allow in this chat" stops it asking every time,
+**↺ Undo** puts a file back as it was. It can't touch anything outside the folder.`,
+    ex: [{ p: "Look at the project in this folder and tell me in 5 lines what it does and how to start it.", on: ["agent-toggle"] },
+      { p: "Create a file test.cpp that prints the primes up to 100, compile it and run it.", on: ["agent-toggle"] }] },
+
+  { id: "memory", icon: "🧠", title: "Memory", text: `
+gemma remembers stable facts about you across all chats (what you study, preferences, projects). You can say "remember
+that…", or manage them in **Settings → Memory**.`,
+    ex: [{ p: "Remember that I study engineering and prefer explanations with numerical examples." }] },
+
+  { id: "msg", icon: "⇄", title: "Below every message", text: `
+- **Copy**, **Regenerate** (a new answer), **⇄ Compare** (the same question to another model, side by side).
+- **🔊 Read aloud** reads the answer out loud (Piper, a natural voice, or espeak): voice and speed in Settings → *Reading voice*.
+- On your own messages: **Edit** and resend.`, ex: [] },
+
+  { id: "voice", icon: "🎤", title: "Dictation", text: `
+🎤 next to the box (or **Ctrl+M**): speak, click again, and the text is typed, in Italian or English
+(Whisper large-v3-turbo, on the PC, about 2 s). Esc cancels.`, ex: [] },
+
+  { id: "conv", icon: "🎙", title: "Voice conversation", text: `
+**🎙** (or **Ctrl+Shift+M**) and talk without touching anything: the app notices when you've finished, gemma answers
+**aloud** (Piper, a natural voice) as it writes, then listens again. You can **interrupt it by speaking**. In this
+mode gemma answers briefly, in spoken style; the chat is still written as usual. **■ End** in the blue bar.
+Tip: with loud speakers use headphones, so its voice isn't mistaken for yours.
+The voice is chosen in Settings → *Reading voice* (Italian and English voices; they are downloaded there).`,
+    ex: [{ p: "Let's review thermodynamics out loud: ask me one question at a time and correct me." }] },
+
+  { id: "models", icon: "⬇", title: "Models and engine", text: `
+In the model menu, **⚙ Manage models…**: see the installed models (size, which one is in GPU memory),
+delete them, free the GPU memory. **Find and download** searches all open models, the Ollama library
+and **Hugging Face** (GGUF): open a result to see its versions with size and memory needed. 🟢 fits entirely in the
+GPU, 🟡 partly on the CPU (slower), 🔴 too large. The **recommended** version is the best one that
+fits your GPU; **Download** with one click, with a progress bar. **Make independent of Alpaca** copies the engine and moves the models into the app's folder:
+then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollama from GitHub.`, ex: [] },
+
+  { id: "files", icon: "📎", title: "Attachments", text: `
+📎, drag or paste: **images** (gemma looks at them), **PDFs** (text, or pages as images if scanned),
+text and code files.`, ex: [] },
+
+  { id: "chats", icon: "🗂", title: "Chats, categories and export", text: `
+In the sidebar: search chats, **＋ New category**, drag a chat onto a category or use 📁. 🗑 moves
+a chat to the trash. **⤓ Export** at the top saves the chat as Markdown or PDF, with formulas and images.`, ex: [] },
+
+  { id: "keys", icon: "⌨", title: "Shortcuts and zoom", text: `
+| Keys | Effect |
+|---|---|
+| Enter / Shift+Enter | send / new line |
+| Ctrl+N | new chat |
+| Ctrl+M | dictation |
+| Ctrl+Shift+M | voice conversation |
+| Esc | stop the answer |
+| Ctrl + wheel, Ctrl + +/− | zoom the chat only |
+| Ctrl+0 | zoom to 100% |`, ex: [] },
+
+  { id: "bigdoc", icon: "📄", title: "Big PDFs and several papers together", text: `
+Go ahead and attach a PDF or text file larger than gemma's memory (a book, a manual, a thesis): the app notices
+right away (the chip shows «N p. · in parts») and, when you send the question, gemma **reads it in parts**: a fresh assistant
+for each group of pages takes notes on what it contains and on what your question needs, then gemma answers
+**citing the pages**. In the 📄 box you see the parts progress.
+
+The notes stay as a **map of the document**: for later questions gemma doesn't reread everything, it searches the document
+and rereads only the pages it needs. A 314-page manual is read in about 8 minutes; after that answers are as fast as usual.
+
+**Several papers together (📚):** attach several PDFs to the same message. If together they don't fit in memory, each document is
+read by a separate assistant that fills in the same **card** for all (method, data, results with numbers, limits, with
+pages); then gemma **classifies** them into categories, builds a **comparison table** and marks where they agree or
+conflict. You can also ask for a **report**: it's written section by section with citations and checked at the end.`,
+    ex: [] },
+
+  { id: "plan", icon: "📋", title: "Demanding tasks (plan)", text: `
+With **📋 Plan** on (at the top), when you ask for work with several parts (a study, a report, a code
+project, a multi-stage analysis) gemma first **writes a plan** of 2-8 steps, then **does each step with a fresh
+assistant** that has a clean context, the same tools and detailed instructions (plus the results of earlier steps), and at the
+end writes you **the complete answer**. All automatic: in the box you see the steps progress (○ to do, ✱ running,
+✓ done) and by opening a step you read what it did. ■ stops everything. Simple questions get the usual direct answer.
+
+**Long texts (reports, papers, theses):** each step writes a section; then a **reviewer** reads it all and looks for
+contradictions, repetitions, terms or symbols that differ between sections, gaps and missing requirements; the sections with problems
+are fixed and the document is assembled and shown in full.`,
+    ex: [{ p: "Give me a complete study of the damped simple pendulum: (1) equation of motion and solution for small oscillations, (2) period and half-life with Python for L=1.2 m and b=0.15 1/s, (3) linear vs nonlinear comparison at 60 degrees, (4) conclusions.", on: ["plan-toggle", "tools-toggle"] }] },
+
+  { id: "compact", icon: "📝", title: "Chat memory and compaction", text: `
+The small bar at the top right shows how much **chat memory** (context) is used. When it passes **80%**, as soon as
+the current answer ends (even a long agent job: never halfway), gemma **compacts**: the old messages
+in the middle become a working summary (goal, data, decisions, code, formulas, state, your preferences), while
+your **initial request** and the **latest messages** stay whole. **In the chat you still see everything**: a line "📝 Conversation compacted here" marks the point, and clicking it
+shows the summary or undoes it. Click the bar = **compact now**. If you write while it compacts, the message is sent automatically
+as soon as it's done (10-30 seconds).`, ex: [] },
+
+  { id: "share", icon: "⤴", title: "Sharing the app", text: `
+Settings → **⤴ Share** prepares an archive in Downloads (about 50 MB) with only the program and the installer:
+**no chats, memories, settings or keys**. Whoever receives it (Linux needed, recent Fedora or Ubuntu) extracts it and runs
+\`./installa.sh\`: it installs everything, picks the right model for their GPU and puts Chat Locale in the menu.`, ex: [] },
+
+  { id: "settings", icon: "⚙", title: "Settings", text: `
+Interface language, system prompt, temperature, context length, notes folders, reading voice, dictation
+language, web search key, code timeout, engine address.`, ex: [] },
+];

@@ -9,7 +9,7 @@ It started as a replacement for a chat client that crashed on bad LaTeX, and gre
 it reads big PDFs in parts, compares several scientific papers, writes long reports with a consistency review,
 runs code in a sandbox, searches your notes and the web, generates images and talks.
 
-> The interface is currently in Italian. An English UI is in progress.
+The interface is available in **English and Italian** (Settings → Interface language).
 
 ## Features
 
@@ -120,6 +120,15 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 | `models_mgr.py` | model search and downloads |
 | `share.py` | builds a shareable archive without personal data |
 | `web/` | the interface |
+| `web/i18n.js`, `web/i18n/en.js`, `web/guide.en.js` | translations: the source text is Italian, the English dictionary is keyed by it |
+
+## Translations
+
+UI strings are written in Italian in the source. `tr("…")` translates a string and the `` L`…${x}…` `` tag translates
+only the fixed parts of a template, never the inserted values, so chat content is never touched. Static HTML is
+translated once at startup. Adding a language means adding `web/i18n/<lang>.js` (and a guide file); messages
+from the Python side go through `Window.ui()` and the `UI_EN` table. With the English interface, the internal
+assistants (document reading, cards, reviewer) are also told to write in English.
 
 ## Tests
 

@@ -91,7 +91,7 @@ class PapersTest(unittest.TestCase):
             q = "Scrivimi un report di rassegna su questi documenti con categorie, numeri e conclusioni, citando sempre le pagine"
             run_chat(h, ev, {"rid": "R", "model": "m", "tools": ["plan"], "messages": [SYS, user(q, [a, b])],
                              "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
-            plans = [p for k, p in ev if k == "tool_start" and p.get("tool") == "plan" and not p.get("plan_kind")]
+            plans = [p for k, p in ev if k == "tool_start" and p.get("tool") == "plan" and p.get("plan_kind") in (None, "document")]
             self.assertEqual(bool(plans), expect_plan)
             # il classificatore sa che i documenti sono già letti
             cls = [u for c in m.calls if c[0] == "once" and "impegnativo" in c[1] for u in [c[2]]]
@@ -144,3 +144,21 @@ class StopTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnglishTest(unittest.TestCase):
+    def test_english_interface_titles_and_worker_language(self):
+        h, ev, m = make(ctx=8192)
+        h.settings["ui_lang"] = "en"
+        a = h.docs.store("a.pdf", ["alpha " * 50] * 3)
+        b = h.docs.store("b.pdf", ["beta " * 50] * 3)
+        run_chat(h, ev, {"rid": "R", "model": "m", "tools": [], "messages": [SYS, user("Compare them", [a, b])],
+                         "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
+        start = next(p for k, p in ev if k == "tool_start" and p.get("plan_kind") == "papers")
+        self.assertEqual(start["title"], "Study of 2 documents")
+        self.assertEqual([p["title"] for p in start["plan"]], ["Card: a.pdf", "Card: b.pdf", "Classification and comparison"])
+        self.assertEqual(start["plan"][0]["doc"], "a.pdf")
+        cards = [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"] if "Compila la SCHEDA" in u]
+        self.assertTrue(cards and all("Write your output in English" in u for u in cards))
+        h.settings["ui_lang"] = "it"
+        self.assertEqual(h.ui("Studio di {n} documenti", n=3), "Studio di 3 documenti")

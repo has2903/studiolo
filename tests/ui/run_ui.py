@@ -24,7 +24,8 @@ await wait(30); hook();
 
 
 def run(js_file):
-    body = PRELUDE + js_file.read_text() + "\nreturn __out.join('\\n');"
+    lang = "en" if js_file.name.startswith("en_") else "it"   # en_*.js: interfaccia in inglese
+    body = PRELUDE.replace("num_ctx: 40960", f"num_ctx: 40960, ui_lang: '{lang}'") + js_file.read_text() + "\nreturn __out.join('\\n');"
     ucm = WebKit.UserContentManager()
     ucm.register_script_message_handler("bridge", None)
     v = WebKit.WebView(user_content_manager=ucm)
@@ -44,7 +45,7 @@ def run(js_file):
         if ev == WebKit.LoadEvent.FINISHED:
             GLib.timeout_add(600, lambda: (view.call_async_javascript_function(body, -1, None, None, None, None, finish), False)[1])
     v.connect("load-changed", loaded)
-    v.load_uri(INDEX.as_uri())
+    v.load_uri(INDEX.as_uri() + "?lang=" + lang)
     GLib.timeout_add_seconds(30, loop.quit)
     loop.run()
     return res["text"]

@@ -305,6 +305,7 @@ Rigenerare o modificare un messaggio che sta prima del taglio annulla la compatt
 
 | Voce | Significato |
 |---|---|
+| Lingua dell'interfaccia | italiano o inglese (anche la guida; con l'inglese anche gli assistenti interni scrivono in inglese) |
 | Prompt di sistema | istruzioni di base per il modello (vuoto = quelle predefinite, che spiegano cosa sa mostrare l'app) |
 | Temperatura | creatività: 0,2 dà risposte precise e ripetibili, 1 risposte più varie (predefinita 0,7) |
 | Contesto (token) | quanta chat il modello ricorda (predefinito 16384, massimo di gemma4 262144). Vedi "Quanto contesto usare" qui sotto |

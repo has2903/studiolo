@@ -72,6 +72,7 @@ DEFAULTS = {
     "web_key": "",
     "searxng_url": "http://127.0.0.1:8888",
     "dictation_lang": "auto",
+    "ui_lang": "it",
     "embed_model": "embeddinggemma",
     "tts_rate": 165,
     "tts_pitch": 50,
@@ -122,6 +123,62 @@ def _cc_cmd(compiler, std, f):
         link = f" $(pkg-config --cflags --libs {libs})"
     return ["bash", "-c", f'{pre}{compiler} {std} -O2 -Wall -Wextra -o prog "$1" -lm{link} && exec stdbuf -o0 ./prog',
             "_", os.path.basename(f)]
+
+
+# testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
+UI_EN = {
+    "Documento": "Document",
+    "Controllo di coerenza": "Consistency check",
+    "Un revisore legge tutto il documento e cerca contraddizioni, ripetizioni, termini o notazioni diversi, salti tra le sezioni e richieste dell'obiettivo mancanti.":
+        "A reviewer reads the whole document and looks for contradictions, repetitions, inconsistent terms or notation, gaps between sections and missing requirements.",
+    "Correzioni e montaggio": "Fixes and assembly",
+    "Le sezioni con problemi vengono riscritte cambiando solo il necessario; poi le sezioni vengono unite nel documento finale.":
+        "Sections with problems are rewritten changing only what's needed; then the sections are joined into the final document.",
+    "Revisione non riuscita ({err}): il documento resta com'è.": "Review failed ({err}): the document stays as it is.",
+    "Nessun problema di coerenza trovato.": "No consistency problems found.",
+    "Trovati {n} problemi in {s} sezioni:": "Found {n} problems in {s} sections:",
+    "correggo…": "fixing…",
+    " non riuscita ({e})": " failed ({e})",
+    " lasciata com'era (la correzione era incompleta)": " left as it was (the fix was incomplete)",
+    "Niente da correggere.": "Nothing to fix.",
+    "Documento montato: {s} sezioni, {w} parole.": "Document assembled: {s} sections, {w} words.",
+    "Pagine {a}–{b}": "Pages {a}–{b}",
+    "Pagina {a}": "Page {a}",
+    "Legge le pagine {a}–{b} di {total}, ne scrive un riassunto per la mappa e raccoglie ciò che serve per la tua richiesta.":
+        "Reads pages {a}–{b} of {total}, writes a summary for the map and collects what your request needs.",
+    "Lettura di «{name}»": "Reading «{name}»",
+    "{total} pagine, lette in {n} parti da assistenti con il contesto pulito": "{total} pages, read in {n} parts by assistants with a clean context",
+    "Scheda: {name}": "Card: {name}",
+    "Legge il documento ({pages} pagine) e compila la scheda: riferimento, obiettivo, metodo, dati, risultati con i numeri, limiti, ciò che serve per la tua richiesta.":
+        "Reads the document ({pages} pages) and fills in the card: reference, goal, method, data, results with numbers, limits, what your request needs.",
+    "Classificazione e confronto": "Classification and comparison",
+    "Mette insieme le schede: categorie, tabella di confronto e risultati principali, indicando dove i documenti concordano o sono in contrasto.":
+        "Brings the cards together: categories, comparison table and main findings, marking where the documents agree or conflict.",
+    "Studio di {n} documenti": "Study of {n} documents",
+    "Un assistente nuovo per ogni documento, poi la visione d'insieme": "A fresh assistant for each document, then the overall picture",
+    "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
+    "Passo {n}": "Step {n}",
+    "Impostazioni salvate": "Settings saved",
+    "Impossibile leggere i modelli: {e}": "Could not read the models: {e}",
+    "Impossibile eliminare: {e}": "Could not delete: {e}",
+    "Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca.": "Done: Chat Locale now uses its own engine and models, without Alpaca.",
+    "Motore aggiornato a Ollama {tag}.": "Engine updated to Ollama {tag}.",
+    "Aggiornamento non riuscito: {e}": "Update failed: {e}",
+    "Piper non disponibile ({e}): uso espeak": "Piper not available ({e}): using espeak",
+    "espeak-ng non installato": "espeak-ng not installed",
+    "manca l'ambiente della voce (chatlocale-voice): vedi README": "the voice environment (chatlocale-voice) is missing: see README",
+    "nessuna voce Piper: scaricane una in Impostazioni → Voce che legge": "no Piper voice: download one in Settings → Reading voice",
+    "\n\n*(troppi passaggi con gli strumenti: interrotto)*": "\n\n*(too many tool steps: stopped)*",
+    "pagine non valide (il documento ne ha {total})": "invalid pages (the document has {total})",
+    "Ricerca approfondita non riuscita: {e}": "Deep research failed: {e}",
+    "nessuna cartella di lavoro": "no working folder",
+    "(nessuna differenza)": "(no differences)",
+    "Impossibile annullare: {e}": "Could not undo: {e}",
+    "prompt vuoto": "empty prompt",
+    "Linguaggio '{lang}' non eseguibile\n": "Language '{lang}' can't be run\n",
+    "Impossibile aprire il PDF: {e}": "Could not open the PDF: {e}",
+    "{name}: PDF scansionato, leggo le pagine…": "{name}: scanned PDF, reading the pages…",
+}
 
 
 def load_settings():
@@ -305,7 +362,7 @@ class Window(Adw.ApplicationWindow):
         pinch.connect("scale-changed", lambda g, sc: self._pinch("change", sc))
         pinch.connect("end", lambda g, seq: self._pinch("end", None))
         self.view.add_controller(pinch)
-        self.view.load_uri((WEB / "index.html").as_uri())
+        self.view.load_uri((WEB / "index.html").as_uri() + "?lang=" + str(self.settings.get("ui_lang") or "it"))
         # barra della finestra con i pulsanti chiudi / riduci / ingrandisci
         header = Adw.HeaderBar()
         header.set_title_widget(Adw.WindowTitle(title="Chat Locale"))
@@ -397,7 +454,7 @@ class Window(Adw.ApplicationWindow):
                     models = sorted(m["name"] for m in json.loads(r.read()).get("models", []))
                 self.send("models", models=models)
             except Exception as e:
-                self.send("error", text=f"Impossibile leggere i modelli: {e}")
+                self.send("error", text=self.ui("Impossibile leggere i modelli: {e}", e=e))
         threading.Thread(target=work, daemon=True).start()
 
     def _embed(self, texts, query):
@@ -459,7 +516,7 @@ class Window(Adw.ApplicationWindow):
             models_mgr.delete(self.engine.url, msg["name"])
             self.send("toast", text=f"Eliminato: {msg['name']}")
         except Exception as e:
-            self.send("toast", text=f"Impossibile eliminare: {e}")
+            self.send("toast", text=self.ui("Impossibile eliminare: {e}", e=e))
         self.do_models({})
         self.do_models_info({})
 
@@ -566,7 +623,7 @@ class Window(Adw.ApplicationWindow):
                 self.settings.update(new)
                 save_json(SETTINGS_FILE, self.settings)
                 self._restart_engine(log)
-                self.send("engine_job", text="Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca.", done=True)
+                self.send("engine_job", text=self.ui("Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca."), done=True)
             except Exception as e:
                 self.send("engine_job", text=f"Non riuscito: {e}", done=True, error=True)
             self.do_models_info({})
@@ -598,9 +655,9 @@ class Window(Adw.ApplicationWindow):
                 self.settings["ollama_bin"] = binary
                 save_json(SETTINGS_FILE, self.settings)
                 self._restart_engine(log)
-                self.send("engine_job", text=f"Motore aggiornato a Ollama {tag}.", done=True)
+                self.send("engine_job", text=self.ui("Motore aggiornato a Ollama {tag}.", tag=tag), done=True)
             except Exception as e:
-                self.send("engine_job", text=f"Aggiornamento non riuscito: {e}", done=True, error=True)
+                self.send("engine_job", text=self.ui("Aggiornamento non riuscito: {e}", e=e), done=True, error=True)
             self.do_models_info({})
         threading.Thread(target=work, daemon=True).start()
 
@@ -611,7 +668,7 @@ class Window(Adw.ApplicationWindow):
         self.settings.update(msg.get("settings", {}))
         save_json(SETTINGS_FILE, self.settings)
         if not msg.get("quiet"):
-            self.send("toast", text="Impostazioni salvate")
+            self.send("toast", text=self.ui("Impostazioni salvate"))
 
     def list_chats(self):
         out = []
@@ -837,9 +894,9 @@ class Window(Adw.ApplicationWindow):
                     self.send("speak_end", id=msg.get("id"))
                 return
             except Exception as e:
-                self.send("toast", text=f"Piper non disponibile ({e}): uso espeak")
+                self.send("toast", text=self.ui("Piper non disponibile ({e}): uso espeak", e=e))
         if not shutil.which("espeak-ng"):
-            self.send("speak_end", id=msg.get("id"), error="espeak-ng non installato")
+            self.send("speak_end", id=msg.get("id"), error=self.ui("espeak-ng non installato"))
             return
         # velocità (parole al minuto), tono (0-99) e timbro (variante di espeak-ng, es. "f3", "Andrea");
         # il tasto "Ascolta" delle Impostazioni li passa nel messaggio per provarli prima di salvare
@@ -894,13 +951,13 @@ class Window(Adw.ApplicationWindow):
     # ---------- 🎙 conversazione a voce a mani libere ----------
     def do_conv_start(self, msg):
         if not voicemod.available():
-            self.send("conv", state="errore", error="manca l'ambiente della voce (chatlocale-voice): vedi README")
+            self.send("conv", state="errore", error=self.ui("manca l'ambiente della voce (chatlocale-voice): vedi README"))
             return
         if self.conv and self.conv.running:
             return
         pv = self._piper_voice("it")
         if not pv:
-            self.send("conv", state="errore", error="nessuna voce Piper: scaricane una in Impostazioni → Voce che legge")
+            self.send("conv", state="errore", error=self.ui("nessuna voce Piper: scaricane una in Impostazioni → Voce che legge"))
             return
         self.voice.warm(pv)   # carica Whisper e la voce mentre inizi a parlare
         self.conv_lang = self.settings.get("dictation_lang", "auto")
@@ -1188,7 +1245,7 @@ class Window(Adw.ApplicationWindow):
                     break
                 body["messages"].append(self._tool_call(rid, call, st, body))
         else:
-            self.send("delta", rid=rid, content="\n\n*(troppi passaggi con gli strumenti: interrotto)*", thinking="")
+            self.send("delta", rid=rid, content=self.ui("\n\n*(troppi passaggi con gli strumenti: interrotto)*"), thinking="")
         return content, stats
 
     def _conversation(self, rid, body):
@@ -1335,7 +1392,8 @@ Inizia con il titolo della sezione come "## Titolo" e scrivi solo la sezione, co
 commenti sul lavoro o saluti. Resta coerente con le sezioni già scritte (stessi termini, simboli, dati, tono) e non
 ripetere ciò che dicono già: semmai richiamalo in una frase."""
 
-    DOC_LINE_RE = re.compile(r"\n*📄 \*\*[^\n]*\*\* — documento grande \(\d+ pagine\): letto a parti")
+    DOC_LINE_RE = re.compile(r"\n*📄 \*\*[^\n]*\*\* — (?:documento grande \(\d+ pagine\): letto a parti|"
+                             r"large document \(\d+ pages\): read in parts)")
 
     def _maybe_plan(self, rid, body, st):
         """Prima di rispondere: è un compito impegnativo? Se sì, il piano si fa subito e in modo affidabile
@@ -1406,7 +1464,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
             except ValueError:
                 steps = [{"title": s.strip(), "brief": s.strip()} for s in steps.split("\n") if s.strip()]
         is_doc = str(args.get("tipo", "")).strip().lower() == "documento"
-        steps = [{"title": str(s.get("title") or f"Passo {i + 1}").strip(), "brief": str(s.get("brief") or s.get("title") or "").strip(),
+        steps = [{"title": str(s.get("title") or self.ui("Passo {n}", n=i + 1)).strip(), "brief": str(s.get("brief") or s.get("title") or "").strip(),
                   "sezione": bool(s.get("sezione", True)) if is_doc else False}
                  for i, s in enumerate(steps) if isinstance(s, dict)][:12 if is_doc else 8]
         is_doc = is_doc and sum(s["sezione"] for s in steps) >= 2
@@ -1415,11 +1473,14 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
                     "content": "Il piano deve avere almeno 2 passi: se il compito è semplice, rispondi direttamente."}
         shown = [{"title": s["title"], "brief": s["brief"]} for s in steps]
         if is_doc:
-            shown += [{"title": "Controllo di coerenza", "brief": "Un revisore legge tutto il documento e cerca contraddizioni, "
-                       "ripetizioni, termini o notazioni diversi, salti tra le sezioni e richieste dell'obiettivo mancanti."},
-                      {"title": "Correzioni e montaggio", "brief": "Le sezioni con problemi vengono riscritte cambiando solo il "
-                       "necessario; poi le sezioni vengono unite nel documento finale."}]
-        self.send("tool_start", rid=rid, tool="plan", code=goal, plan=shown, title="Documento" if is_doc else None)
+            shown += [{"title": self.ui("Controllo di coerenza"), "brief": self.ui(
+                           "Un revisore legge tutto il documento e cerca contraddizioni, ripetizioni, termini o notazioni diversi, "
+                           "salti tra le sezioni e richieste dell'obiettivo mancanti.")},
+                      {"title": self.ui("Correzioni e montaggio"), "brief": self.ui(
+                          "Le sezioni con problemi vengono riscritte cambiando solo il necessario; poi le sezioni vengono unite "
+                          "nel documento finale.")}]
+        self.send("tool_start", rid=rid, tool="plan", code=goal, plan=shown, title=self.ui("Documento") if is_doc else None,
+                  plan_kind="document" if is_doc else None)
         # gli assistenti dei passi hanno gli stessi strumenti, tranne il piano (niente piani dentro i piani)
         wtools = [t for t in body.get("tools", []) if t.get("function", {}).get("name") != "create_plan"]
         system = next((m["content"] for m in body["messages"] if m.get("role") == "system"), "")
@@ -1447,7 +1508,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
                     f"IL TUO PASSO ({i + 1} di {len(steps)}): {step['title']}\n{step['brief']}")
             wbody = dict(body)
             note = self.WORKER_NOTE + (self.DOC_WORKER_NOTE if is_doc and step["sezione"] else "")
-            wbody["messages"] = [{"role": "system", "content": system + note}, {"role": "user", "content": user}]
+            wbody["messages"] = self._lang([{"role": "system", "content": system + note}, {"role": "user", "content": user}])
             if wtools:
                 wbody["tools"] = wtools
             else:
@@ -1581,11 +1642,11 @@ formule, codice, lunghezza e titolo. Restituisci SOLO la sezione corretta, senza
                 issues.setdefault(k, []).append(p)
         sub = f"{rid}:w{ri}"
         if err:
-            report = f"Revisione non riuscita ({err}): il documento resta com'è."
+            report = self.ui("Revisione non riuscita ({err}): il documento resta com'è.", err=err)
         elif not issues:
-            report = "Nessun problema di coerenza trovato."
+            report = self.ui("Nessun problema di coerenza trovato.")
         else:
-            report = f"Trovati {sum(len(v) for v in issues.values())} problemi in {len(issues)} sezioni:\n\n" + "\n".join(
+            report = self.ui("Trovati {n} problemi in {s} sezioni:", n=sum(len(v) for v in issues.values()), s=len(issues)) + "\n\n" + "\n".join(
                 f"- **{k + 1}. {titles[k]}**: {p['problema'].strip()} → *{p['correzione'].strip()}*"
                 for k in sorted(issues) for p in issues[k])
         self.send("delta", rid=sub, content=report, thinking="")
@@ -1600,7 +1661,7 @@ formule, codice, lunghezza e titolo. Restituisci SOLO la sezione corretta, senza
         for k in sorted(issues):
             if st["stop"]:
                 break
-            self.send("delta", rid=sub, content=f"- {k + 1}. {titles[k]}: correggo…", thinking="")
+            self.send("delta", rid=sub, content=f"- {k + 1}. {titles[k]}: " + self.ui("correggo…"), thinking="")
             around = ""
             if k > 0:
                 around += f"\nFINE DELLA SEZIONE PRECEDENTE:\n…{sections[k - 1][-1200:]}\n"
@@ -1614,19 +1675,19 @@ formule, codice, lunghezza e titolo. Restituisci SOLO la sezione corretta, senza
                 new = re.sub(r"^```(?:markdown|md)?\n(.*)\n```$", r"\1", new, flags=re.S).strip()
             except Exception as e:
                 new = ""
-                self.send("delta", rid=sub, content=f" non riuscita ({type(e).__name__})\n", thinking="")
+                self.send("delta", rid=sub, content=self.ui(" non riuscita ({e})", e=type(e).__name__) + "\n", thinking="")
                 continue
             if len(new) >= len(sections[k]) * 0.6:
                 sections[k] = self._as_section(new, titles[k])
                 fixed += 1
                 self.send("delta", rid=sub, content=" ✓\n", thinking="")
             else:
-                self.send("delta", rid=sub, content=" lasciata com'era (la correzione era incompleta)\n", thinking="")
+                self.send("delta", rid=sub, content=self.ui(" lasciata com'era (la correzione era incompleta)") + "\n", thinking="")
         if not issues:
-            self.send("delta", rid=sub, content="Niente da correggere.", thinking="")
+            self.send("delta", rid=sub, content=self.ui("Niente da correggere."), thinking="")
         title = str(rev.get("titolo") or "").strip().lstrip("# ") or goal.split("\n")[0][:90]
         document = f"# {title}\n\n" + "\n\n".join(sections)
-        self.send("delta", rid=sub, content=f"\n\nDocumento montato: {len(sections)} sezioni, {len(document.split())} parole.", thinking="")
+        self.send("delta", rid=sub, content="\n\n" + self.ui("Documento montato: {s} sezioni, {w} parole.", s=len(sections), w=len(document.split())), thinking="")
         self.send("plan_progress", rid=rid, index=ci, status="stopped" if st["stop"] else "done", secs=round(time.time() - t0))
         return document, fixed
 
@@ -1832,9 +1893,9 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
 
     def _read_part(self, sub, doc, a, b, i, n, question, wbody, st):
         """Un gruppo di pagine letto da un assistente nuovo. Ritorna (riassunto, materiale per la richiesta, errore)."""
-        wbody["messages"] = [{"role": "user", "content": self.DOC_READ_PROMPT.format(
+        wbody["messages"] = self._lang([{"role": "user", "content": self.DOC_READ_PROMPT.format(
             name=doc["name"], a=a, b=b, total=len(doc["pages"]), i=i + 1, n=n, question=question[:3000] or "(nessuna)",
-            text=docmod.page_text(doc, a, b))}]
+            text=docmod.page_text(doc, a, b))}])
         try:
             text, _, _ = self._stream_once(sub, wbody, st)
         except Exception as e:
@@ -1851,11 +1912,13 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         ctx = int(body.get("options", {}).get("num_ctx", 16384))
         parts = docmod.chunks(doc["pages"], int(ctx * 3.2 * 0.45))
         total = len(doc["pages"])
-        plan = [{"title": f"Pagine {a}–{b}" if a != b else f"Pagina {a}",
-                 "brief": f"Legge le pagine {a}–{b} di {total}, ne scrive un riassunto per la mappa e raccoglie ciò che serve per la tua richiesta."}
+        plan = [{"title": self.ui("Pagine {a}–{b}", a=a, b=b) if a != b else self.ui("Pagina {a}", a=a),
+                 "brief": self.ui("Legge le pagine {a}–{b} di {total}, ne scrive un riassunto per la mappa e raccoglie ciò che "
+                                  "serve per la tua richiesta.", a=a, b=b, total=total)}
                 for a, b in parts]
-        self.send("tool_start", rid=rid, tool="plan", plan_kind="doc", title=f"Lettura di «{doc['name']}»",
-                  code=f"{total} pagine, lette in {len(parts)} parti da assistenti con il contesto pulito", plan=plan)
+        self.send("tool_start", rid=rid, tool="plan", plan_kind="doc", title=self.ui("Lettura di «{name}»", name=doc["name"]),
+                  code=self.ui("{total} pagine, lette in {n} parti da assistenti con il contesto pulito", total=total, n=len(parts)),
+                  plan=plan)
         wbody = self._doc_wbody(body)
         notes, summaries = [], []
         for i, (a, b) in enumerate(parts):
@@ -1959,13 +2022,15 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
         ctx = int(body.get("options", {}).get("num_ctx", 16384))
         budget = int(ctx * 3.2 * 0.45)
         n = len(docs_)
-        plan = [{"title": f"Scheda: {d['name']}", "brief": f"Legge il documento ({len(d['pages'])} pagine) e compila la "
-                 "scheda: riferimento, obiettivo, metodo, dati, risultati con i numeri, limiti, ciò che serve per la tua richiesta."}
+        plan = [{"title": self.ui("Scheda: {name}", name=d["name"]), "doc": d["name"], "brief": self.ui(
+                 "Legge il documento ({pages} pagine) e compila la scheda: riferimento, obiettivo, metodo, dati, risultati con i "
+                 "numeri, limiti, ciò che serve per la tua richiesta.", pages=len(d["pages"]))}
                 for d in docs_]
-        plan.append({"title": "Classificazione e confronto", "brief": "Mette insieme le schede: categorie, tabella di "
-                     "confronto e risultati principali, indicando dove i documenti concordano o sono in contrasto."})
-        self.send("tool_start", rid=rid, tool="plan", plan_kind="papers", title=f"Studio di {n} documenti",
-                  code="Un assistente nuovo per ogni documento, poi la visione d'insieme", plan=plan)
+        plan.append({"title": self.ui("Classificazione e confronto"), "brief": self.ui(
+                     "Mette insieme le schede: categorie, tabella di confronto e risultati principali, indicando dove i documenti "
+                     "concordano o sono in contrasto.")})
+        self.send("tool_start", rid=rid, tool="plan", plan_kind="papers", title=self.ui("Studio di {n} documenti", n=n),
+                  code=self.ui("Un assistente nuovo per ogni documento, poi la visione d'insieme"), plan=plan)
         wbody = self._doc_wbody(body, 2500)
         cards = []
         for i, doc in enumerate(docs_):
@@ -2000,8 +2065,8 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                 self.send("delta", rid=sub, content="\n\n---\n\n", thinking="")
             card = ""
             if not st["stop"]:
-                wbody["messages"] = [{"role": "user", "content": self.CARD_PROMPT.format(
-                    source=source, n=n, i=i + 1, name=doc["name"], pages=len(doc["pages"]), question=question[:3000] or "(nessuna)")}]
+                wbody["messages"] = self._lang([{"role": "user", "content": self.CARD_PROMPT.format(
+                    source=source, n=n, i=i + 1, name=doc["name"], pages=len(doc["pages"]), question=question[:3000] or "(nessuna)")}])
                 try:
                     card, _, _ = self._stream_once(sub, wbody, st)
                     card = re.sub(r"<think>.*?</think>", "", card or "", flags=re.S).strip()
@@ -2029,7 +2094,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                 overview = self._overview_md(cls, cites)
             except Exception as e:
                 err = f"{type(e).__name__}: {e}"
-            self.send("delta", rid=f"{rid}:w{ci}", content=overview or f"Confronto non riuscito ({err}).", thinking="")
+            self.send("delta", rid=f"{rid}:w{ci}", content=overview or self.ui("Confronto non riuscito ({err}).", err=err), thinking="")
             self.send("plan_progress", rid=rid, index=ci, status="stopped" if st["stop"] else ("error" if err else "done"),
                       error=err, secs=round(time.time() - t0))
         complete = not st["stop"] and all(cards)
@@ -2113,7 +2178,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
         rng = docmod.parse_pages(spec, total)
         self.send("tool_start", rid=rid, tool="doc", fn=name, code=spec, doc=doc["name"])
         if not rng:
-            self.send("tool_end", rid=rid, code=1, error=f"pagine non valide (il documento ne ha {total})")
+            self.send("tool_end", rid=rid, code=1, error=self.ui("pagine non valide (il documento ne ha {total})", total=total))
             return {"role": "tool", "tool_name": name, "content": f"Pagine non valide: «{doc['name']}» ha {total} pagine."}
         ctx = int(self.settings.get("num_ctx", 16384))
         limit = int(ctx * 3.2 * 0.3)
@@ -2167,7 +2232,23 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
             ask["event"].set()
 
     # ---------- 🔬 ricerca approfondita (research.py) ----------
+    def ui(self, text, **kw):
+        """Testo per l'interfaccia nella lingua scelta; text è l'originale italiano con i {segnaposto}."""
+        if self.settings.get("ui_lang") == "en":
+            text = UI_EN.get(text, text)
+        return text.format(**kw) if kw else text
+
+    LANG_NOTE = "\n\nWrite your output in English, unless the user's request is clearly in another language. Keep any required section headings exactly as given."
+
+    def _lang(self, messages):
+        """Con l'interfaccia in inglese, gli assistenti interni scrivono in inglese (i prompt restano in italiano)."""
+        if self.settings.get("ui_lang") == "en" and messages:
+            i = next((k for k, m in enumerate(messages) if m.get("role") == "system"), len(messages) - 1)
+            messages[i] = dict(messages[i], content=str(messages[i].get("content", "")) + self.LANG_NOTE)
+        return messages
+
     def _llm_once(self, model, messages, st, json_schema=None, on_text=None):
+        messages = self._lang(list(messages))
         body = {"model": model, "messages": messages, "stream": bool(on_text), "think": False,
                 "keep_alive": self.settings.get("keep_alive", "5m"),
                 "options": {"temperature": 0.3, "num_ctx": max(int(self.settings.get("num_ctx", 16384)), 16384)}}
@@ -2303,7 +2384,7 @@ Al massimo circa {words} parole."""
                 if st["stop"]:
                     self.send("done", rid=rid, stopped=True, stats={})
                 else:
-                    self.send("done", rid=rid, error=f"Ricerca approfondita non riuscita: {e}")
+                    self.send("done", rid=rid, error=self.ui("Ricerca approfondita non riuscita: {e}", e=e))
             finally:
                 self.streams.pop(rid, None)
         threading.Thread(target=work, daemon=True).start()
@@ -2319,7 +2400,7 @@ Al massimo circa {words} parole."""
         info = {"tool": "fs", "fs": name, "code": str(summary)}
         if not root:
             self.send("tool_start", rid=rid, **info)
-            self.send("tool_end", rid=rid, code=1, error="nessuna cartella di lavoro")
+            self.send("tool_end", rid=rid, code=1, error=self.ui("nessuna cartella di lavoro"))
             return reply("Nessuna cartella di lavoro: l'utente deve sceglierla (pulsante 📂) e riprovare.")
         try:
             if name in ("list_files", "read_file", "search_files"):
@@ -2349,7 +2430,7 @@ Al massimo circa {words} parole."""
                 preview = agent_tools.diff_text(before, after, rel) if before is not None else after
                 if before is not None and before == after:
                     self.send("tool_start", rid=rid, **info)
-                    self.send("tool_end", rid=rid, code=0, output="(nessuna differenza)")
+                    self.send("tool_end", rid=rid, code=0, output=self.ui("(nessuna differenza)"))
                     return reply("Il file è già così: nessuna modifica.")
             # approvazione dell'utente, se non l'ha data per tutta la chat
             approved_by = "auto"
@@ -2411,7 +2492,7 @@ Al massimo circa {words} parole."""
             self.send("agent_undone", step=msg.get("step"), ok=True)
             self.send("toast", text=f"Annullato: {msg['path']}")
         except Exception as e:
-            self.send("toast", text=f"Impossibile annullare: {e}")
+            self.send("toast", text=self.ui("Impossibile annullare: {e}", e=e))
 
     def do_pick_folder(self, msg):
         dialog = Gtk.FileDialog(title="Cartella su cui lavora l'agente")
@@ -2471,7 +2552,7 @@ Al massimo circa {words} parole."""
         size = args.get("format") or "quadrata"
         self.send("tool_start", rid=rid, tool="image", code=prompt)
         if not prompt:
-            self.send("tool_end", rid=rid, code=1, error="prompt vuoto")
+            self.send("tool_end", rid=rid, code=1, error=self.ui("prompt vuoto"))
             return {"role": "tool", "tool_name": "generate_image", "content": "Errore: prompt vuoto."}
         try:
             seed = int(args.get("seed", -1))
@@ -2598,7 +2679,7 @@ Al massimo circa {words} parole."""
     def do_run(self, msg):
         runid, lang = msg["runid"], (msg.get("lang") or "").lower()
         if lang not in self.RUNNERS:
-            self.send("run_out", runid=runid, stream="err", text=f"Linguaggio '{lang}' non eseguibile\n")
+            self.send("run_out", runid=runid, stream="err", text=self.ui("Linguaggio '{lang}' non eseguibile\n", lang=lang))
             self.send("run_end", runid=runid, code=-1, images=[])
             return
 
@@ -2667,7 +2748,7 @@ Al massimo circa {words} parole."""
             pages = int(re.search(r"^Pages:\s+(\d+)", out, re.M).group(1))
             title = (re.search(r"^Title:\s+(.+)$", out, re.M) or [None, ""])[1].strip()
         except Exception as e:
-            self.send("toast", text=f"Impossibile aprire il PDF: {e}")
+            self.send("toast", text=self.ui("Impossibile aprire il PDF: {e}", e=e))
             return
         self.settings["last_pdf_dir"] = str(Path(path).parent)
         save_json(SETTINGS_FILE, self.settings)
@@ -2726,7 +2807,7 @@ Al massimo circa {words} parole."""
                 text = "\n\n".join(p for p in pages if p.strip())
                 if not err and len(text.strip()) < 30:
                     # PDF scansionato: OCR se c'è tesseract, altrimenti pagine come immagini per gemma
-                    self.send("toast", text=f"{msg['name']}: PDF scansionato, leggo le pagine…")
+                    self.send("toast", text=self.ui("{name}: PDF scansionato, leggo le pagine…", name=msg["name"]))
                     text, images, err = self._scanned_pdf(f.name)
                     if images:
                         self.send("pdf_images", name=msg["name"], images=images)
