@@ -119,8 +119,9 @@ def parse_pages(spec, total):
             b = int(m.group(2) or a)
             if a > b:
                 a, b = b, a
-            if a <= total:
-                out.append((max(1, a), min(total, b)))
+            a = max(1, a)
+            if a <= min(total, b):
+                out.append((a, min(total, b)))
     return out
 
 

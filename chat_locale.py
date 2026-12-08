@@ -178,6 +178,11 @@ UI_EN = {
     "Linguaggio '{lang}' non eseguibile\n": "Language '{lang}' can't be run\n",
     "Impossibile aprire il PDF: {e}": "Could not open the PDF: {e}",
     "{name}: PDF scansionato, leggo le pagine…": "{name}: scanned PDF, reading the pages…",
+    "{name} è protetto da password: aprilo, salvane una copia senza password e allegala di nuovo.":
+        "{name} is password-protected: open it, save a copy without the password and attach that.",
+    "{name} non sembra un PDF valido, o è danneggiato.": "{name} doesn't look like a valid PDF, or it is damaged.",
+    "pdftotext non installato (pacchetto poppler-utils)": "pdftotext is not installed (poppler-utils package)",
+    "estrazione troppo lenta": "text extraction took too long",
 }
 
 
@@ -1737,7 +1742,9 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         """Documenti grandi nella chat: quelli appena allegati si leggono (a parti, o uno per assistente se sono più
         d'uno) con la domanda dell'utente; di tutti, la mappa o la scheda va nel prompt di sistema e gemma ha gli
         strumenti per cercare e rileggere le pagine."""
-        loaded = [(d, doc) for d in st["docs"] for doc in [self.docs.load(d["id"])] if doc]
+        seen = set()                     # lo stesso documento allegato due volte conta una volta sola
+        uniq = [d for d in st["docs"] if d.get("id") not in seen and not seen.add(d.get("id"))]
+        loaded = [(d, doc) for d in uniq for doc in [self.docs.load(d["id"])] if doc]
         st["doc_objs"] = [doc for _, doc in loaded]
         if not loaded:
             return
@@ -2842,10 +2849,16 @@ Al massimo circa {words} parole."""
                     r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", f.name, "-"],
                                        capture_output=True, text=True, timeout=60)
                     text, err = r.stdout, (r.stderr.strip() if r.returncode else "")
+                    if err and "password" in err.lower():
+                        text, err = "", self.ui("{name} è protetto da password: aprilo, salvane una copia senza password e allegala di nuovo.", name=msg["name"])
+                    elif err and len(text.strip()) >= 30:
+                        err = ""                 # PDF un po' rovinato ma il testo c'è: meglio quello che niente
+                    elif err:
+                        text, err = "", self.ui("{name} non sembra un PDF valido, o è danneggiato.", name=msg["name"])
                 except FileNotFoundError:
-                    text, err = "", "pdftotext non installato (pacchetto poppler-utils)"
+                    text, err = "", self.ui("pdftotext non installato (pacchetto poppler-utils)")
                 except subprocess.TimeoutExpired:
-                    text, err = "", "estrazione troppo lenta"
+                    text, err = "", self.ui("estrazione troppo lenta")
                 pages = [self._clean_text(p) for p in text.split("\f")]
                 text = "\n\n".join(p for p in pages if p.strip())
                 if not err and len(text.strip()) < 30:
