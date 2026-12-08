@@ -562,8 +562,10 @@ quella di Linux (`shell_gtk.py`, `shell_webview.py`).
    `python studiolo.py`. La voce è facoltativa: `python -m pip install -r requirements-voice.txt`.
 
 Differenze rispetto a Linux: il codice eseguito dal modello **non** è isolato con bwrap (non esiste lì), quindi
-guarda cosa esegue; la generazione di immagini per ora è solo su Linux; l'esportazione in PDF apre la stampa del
-sistema ("Salva come PDF"); i PDF si leggono con pypdfium2 invece di poppler. Le versioni impacchettate
+guarda cosa esegue; l'esportazione in PDF apre la stampa del
+sistema ("Salva come PDF"); i PDF si leggono con pypdfium2 invece di poppler. Per le immagini basta un clic
+sull'interruttore grigio 🎨: l'app scarica stable-diffusion.cpp adatto al sistema (Windows CUDA o Vulkan, Mac con
+chip Apple) e i modelli (circa 6,7 GB). Le versioni impacchettate
 (`Studiolo.exe`, `Studiolo.app`) le prepara GitHub Actions (`.github/workflows/build.yml`), che intanto avvia
 l'app su Windows e macOS veri per controllare che funzioni.
 

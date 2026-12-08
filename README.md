@@ -146,8 +146,10 @@ The same app runs in a [pywebview](https://pywebview.flowhq.io/) window (WebView
    Voice is optional: `python -m pip install -r requirements-voice.txt`, then download a voice in Settings.
 
 Differences from Linux: generated code runs **without the bwrap sandbox** (there is none on these systems), so
-read what the model runs; image generation (stable-diffusion.cpp) is Linux-only for now; PDF export opens the
-system print dialog (choose "Save as PDF"). PDFs are read with pypdfium2 instead of poppler.
+read what the model runs; PDF export opens the
+system print dialog (choose "Save as PDF"). PDFs are read with pypdfium2 instead of poppler. Image generation:
+click the grey 🎨 switch and the app downloads stable-diffusion.cpp for your system (Windows CUDA or Vulkan,
+Apple silicon) and the models (about 6.7 GB).
 
 Packaged builds (`Studiolo.exe`, `Studiolo.app`) are made by GitHub Actions (`.github/workflows/build.yml`,
 `packaging/build.py`), which also starts the app on real Windows and macOS machines as a check.

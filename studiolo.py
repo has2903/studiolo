@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from notes import NotesIndex  # noqa: E402
 from stt import Dictation  # noqa: E402
 from imagegen import ImageGen  # noqa: E402
+import imagegen as imagegen_mod  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -181,6 +182,8 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    "Generazione di immagini pronta: accendi 🎨 Immagini.": "Image generation is ready: turn on 🎨 Images.",
+    "Installazione non riuscita: {e}": "Installation failed: {e}",
     "Impossibile leggere i modelli: {e}": "Could not read the models: {e}",
     "Impossibile eliminare: {e}": "Could not delete: {e}",
     "Fatto: Studiolo ora usa il suo motore e i suoi modelli, senza Alpaca.": "Done: Studiolo now uses its own engine and models, without Alpaca.",
@@ -710,6 +713,23 @@ class Studio:
             except Exception as e:
                 self.send("engine_job", text=self._engine_text(self.ui("Aggiornamento non riuscito: {e}", e=e)), done=True, error=True)
             self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_imagegen_install(self, msg):
+        """🎨 non installata: scarica il programma per questo sistema e i modelli (avanzamento nella finestra dei modelli)."""
+        self.engine_job_stop = False
+
+        def log(t, done=0, total=0):
+            self.send("engine_job", text=t, done_bytes=done, total=total)
+
+        def work():
+            try:
+                imagegen_mod.install(log, lambda: self.engine_job_stop)
+                ok, why = self.imagegen.available()
+                self.send("imagegen", ok=ok, text=why)
+                self.send("engine_job", text=self.ui("Generazione di immagini pronta: accendi 🎨 Immagini."), done=True)
+            except Exception as e:
+                self.send("engine_job", text=self.ui("Installazione non riuscita: {e}", e=e), done=True, error=True)
         threading.Thread(target=work, daemon=True).start()
 
     def do_engine_job_stop(self, msg):

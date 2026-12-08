@@ -2132,6 +2132,13 @@ document.addEventListener("click", () => $("#ctx-pop")?.remove());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#ctx-pop")?.remove(); });
 $("#tools-toggle").addEventListener("change", (e) => send("save_settings", { settings: { tools: e.target.checked } }));
 $("#images-toggle").addEventListener("change", (e) => send("save_settings", { settings: { images_tool: e.target.checked } }));
+// 🎨 grigio (generazione non installata): un clic propone di scaricarla, con l'avanzamento nella finestra dei modelli
+$("#images-toggle").closest("label").addEventListener("click", (e) => {
+  if (!$("#images-toggle").disabled) return;
+  e.preventDefault();
+  ask(tr("La generazione di immagini non è installata. Scarico il programma (stable-diffusion.cpp) e i modelli? Sono circa 6,7 GB; serve una scheda video da 8 GB o un Mac con chip Apple."),
+    { ok: tr("Scarica") }).then((y) => { if (y) { openModels(); send("imagegen_install"); } });
+});
 $("#web-toggle").addEventListener("change", (e) => send("save_settings", { settings: { web_tool: e.target.checked } }));
 $("#ask-toggle").addEventListener("change", (e) => send("save_settings", { settings: { ask_tool: e.target.checked } }));
 $("#plan-toggle").addEventListener("change", (e) => send("save_settings", { settings: { plan_tool: e.target.checked } }));

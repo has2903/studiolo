@@ -492,5 +492,6 @@
  "(di solito non serve per un server sul tuo PC)": "(usually not needed for a server on your PC)",
  "Avvia prima il server e caricaci un modello. Imposta qui sotto «Contesto» uguale a quello del server: l'app lo usa per capire quanto testo può mandare.": "Start the server first and load a model in it. Set «Context» below to the server's context size: the app uses it to know how much text it can send.",
  "Con un server esterno i modelli si scaricano e si caricano nel suo programma; qui vedi quelli che offre. Per tornare al motore integrato: Impostazioni → Motore.": "With an external server, models are downloaded and loaded in its own program; here you see the ones it offers. To go back to the built-in engine: Settings → Engine.",
- "Il server non offre modelli: caricane uno nel suo programma.": "The server offers no models: load one in its program."
+ "Il server non offre modelli: caricane uno nel suo programma.": "The server offers no models: load one in its program.",
+ "La generazione di immagini non è installata. Scarico il programma (stable-diffusion.cpp) e i modelli? Sono circa 6,7 GB; serve una scheda video da 8 GB o un Mac con chip Apple.": "Image generation is not installed. Download the program (stable-diffusion.cpp) and the models? About 6.7 GB; it needs an 8 GB graphics card or a Mac with Apple silicon."
 };

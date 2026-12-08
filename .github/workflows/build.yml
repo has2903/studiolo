@@ -46,6 +46,9 @@ jobs:
         run: python -m pip install -r requirements.txt pyinstaller
       - name: Avvio da sorgente (la finestra si apre, la pagina e il programma si parlano)
         run: python packaging/smoke.py python studiolo.py
+      - name: Programma per le immagini (scaricato e avviato, senza i modelli da 6,7 GB)
+        continue-on-error: true
+        run: python -c "import subprocess, imagegen; imagegen.install(lambda *a: None, models=False); print(imagegen.SD_CLI); r = subprocess.run([str(imagegen.SD_CLI), '--help'], capture_output=True, text=True); print(r.returncode, (r.stdout + r.stderr)[:400]); assert 'usage' in (r.stdout + r.stderr).lower()"
       - name: Impacchetta
         run: python packaging/build.py
       - name: Avvio dell'app impacchettata (Windows)
