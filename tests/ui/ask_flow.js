@@ -1,0 +1,26 @@
+// domanda con opzioni durante una risposta: scegliere, e la risposta continua (anche una seconda domanda)
+const errs = []; window.addEventListener("error", (e) => errs.push(e.message));
+const opts = () => [...document.querySelectorAll(".ask-opt")];
+newChat();
+$("#input").value = "Dimmi un modo per fare i soldi."; sendMessage();
+const c = sent.find((x) => x.op === "chat");
+fromBackend({ kind: "tool_start", rid: c.rid, tool: "ask", code: "In quale ambito?", options: ["Online", "Finanza"], multiple: false });
+await wait(80);
+ok(!$("#ask-panel").hidden && opts().length === 2, "compare la domanda con le opzioni");
+opts()[0].click(); await wait(20);
+ok(sent.some((x) => x.op === "ask_answer" && x.answer === "Online"), "la scelta va al programma");
+fromBackend({ kind: "tool_end", rid: c.rid, code: 0, answer: "Online" });
+fromBackend({ kind: "delta", rid: c.rid, content: "Ottimo. ", thinking: "" });
+fromBackend({ kind: "tool_start", rid: c.rid, tool: "ask", code: "Quale modalità?", options: ["Freelance", "Tutor"], multiple: false });
+await wait(80);
+ok(!$("#ask-panel").hidden && $(".ask-title").textContent.includes("modalità"), "seconda domanda");
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true })); await wait(20);
+fromBackend({ kind: "tool_end", rid: c.rid, code: 0, answer: "Freelance" });
+fromBackend({ kind: "delta", rid: c.rid, content: "Ecco il **piano** per il freelance.", thinking: "" });
+fromBackend({ kind: "done", rid: c.rid, stats: {} });
+await wait(120);
+const txt = $("#messages").textContent;
+ok(txt.includes("Ecco il piano") && txt.includes("Freelance") && txt.includes("Online"), "risposta finale e scelte visibili");
+ok($("#ask-panel").hidden && !state.streaming, "fine pulita");
+ok(!/KXTOOL/.test(txt), "niente segnaposto grezzi");
+ok(!errs.length, "nessun errore JS: " + errs.join(" | "));

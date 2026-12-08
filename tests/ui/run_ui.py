@@ -15,7 +15,8 @@ PRELUDE = """
 const __out = [];
 const ok = (cond, what) => __out.push((cond ? "ok   " : "FAIL ") + what);
 let sent = [];
-const hook = () => { window.webkit.messageHandlers.bridge.postMessage = (x) => sent.push(typeof x === "string" ? JSON.parse(x) : x); };
+// il riferimento tenuto in window evita che WebKit ricrei l'oggetto (perdendo la sostituzione) dopo una raccolta della memoria
+const hook = () => { window.__bridge = window.webkit.messageHandlers.bridge; window.__bridge.postMessage = (x) => sent.push(typeof x === "string" ? JSON.parse(x) : x); };
 hook();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 fromBackend({ kind: "settings", settings: { model: "gemma4:26b", mode: "generale", agents: {}, num_ctx: 40960 } });

@@ -1104,7 +1104,7 @@ function handleBackend(msg) {
         if (msg.plan_kind) step.kind = msg.plan_kind;
         if (msg.fs) Object.assign(step, { fs: msg.fs, preview: msg.preview, approve: msg.approve, new_file: msg.new_file });
         m.steps.push(step);
-        if (step.tool === "ask") showAsk(s.rid, step);
+        if (step.tool === "ask") { showAsk(s.rid, step); convAsk(s, step); }
         if (step.approve) showApprove(s.rid, step);
         m.content += `\n\nKXTOOL${m.steps.length - 1}KX\n\n`;
       } else {
@@ -2497,10 +2497,11 @@ function showAsk(rid, step) {
   setTimeout(() => $("input", box).focus({ preventScroll: true }), 30);
   scrollBottom();
 }
-function hideAsk() { askState = null; const b = $("#ask-panel"); b.hidden = true; b.innerHTML = ""; }
+function hideAsk() { askState = null; conv.asking = false; const b = $("#ask-panel"); b.hidden = true; b.innerHTML = ""; }
 function answerAsk(text) {
   if (!askState) return;
   send("ask_answer", { rid: askState.rid, answer: text });
+  if (conv.on) { send("conv_pause"); setConvLabel("pensa"); }   // risposta data: il microfono aspetta la fine della risposta
   hideAsk();
 }
 $("#ask-panel").addEventListener("click", (e) => {
@@ -2780,7 +2781,7 @@ const VOICE_HINT = `
 - Siete in conversazione A VOCE: l'utente parla al microfono e la tua risposta viene letta ad alta voce.
   Rispondi breve e parlato (2-5 frasi), niente elenchi, tabelle, codice, formule o emoji, a meno che l'utente non li chieda esplicitamente.
   Il testo dell'utente è una trascrizione automatica: se una parola sembra sbagliata, interpreta il senso.`;
-const conv = { on: false, rid: null, said: 0, lang: "it" };
+const conv = { on: false, rid: null, said: 0, lang: "it", asking: false };
 const CONV_LABEL = { ascolto: tr("Ti ascolto…"), parli: tr("Stai parlando…"), trascrivo: tr("Trascrivo…"), pensa: tr("gemma pensa…"), parlo: tr("gemma parla") };
 // testo da leggere: senza blocchi di codice, formule, segni Markdown e passi degli strumenti
 function speakable(raw, final) {
@@ -2831,8 +2832,35 @@ function convState(msg) {
   if (msg.state === "spento" || !conv.on) return;
   setConvLabel(msg.state);
 }
+// gemma fa una domanda con opzioni durante la conversazione: la legge ad alta voce e si risponde a voce
+function convAsk(s, step) {
+  if (!conv.on || conv.rid !== s.rid) return;
+  convFeed(target(s).content.replace(/KXTOOL\d+KX\s*$/, ""), true);   // quello che aveva scritto prima della domanda
+  const opts = step.options || [];
+  const list = opts.map((o, i) => `${i + 1}: ${o}`).join(". ");
+  send("conv_say", { text: speakable(step.code_src + (list ? ". " + list + "." : ""), true).trim(), lang: conv.lang });
+  conv.asking = true;
+}
+const ORDINALS = [["1", "uno", "una", "prima", "primo", "first", "one"], ["2", "due", "seconda", "secondo", "second", "two"],
+  ["3", "tre", "terza", "terzo", "third", "three"], ["4", "quattro", "quarta", "quarto", "fourth", "four"],
+  ["5", "cinque", "quinta", "quinto", "fifth", "five"], ["6", "sei", "sesta", "sesto", "sixth", "six"]];
+// "la seconda", "2", "opzione tre" → il testo di quell'opzione; altrimenti la frase detta così com'è
+function spokenChoice(text, opts) {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+  if (opts?.length && words.length <= 4) {
+    const k = ORDINALS.findIndex((alts) => words.some((w) => alts.includes(w)));
+    if (k >= 0 && k < opts.length) return opts[k];
+  }
+  return text;
+}
 function convText(msg) {
   if (!conv.on) return;
+  if (askState && state.streaming?.rid === askState.rid) {
+    // risposta a voce alla domanda in corso: la risposta continua, non si ricomincia
+    conv.asking = false;
+    setConvLabel("pensa");
+    return answerAsk(spokenChoice(msg.text, askState.step.options));
+  }
   if (state.streaming) send("stop", { rid: state.streaming.rid });
   conv.lang = msg.lang === "en" ? "en" : "it";
   setConvLabel("pensa");
@@ -2846,11 +2874,13 @@ function convText(msg) {
 }
 function convSaid() {
   if (!conv.on) return;
+  if (conv.asking && askState) return send("conv_listen");   // domanda letta: ora si ascolta la risposta
   if (conv.rid && state.streaming?.rid === conv.rid) setConvLabel("pensa");
   else send("conv_listen");
 }
 function convBarge() {
   // hai parlato sopra gemma: si ferma subito, la tua frase diventa la prossima domanda
+  if (askState) return setConvLabel("parli");   // stai rispondendo alla domanda mentre la legge: la risposta prosegue
   if (state.streaming && state.streaming.rid === conv.rid) send("stop", { rid: conv.rid });
   conv.rid = null;
   setConvLabel("parli");

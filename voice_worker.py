@@ -15,7 +15,20 @@ import sys
 import threading
 import wave
 
+
+def pw_raw(tool):
+    """PipeWire 1.6 su stdin/stdout usa un formato con intestazione (AU, big-endian) invece dei campioni nudi:
+    --raw li rimette nudi. Le versioni vecchie non hanno l'opzione e sono già nude."""
+    try:
+        h = subprocess.run([tool, "--help"], capture_output=True, text=True, timeout=5)
+        return ["--raw"] if "--raw" in (h.stdout + h.stderr) else []
+    except Exception:
+        return []
+
 out_lock = threading.Lock()
+
+
+PW_RAW = pw_raw("pw-cat")
 
 
 def emit(obj):
@@ -76,7 +89,7 @@ def speaker():
             cfg = piper_mod().SynthesisConfig(length_scale=1.0 / max(0.5, min(2.0, float(item.get("speed") or 1.0))))
             rate = v.config.sample_rate
             if not player["proc"] or player["proc"].poll() is not None:
-                player["proc"] = subprocess.Popen(["pw-cat", "--playback", "--rate", str(rate), "--channels", "1",
+                player["proc"] = subprocess.Popen(["pw-cat", "--playback", *PW_RAW, "--rate", str(rate), "--channels", "1",
                                                    "--format", "s16", "-"], stdin=subprocess.PIPE,
                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             for chunk in v.synthesize(item["text"], syn_config=cfg):

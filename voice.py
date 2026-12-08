@@ -6,6 +6,7 @@ Il lavoro pesante lo fa voice_worker.py, nell'ambiente micromamba "studiolo-voic
   parlare (energia del segnale con soglia adattiva), e se parli mentre gemma sta parlando la interrompe.
 """
 import array
+import functools
 import json
 import math
 import os
@@ -31,6 +32,17 @@ PIPER_VOICES = {
     "en_US-lessac-medium": ("en/en_US/lessac/medium", "Lessac (inglese, donna)"),
     "en_GB-alan-medium": ("en/en_GB/alan/medium", "Alan (inglese, uomo)"),
 }
+
+
+@functools.lru_cache(maxsize=None)
+def pw_raw(tool):
+    """PipeWire 1.6 su stdin/stdout usa un formato con intestazione (AU, big-endian) invece dei campioni nudi:
+    --raw li rimette nudi. Le versioni vecchie non hanno l'opzione e sono già nude."""
+    try:
+        h = subprocess.run([tool, "--help"], capture_output=True, text=True, timeout=5)
+        return ["--raw"] if "--raw" in (h.stdout + h.stderr) else []
+    except Exception:
+        return []
 
 
 def available():
@@ -178,7 +190,7 @@ class Conversation:
 
     def start(self):
         AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-        self.proc = subprocess.Popen(["pw-record", "--rate", str(self.RATE), "--channels", "1", "--format", "s16", "-"],
+        self.proc = subprocess.Popen(["pw-record", *pw_raw("pw-record"), "--rate", str(self.RATE), "--channels", "1", "--format", "s16", "-"],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.running = True
         threading.Thread(target=self._loop, daemon=True).start()
