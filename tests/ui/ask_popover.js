@@ -1,0 +1,17 @@
+fromBackend({ kind: "chats", chats: [{ id: "A", title: "Prima", updated: 2 }, { id: "B", title: "Seconda", updated: 1 }] });
+await wait(30); hook();
+const del = document.querySelector("[data-ci=del]");
+del.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); del.click();
+ok(!!$("#ask-pop"), "eliminare una chat apre il riquadro piccolo");
+ok(!document.querySelector("dialog[open]"), "nessuna finestra a tutto schermo");
+$("#ask-pop [data-ap=no]").click(); await wait(20);
+ok(!$("#ask-pop") && !sent.some((x) => x.op === "delete_chat"), "Annulla non elimina");
+del.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); del.click();
+$("#ask-pop [data-ap=ok]").click(); await wait(20);
+ok(sent.some((x) => x.op === "delete_chat" && x.id === "A"), "Elimina manda delete_chat");
+del.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); del.click(); await wait(10);
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(10);
+ok(!$("#ask-pop"), "Esc chiude");
+const p = newGroup(); await wait(10);
+$("#ask-pop .ask-input").value = "Lavoro"; $("#ask-pop [data-ap=ok]").click(); await p;
+ok(state.groups.some((g) => g.name === "Lavoro"), "nuova categoria con il riquadro di testo");

@@ -1,0 +1,2937 @@
+#!/usr/bin/env python3
+"""Chat Locale: client leggero per Ollama (GTK4 + WebKitGTK).
+
+L'interfaccia è HTML/JS (web/), il Python fa da ponte:
+  - avvia/ferma il motore Ollama (quello scaricato da Alpaca),
+  - fa lo streaming delle risposte da /api/chat,
+  - salva le chat in data/chats/*.json,
+  - esegue i blocchi di codice quando l'utente preme ▶.
+"""
+import codecs
+import hashlib
+import json
+import re
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import base64
+import urllib.request
+import urllib.error
+import uuid
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("WebKit", "6.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk, WebKit  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from notes import NotesIndex  # noqa: E402
+from stt import Dictation  # noqa: E402
+from imagegen import ImageGen  # noqa: E402
+import web_tools  # noqa: E402
+import agent_tools  # noqa: E402
+import models_mgr  # noqa: E402
+import research  # noqa: E402
+import share  # noqa: E402
+import docs as docmod  # noqa: E402
+import voice as voicemod  # noqa: E402
+
+APP_ID = "it.omenspace.ChatLocale"
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+DATA = ROOT / "data"
+CHATS = DATA / "chats"
+SETTINGS_FILE = DATA / "settings.json"
+
+ALPACA_DATA = Path.home() / ".var/app/com.jeffser.Alpaca/data"
+DEFAULTS = {
+    "host": "http://127.0.0.1:11435",
+    # motore e modelli: quelli dell'app (~/.local/share/chat-locale) se ci sono, altrimenti quelli di Alpaca
+    "ollama_bin": str(next((p for p in (Path.home() / ".local/share/chat-locale/ollama/bin/ollama",)
+                            if p.exists()), ALPACA_DATA / "ollama_installation/bin/ollama")),
+    "models_dir": str(next((p for p in (Path.home() / ".local/share/chat-locale/models",) if p.is_dir()),
+                           ALPACA_DATA / ".ollama/models")),
+    "model": "gemma4:26b",
+    "system_prompt": "",
+    "temperature": 0.7,
+    "num_ctx": 16384,
+    "keep_alive": "5m",
+    "think": False,
+    "tools": True,
+    "notes_tool": True,
+    "images_tool": True,
+    "web_tool": False,
+    "ask_tool": True,
+    "web_key": "",
+    "searxng_url": "http://127.0.0.1:8888",
+    "dictation_lang": "auto",
+    "embed_model": "embeddinggemma",
+    "tts_rate": 165,
+    "tts_pitch": 50,
+    "tts_variant": "",
+    "tts_engine": "piper",            # "piper" (naturale, se installata) oppure "espeak"
+    "piper_voice": "it_IT-paola-medium",
+    "piper_voice_en": "en_US-lessac-medium",
+    "stt_model": "large-v3-turbo",
+    "chat_zoom": 1,
+    "agent_tool": False,
+    "last_workdir": "",
+    "agents": {},
+    "notes_folders": [str(Path.home() / "Documenti"), str(Path.home() / "Progetti")],
+    "python": "",
+    "run_timeout": 120,
+    "theme": "auto",
+}
+
+
+def default_python():
+    vision = Path.home() / "micromamba/envs/vision/bin/python"
+    return str(vision) if vision.exists() else (shutil.which("python3") or "python3")
+
+
+# librerie riconosciute dagli #include del codice C/C++: nome per pkg-config
+CC_LIBS = [  # (include, pacchetti pkg-config, pacchetto Fedora da installare)
+    (re.compile(r"#\s*include\s*[<\"]SFML/(Graphics|Window)"), "sfml-graphics sfml-window sfml-system", "SFML-devel"),
+    (re.compile(r"#\s*include\s*[<\"]SFML/Audio"), "sfml-audio", "SFML-devel"),
+    (re.compile(r"#\s*include\s*[<\"]SDL2?/SDL\.h"), "sdl2", "SDL2-devel"),
+    (re.compile(r"#\s*include\s*[<\"]raylib\.h"), "raylib", "raylib-devel"),
+    (re.compile(r"#\s*include\s*[<\"]GLFW/"), "glfw3", "glfw-devel"),
+    (re.compile(r"#\s*include\s*[<\"]GL/(gl|glew)\.h"), "gl", "mesa-libGL-devel"),
+]
+
+
+def cc_libs(code):
+    """Librerie grafiche usate dal codice C/C++: (pacchetti pkg-config, pacchetti Fedora)."""
+    hits = [(lib, pkg) for rx, lib, pkg in CC_LIBS if rx.search(code)]
+    return " ".join(h[0] for h in hits), " ".join(dict.fromkeys(h[1] for h in hits))
+
+
+def _cc_cmd(compiler, std, f):
+    libs, pkgs = cc_libs(Path(f).read_text(errors="replace"))
+    pre = link = ""
+    if libs:
+        pre = (f'pkg-config --exists {libs} || {{ echo "Manca una libreria usata dal codice. Installala da terminale con:" >&2; '
+               f'echo "  sudo dnf install {pkgs}" >&2; exit 127; }}; ')
+        link = f" $(pkg-config --cflags --libs {libs})"
+    return ["bash", "-c", f'{pre}{compiler} {std} -O2 -Wall -Wextra -o prog "$1" -lm{link} && exec stdbuf -o0 ./prog',
+            "_", os.path.basename(f)]
+
+
+def load_settings():
+    s = dict(DEFAULTS)
+    try:
+        s.update(json.loads(SETTINGS_FILE.read_text()))
+    except (OSError, ValueError):
+        pass
+    if not s.get("python"):
+        s["python"] = default_python()
+    return s
+
+
+def save_json(path: Path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1))
+    tmp.replace(path)
+
+
+class Engine:
+    """Gestisce il processo Ollama che avviamo noi (se non ce n'è già uno)."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        self.proc = None
+
+    def url(self, path):
+        return self.settings["host"].rstrip("/") + path
+
+    def alive(self, timeout=1.0):
+        try:
+            with urllib.request.urlopen(self.url("/api/version"), timeout=timeout) as r:
+                return json.loads(r.read()).get("version", "?")
+        except Exception:
+            return None
+
+    @staticmethod
+    def close_alpaca():
+        """Chiude Alpaca (e il suo motore) se è aperto: due app sulla stessa GPU riempiono la VRAM."""
+        try:
+            ps = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True,
+                                text=True, timeout=10).stdout
+        except Exception:
+            return False
+        if "com.jeffser.Alpaca" not in ps.split():
+            return False
+        subprocess.run(["flatpak", "kill", "com.jeffser.Alpaca"], capture_output=True, timeout=15)
+        for _ in range(40):  # aspetta che il suo Ollama liberi la porta e la VRAM
+            time.sleep(0.25)
+            out = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True,
+                                 text=True, timeout=10).stdout
+            if "com.jeffser.Alpaca" not in out.split():
+                break
+        time.sleep(1)
+        return True
+
+    def ensure(self):
+        """Ritorna (ok, messaggio)."""
+        closed = self.close_alpaca()
+        ok, text = self._ensure()
+        return ok, (text + " · Alpaca chiusa" if closed else text)
+
+    def foreign_engines(self):
+        """Processi "ollama serve" sulla nostra porta che non usano il motore scelto nelle impostazioni
+        (per esempio quello di Alpaca rimasto acceso da un avvio precedente)."""
+        port = self.settings["host"].split("://", 1)[-1].rsplit(":", 1)[-1]
+        want = os.path.realpath(self.settings["ollama_bin"])
+        out = []
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit() or (self.proc and int(d.name) == self.proc.pid):
+                continue
+            try:
+                cmd = (d / "cmdline").read_bytes().split(b"\0")
+                if len(cmd) < 2 or not cmd[0].endswith(b"ollama") or cmd[1] != b"serve":
+                    continue
+                env = (d / "environ").read_bytes().split(b"\0")
+                host = next((e[12:].decode() for e in env if e.startswith(b"OLLAMA_HOST=")), "127.0.0.1:11434")
+                if host.rsplit(":", 1)[-1] != port:
+                    continue
+                if os.path.realpath(d / "exe") != want:
+                    out.append(int(d.name))
+            except OSError:
+                continue
+        return out
+
+    def stop_foreign(self):
+        pids = self.foreign_engines()
+        for pid in pids:
+            try:
+                # tutto il gruppo (anche i llama-server figli) solo se il motore ne è il capo
+                if os.getpgid(pid) == pid:
+                    os.killpg(pid, signal.SIGTERM)
+                else:
+                    os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        for _ in range(40):
+            if not pids or not self.alive(0.3):
+                break
+            time.sleep(0.25)
+        return bool(pids)
+
+    def _ensure(self):
+        if self.foreign_engines():
+            # un motore diverso da quello scelto (di solito quello di Alpaca) occupa la porta: lo sostituiamo
+            self.stop_foreign()
+        v = self.alive()
+        if v:
+            return True, f"Ollama {v} (già attivo)"
+        binary = self.settings["ollama_bin"]
+        if not Path(binary).exists():
+            return False, f"Motore Ollama non trovato: {binary}"
+        env = dict(os.environ)
+        hostport = self.settings["host"].split("://", 1)[-1]
+        env["OLLAMA_HOST"] = hostport
+        env["OLLAMA_MODELS"] = self.settings["models_dir"]
+        env.setdefault("OLLAMA_FLASH_ATTENTION", "1")
+        logf = DATA / "ollama.log"
+        if logf.exists() and logf.stat().st_size > 1_000_000:
+            # tiene solo l'ultimo pezzo del registro, che altrimenti cresce a ogni avvio
+            tail = logf.read_bytes()[-200_000:]
+            logf.write_bytes(tail)
+        log = open(logf, "ab")
+        # nuova sessione: alla chiusura uccidiamo tutto il gruppo (anche llama-server)
+        self.proc = subprocess.Popen([binary, "serve"], env=env, stdout=log, stderr=log,
+                                     start_new_session=True)
+        for _ in range(60):
+            time.sleep(0.25)
+            v = self.alive()
+            if v:
+                return True, f"Ollama {v} avviato"
+            if self.proc.poll() is not None:
+                return False, "Ollama si è chiuso subito: vedi data/ollama.log"
+        return False, "Ollama non risponde: vedi data/ollama.log"
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+                self.proc.wait(timeout=8)
+            except Exception:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except Exception:
+                    pass
+        self.proc = None
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Chat Locale")
+        self.set_default_size(1200, 850)
+        self.settings = load_settings()
+        self.engine = Engine(self.settings)
+        self.streams = {}  # request id -> {"resp": HTTPResponse | None, "stop": bool}
+        self.runs = {}     # run id -> Popen
+        self.notes = NotesIndex(DATA / "notes_index.json", embed=self._embed)
+        self.docs = docmod.DocStore(DATA / "docs")
+        self.dictation = Dictation()
+        self.voice = voicemod.VoiceEngine(self.settings.get("stt_model") or "large-v3-turbo")
+        self.voice.on_said = self._on_said
+        self.voice.on_error = lambda e: self.send("toast", text=e)
+        self.conv = None
+        self.imagegen = ImageGen(DATA / "images")
+
+        manager = WebKit.UserContentManager()
+        manager.register_script_message_handler("bridge", None)
+        manager.connect("script-message-received::bridge", self.on_message)
+        self.view = WebKit.WebView(user_content_manager=manager)
+        ws = self.view.get_settings()
+        ws.set_enable_developer_extras(True)
+        ws.set_allow_file_access_from_file_urls(True)
+        ws.set_javascript_can_access_clipboard(True)
+        self.view.connect("decide-policy", self.on_policy)
+        # il pizzico sul touchpad non ingrandisce tutta la pagina (come un browser): lo prendiamo prima di WebKit
+        # e lo giriamo alla pagina, che ingrandisce solo il testo della chat
+        pinch = Gtk.GestureZoom()
+        pinch.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        pinch.connect("begin", lambda g, seq: (g.set_state(Gtk.EventSequenceState.CLAIMED), self._pinch("begin", 1)))
+        pinch.connect("scale-changed", lambda g, sc: self._pinch("change", sc))
+        pinch.connect("end", lambda g, seq: self._pinch("end", None))
+        self.view.add_controller(pinch)
+        self.view.load_uri((WEB / "index.html").as_uri())
+        # barra della finestra con i pulsanti chiudi / riduci / ingrandisci
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.WindowTitle(title="Chat Locale"))
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(self.view)
+        self.view.set_vexpand(True)
+        self.set_content(toolbar)
+        self.connect("close-request", self.on_close)
+
+    def _pinch(self, phase, scale):
+        # a fine gesto vale l'ultima scala vista (GestureZoom a quel punto riporta 1)
+        if scale is None:
+            scale = getattr(self, "_pinch_last", 1)
+        self._pinch_last = scale
+        self.view.evaluate_javascript(f"window.pinchZoom && pinchZoom({json.dumps(phase)}, {float(scale or 1)})",
+                                      -1, None, None, None, None, None)
+
+    # ---------- comunicazione con la pagina ----------
+    def send(self, kind, **payload):
+        payload["kind"] = kind
+        js = "window.fromBackend(%s)" % json.dumps(payload, ensure_ascii=False)
+        GLib.idle_add(self._eval, js)
+
+    def _eval(self, js):
+        self.view.evaluate_javascript(js, -1, None, None, None, None, None)
+        return False
+
+    def on_policy(self, view, decision, dtype):
+        # i link esterni si aprono nel browser, non dentro l'app
+        if dtype == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
+            uri = decision.get_navigation_action().get_request().get_uri()
+            internal = uri.startswith(WEB.as_uri()) or uri.startswith("about:")
+            if not internal:  # link web e file degli appunti: app predefinita
+                Gio.AppInfo.launch_default_for_uri(uri, None)
+                decision.ignore()
+                return True
+        return False
+
+    def on_message(self, manager, value):
+        try:
+            msg = json.loads(value.to_string())
+        except Exception:
+            return
+        handler = getattr(self, "do_" + msg.get("op", ""), None)
+        if handler:
+            try:
+                handler(msg)
+            except Exception as e:  # mai far cadere l'app per un errore del ponte
+                self.send("error", text=f"{type(e).__name__}: {e}")
+
+    # ---------- operazioni ----------
+    def do_init(self, msg):
+        s = dict(self.settings)
+        self.send("settings", settings=s)
+        self.send_chats()
+        self.send("memories", memories=self.memories())
+        ok, why = self.imagegen.available()
+        self.send("imagegen", ok=ok, text=why)
+
+        def work():
+            ok, text = self.engine.ensure()
+            self.send("engine", ok=ok, text=text)
+            if ok:
+                self.do_models({})
+        threading.Thread(target=work, daemon=True).start()
+        self.send("notes_status", text=self.notes.status, building=False)
+        if self.settings.get("notes_folders"):
+            self.do_notes_reindex({})
+
+    def do_notes_reindex(self, msg):
+        if self.notes.building:
+            return
+
+        def work():
+            prog = lambda t: self.send("notes_status", text=t, building=True)  # noqa: E731
+            prog("aggiorno l'indice…")
+            try:
+                self.notes.build(self.settings.get("notes_folders") or [], prog)
+            except Exception as e:
+                self.notes.status = f"errore indice: {e}"
+            self.send("notes_status", text=self.notes.status, building=False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_models(self, msg):
+        def work():
+            try:
+                with urllib.request.urlopen(self.engine.url("/api/tags"), timeout=5) as r:
+                    models = sorted(m["name"] for m in json.loads(r.read()).get("models", []))
+                self.send("models", models=models)
+            except Exception as e:
+                self.send("error", text=f"Impossibile leggere i modelli: {e}")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _embed(self, texts, query):
+        """Vettori per la ricerca negli appunti per significato (modello di embedding di Ollama)."""
+        model = self.settings.get("embed_model") or "embeddinggemma"
+        if "embeddinggemma" in model:  # questo modello vuole il tipo di testo davanti
+            texts = [("task: search result | query: " if query else "title: none | text: ") + t for t in texts]
+        req = urllib.request.Request(self.engine.url("/api/embed"), headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"model": model, "input": texts, "keep_alive": "2m"}).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                return json.load(r)["embeddings"]
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise RuntimeError(f"manca il modello {model}: scaricalo da ⚙ Gestisci modelli") from None
+            raise
+
+    # ---------- gestione modelli e motore (models_mgr.py) ----------
+    def do_models_info(self, msg):
+        def work():
+            try:
+                self.send("models_info", **models_mgr.info(self.engine.url, self.settings, self.engine.alive()))
+            except Exception as e:
+                self.send("models_info", error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    pulls = {}
+
+    def do_model_pull(self, msg):
+        name = str(msg.get("name", "")).strip()
+        if not name or name in self.pulls:
+            return
+        self.pulls[name] = {"stop": False}
+
+        def work():
+            last = [0.0]
+
+            def prog(status, done, total):
+                now = time.monotonic()
+                if now - last[0] > 0.3 or status == "success":
+                    last[0] = now
+                    self.send("model_pull", name=name, status=status, done=done, total=total)
+            try:
+                ok = models_mgr.pull(self.engine.url, name, prog, lambda: self.pulls[name]["stop"])
+                self.send("model_pull", name=name, finished=True, ok=ok, status="scaricato" if ok else "annullato")
+            except Exception as e:
+                self.send("model_pull", name=name, finished=True, ok=False, status=f"errore: {e}")
+            self.pulls.pop(name, None)
+            self.do_models({})
+            self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_model_pull_stop(self, msg):
+        if msg.get("name") in self.pulls:
+            self.pulls[msg["name"]]["stop"] = True
+
+    def do_model_delete(self, msg):
+        try:
+            models_mgr.delete(self.engine.url, msg["name"])
+            self.send("toast", text=f"Eliminato: {msg['name']}")
+        except Exception as e:
+            self.send("toast", text=f"Impossibile eliminare: {e}")
+        self.do_models({})
+        self.do_models_info({})
+
+    def do_model_unload(self, msg):
+        def work():
+            try:
+                models_mgr.unload(self.engine.url, msg["name"])
+            except Exception as e:
+                self.send("toast", text=f"Errore: {e}")
+            self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def _restart_engine(self, log):
+        """Riavvia il motore con le impostazioni nuove, se l'abbiamo avviato noi; altrimenti vale dal prossimo avvio."""
+        log("Riavvio il motore…")
+        self.engine.stop()
+        self.engine.stop_foreign()
+        ok, text = self.engine.ensure()
+        self.send("engine", ok=ok, text=text)
+        if ok:
+            self.do_models({})
+
+    # ---------- ⤴ condividi l'app: archivio con solo il necessario ----------
+    def do_share_app(self, msg):
+        def work():
+            try:
+                d = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or str(Path.home())
+                last = [0]
+
+                def prog(done, total):
+                    pct = int(100 * done / max(1, total))
+                    if pct != last[0]:
+                        last[0] = pct
+                        self.send("share_app", pct=pct)
+                out, n, size = share.make_package(Path(d), prog)
+                self.send("share_app", done=True, path=str(out), files=n, size=size)
+            except Exception as e:
+                self.send("share_app", done=True, error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_share_reveal(self, msg):
+        p = Path(msg.get("path", ""))
+        if p.exists():
+            # apre il gestore file con l'archivio selezionato
+            subprocess.Popen(["dbus-send", "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
+                              "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+                              f"array:string:{p.as_uri()}", "string:"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def do_model_search(self, msg):
+        """Cerca modelli aperti: libreria di Ollama e GGUF su Hugging Face (in parallelo)."""
+        q, seq, page = (msg.get("q") or "").strip(), msg.get("seq"), int(msg.get("page") or 1)
+        where = msg.get("source") or "all"
+
+        def work():
+            res, errors, more = [], [], False
+            g = models_mgr.gpu()
+            vram, ram = (g["total"] / 1024 if g else 0), models_mgr.ram_gb()
+
+            def oll():
+                nonlocal more
+                try:
+                    r, more = models_mgr.search_ollama(q, page)
+                    res.extend(r)
+                except Exception as e:
+                    errors.append(f"ollama.com: {e}")
+
+            def hf():
+                try:
+                    if q and page == 1:
+                        res.extend(models_mgr.search_hf(q))
+                except Exception as e:
+                    errors.append(f"Hugging Face: {e}")
+            ts = [threading.Thread(target=f) for f, ok in ((oll, where in ("all", "ollama")), (hf, where in ("all", "hf"))) if ok]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            self.send("model_search", seq=seq, q=q, page=page, results=res, more=more, errors=errors,
+                      vram=round(vram, 1), ram=round(ram, 1))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_model_variants(self, msg):
+        name, source = msg.get("name", ""), msg.get("source")
+
+        def work():
+            try:
+                vs = models_mgr.hf_variants(name) if source == "hf" else models_mgr.ollama_variants(name)
+                g = models_mgr.gpu()
+                vram, ram = (g["total"] / 1024 if g else 0), models_mgr.ram_gb()
+                for v in vs:
+                    v["fit"] = models_mgr.fit(v.get("usage"), vram, ram)
+                self.send("model_variants", name=name, source=source, variants=vs)
+            except Exception as e:
+                self.send("model_variants", name=name, source=source, variants=[], error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_engine_standalone(self, msg):
+        def log(t, *_):
+            self.send("engine_job", text=t)
+
+        def work():
+            try:
+                new = models_mgr.make_standalone(self.settings, log)
+                self.settings.update(new)
+                save_json(SETTINGS_FILE, self.settings)
+                self._restart_engine(log)
+                self.send("engine_job", text="Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca.", done=True)
+            except Exception as e:
+                self.send("engine_job", text=f"Non riuscito: {e}", done=True, error=True)
+            self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_engine_check(self, msg):
+        def work():
+            try:
+                tag, url, size = models_mgr.latest_version()
+                self.send("engine_latest", version=tag, url=url, size=size, current=self.engine.alive())
+            except Exception as e:
+                self.send("engine_latest", error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    engine_job_stop = False
+
+    def do_engine_update(self, msg):
+        self.engine_job_stop = False
+
+        def log(t, done=0, total=0):
+            self.send("engine_job", text=t, done_bytes=done, total=total)
+
+        def work():
+            try:
+                tag, url, size = models_mgr.latest_version()
+                if not url:
+                    raise RuntimeError("nessun pacchetto Linux nell'ultima versione")
+                binary = models_mgr.update_engine(url, size, log, lambda: self.engine_job_stop)
+                self.settings["ollama_bin"] = binary
+                save_json(SETTINGS_FILE, self.settings)
+                self._restart_engine(log)
+                self.send("engine_job", text=f"Motore aggiornato a Ollama {tag}.", done=True)
+            except Exception as e:
+                self.send("engine_job", text=f"Aggiornamento non riuscito: {e}", done=True, error=True)
+            self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_engine_job_stop(self, msg):
+        self.engine_job_stop = True
+
+    def do_save_settings(self, msg):
+        self.settings.update(msg.get("settings", {}))
+        save_json(SETTINGS_FILE, self.settings)
+        if not msg.get("quiet"):
+            self.send("toast", text="Impostazioni salvate")
+
+    def list_chats(self):
+        out = []
+        for f in CHATS.glob("*.json"):
+            try:
+                c = json.loads(f.read_text())
+                out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0),
+                            "group": c.get("group") or ""})
+            except Exception:
+                continue
+        return sorted(out, key=lambda c: c["updated"], reverse=True)
+
+    # ---------- categorie di chat ----------
+    GROUPS_FILE = DATA / "groups.json"
+
+    def groups(self):
+        try:
+            return json.loads(self.GROUPS_FILE.read_text())
+        except Exception:
+            return []
+
+    def send_chats(self):
+        self.send("chats", chats=self.list_chats(), groups=self.groups())
+
+    def do_groups_save(self, msg):
+        """Elenco delle categorie: [{id, name, collapsed}]. Le chat di una categoria eliminata tornano senza categoria."""
+        groups = [{"id": str(g["id"]), "name": str(g.get("name") or "Categoria")[:80], "collapsed": bool(g.get("collapsed"))}
+                  for g in msg.get("groups", []) if g.get("id")]
+        save_json(self.GROUPS_FILE, groups)
+        ids = {g["id"] for g in groups}
+        for f in CHATS.glob("*.json"):
+            try:
+                c = json.loads(f.read_text())
+            except Exception:
+                continue
+            if c.get("group") and c["group"] not in ids:
+                c["group"] = ""
+                save_json(f, c)
+        self.send_chats()
+
+    def do_chat_group(self, msg):
+        """Sposta una chat in una categoria ("" = nessuna), senza cambiarne la data."""
+        f = CHATS / f"{msg['id']}.json"
+        if f.exists():
+            c = json.loads(f.read_text())
+            c["group"] = msg.get("group") or ""
+            save_json(f, c)
+        self.send_chats()
+
+    def do_chat_set_compact(self, msg):
+        """Aggiunge il riassunto della compattazione a una chat salvata, senza toccarne i messaggi."""
+        f = CHATS / f"{msg['id']}.json"
+        if not f.exists():
+            return
+        c = json.loads(f.read_text())
+        if not c.get("messages") or int(msg["compact"].get("upto", 0)) > len(c["messages"]):
+            return
+        msg["compact"]["count"] = (c.get("compact") or {}).get("count", 0) + 1
+        c["compact"], c["ctx_used"] = msg["compact"], 0
+        save_json(f, c)
+
+    def do_load_chat(self, msg):
+        f = CHATS / f"{msg['id']}.json"
+        if f.exists():
+            self.send("chat", chat=json.loads(f.read_text()))
+
+    def do_save_chat(self, msg):
+        chat = msg["chat"]
+        f = CHATS / f"{chat['id']}.json"
+        if not chat.get("messages") and f.exists():
+            # protezione: mai sostituire una chat con messaggi con una versione vuota o senza messaggi
+            try:
+                if json.loads(f.read_text()).get("messages"):
+                    return
+            except Exception:
+                pass
+        chat["updated"] = time.time()
+        if "group" not in chat and f.exists():
+            try:  # la categoria è decisa dalla barra laterale: non va persa salvando
+                chat["group"] = json.loads(f.read_text()).get("group", "")
+            except Exception:
+                pass
+        save_json(CHATS / f"{chat['id']}.json", chat)
+        self.send_chats()
+
+    # ---------- memoria permanente ----------
+    MEM_FILE = DATA / "memories.json"
+
+    def memories(self):
+        try:
+            return json.loads(self.MEM_FILE.read_text())
+        except (OSError, ValueError):
+            return []
+
+    def add_memory(self, fact):
+        mems = self.memories()
+        if fact not in [m["text"] for m in mems]:
+            mems.append({"id": uuid.uuid4().hex[:8], "text": fact, "time": time.time()})
+            save_json(self.MEM_FILE, mems)
+        self.send("memories", memories=mems)
+
+    def do_memories(self, msg):
+        self.send("memories", memories=self.memories())
+
+    def do_add_memory(self, msg):
+        if msg.get("text", "").strip():
+            self.add_memory(msg["text"].strip())
+
+    def do_delete_memory(self, msg):
+        mems = [m for m in self.memories() if m["id"] != msg["id"]]
+        save_json(self.MEM_FILE, mems)
+        self.send("memories", memories=mems)
+
+    # ---------- titolo automatico ----------
+    def do_make_title(self, msg):
+        def work():
+            body = {
+                "model": msg["model"], "stream": False, "think": False,
+                "keep_alive": self.settings.get("keep_alive", "5m"),
+                "options": {"temperature": 0.2, "num_predict": 24, "num_ctx": 4096},
+                "messages": [{"role": "user", "content":
+                              "Scrivi un titolo di massimo 5 parole, nella lingua della domanda, per una chat "
+                              "che inizia così. Rispondi SOLO con il titolo, senza virgolette né punto finale.\n\n"
+                              f"Domanda: {msg['user'][:1500]}\n\nRisposta: {msg['assistant'][:800]}"}],
+            }
+            try:
+                req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    title = json.loads(r.read())["message"]["content"]
+            except Exception:
+                return
+            title = title.strip().splitlines()[0].strip(" \"'*#.") if title.strip() else ""
+            if title:
+                self.send("title", id=msg["id"], title=title[:70])
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- ricerca in tutte le chat ----------
+    def do_search_chats(self, msg):
+        q = msg.get("q", "").strip().lower()
+        out = []
+        if len(q) >= 2:
+            for f in CHATS.glob("*.json"):
+                try:
+                    c = json.loads(f.read_text())
+                except Exception:
+                    continue
+                for m in c.get("messages", []):
+                    txt = m.get("content") or ""
+                    i = txt.lower().find(q)
+                    if i >= 0:
+                        a = max(0, i - 50)
+                        out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0),
+                                    "snippet": ("…" if a else "") + txt[a:i + len(q) + 70].replace("\n", " ") + "…"})
+                        break
+        out.sort(key=lambda c: c["updated"], reverse=True)
+        self.send("search_results", q=msg.get("q", ""), results=out[:50])
+
+    # ---------- lettura ad alta voce ----------
+    speaker = None
+
+    def _piper_voice(self, lang, msg=None):
+        """Percorso della voce Piper da usare, o None se va usato espeak."""
+        engine = (msg or {}).get("tts_engine") or self.settings.get("tts_engine", "piper")
+        if engine != "piper" or not voicemod.available():
+            return None
+        name = (msg or {}).get("piper_voice") or self.settings.get("piper_voice") or "it_IT-paola-medium"
+        if lang == "en":
+            en = self.settings.get("piper_voice_en") or "en_US-lessac-medium"
+            name = en if voicemod.voice_path(en).exists() else name
+        p = voicemod.voice_path(name)
+        return p if p.exists() else None
+
+    @staticmethod
+    def _sentences(text):
+        parts = re.split(r"(?<=[.!?;:])\s+|\n+", text)
+        out, cur = [], ""
+        for x in parts:
+            x = x.strip()
+            if not x:
+                continue
+            cur = (cur + " " + x).strip()
+            if len(cur) > 40:
+                out.append(cur)
+                cur = ""
+        if cur:
+            out.append(cur)
+        return out
+
+    speak_id = None
+
+    def _on_said(self, last_id):
+        if self.conv and self.conv.running and last_id == getattr(self, "conv_last_say", None):
+            # gemma ha detto tutto quello che c'era in coda: l'app decide se tornare ad ascoltare
+            # (risposta finita) o aspettare altre frasi (sta ancora scrivendo)
+            self.conv.speaking = False
+            self.conv.paused = True
+            self.send("conv_said")
+        if self.speak_id is not None and last_id == self.speak_id:
+            sid, self.speak_id = self.speak_msg_id, None
+            self.send("speak_end", id=sid)
+
+    @staticmethod
+    def _lang_of(text):
+        it_words = sum(text.lower().count(w) for w in (" il ", " che ", " di ", " è ", " per ", " una ", " non "))
+        en_words = sum(text.lower().count(w) for w in (" the ", " is ", " and ", " of ", " to ", " that "))
+        return "en" if en_words > it_words else "it"
+
+    def do_speak(self, msg):
+        self.do_speak_stop({})
+        text = msg.get("text", "")
+        voice = msg.get("lang") or self._lang_of(text)
+        pv = self._piper_voice(voice, msg)
+        if pv:
+            # voce naturale: Piper, frase per frase (la prima parte subito)
+            try:
+                speed = min(max(int(msg.get("tts_rate", self.settings.get("tts_rate", 165)) or 165), 80), 450) / 165
+                last = None
+                for sent in self._sentences(text):
+                    last = self.voice.say(sent, pv, speed)
+                self.speak_msg_id, self.speak_id = msg.get("id"), last
+                if last is None:
+                    self.send("speak_end", id=msg.get("id"))
+                return
+            except Exception as e:
+                self.send("toast", text=f"Piper non disponibile ({e}): uso espeak")
+        if not shutil.which("espeak-ng"):
+            self.send("speak_end", id=msg.get("id"), error="espeak-ng non installato")
+            return
+        # velocità (parole al minuto), tono (0-99) e timbro (variante di espeak-ng, es. "f3", "Andrea");
+        # il tasto "Ascolta" delle Impostazioni li passa nel messaggio per provarli prima di salvare
+        cfg = {k: msg.get(k, self.settings.get(k, DEFAULTS[k])) for k in ("tts_rate", "tts_pitch", "tts_variant")}
+        rate = min(max(int(cfg["tts_rate"] or 165), 80), 450)
+        pitch = min(max(int(cfg["tts_pitch"] if cfg["tts_pitch"] != "" else 50), 0), 99)
+        variant = re.sub(r"[^A-Za-z0-9_]", "", str(cfg["tts_variant"] or ""))
+        if variant and not (Path("/usr/share/espeak-ng-data/voices/!v") / variant).exists():
+            variant = ""
+        self.speaker = subprocess.Popen(["espeak-ng", "-v", voice + ("+" + variant if variant else ""),
+                                         "-s", str(rate), "-p", str(pitch), "--stdin"], stdin=subprocess.PIPE,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        p = self.speaker
+        try:
+            p.stdin.write(text)
+            p.stdin.close()
+        except Exception:
+            pass
+
+        def wait():
+            p.wait()
+            self.send("speak_end", id=msg.get("id"))
+        threading.Thread(target=wait, daemon=True).start()
+
+    def do_speak_stop(self, msg):
+        if self.speaker and self.speaker.poll() is None:
+            self.speaker.terminate()
+        self.speaker = None
+        if self.speak_id is not None:
+            self.speak_id = None
+            self.voice.stop()
+
+    # ---------- voci Piper ----------
+    def do_voices_info(self, msg):
+        self.send("voices_info", available=voicemod.available(), installed=voicemod.installed_voices(),
+                  voices=[{"name": n, "desc": d} for n, (_, d) in voicemod.PIPER_VOICES.items()])
+
+    def do_voice_download(self, msg):
+        name = msg.get("name")
+        if name not in voicemod.PIPER_VOICES:
+            return
+
+        def work():
+            try:
+                voicemod.download_voice(name, lambda d, t: self.send("voice_download", name=name, done=d, total=t))
+                self.send("voice_download", name=name, finished=True)
+            except Exception as e:
+                self.send("voice_download", name=name, finished=True, error=str(e))
+            self.do_voices_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- 🎙 conversazione a voce a mani libere ----------
+    def do_conv_start(self, msg):
+        if not voicemod.available():
+            self.send("conv", state="errore", error="manca l'ambiente della voce (chatlocale-voice): vedi README")
+            return
+        if self.conv and self.conv.running:
+            return
+        pv = self._piper_voice("it")
+        if not pv:
+            self.send("conv", state="errore", error="nessuna voce Piper: scaricane una in Impostazioni → Voce che legge")
+            return
+        self.voice.warm(pv)   # carica Whisper e la voce mentre inizi a parlare
+        self.conv_lang = self.settings.get("dictation_lang", "auto")
+
+        def on_utt(wav):
+            self.send("conv", state="trascrivo")
+            try:
+                r = self.voice.transcribe(wav, self.conv_lang)
+            except Exception as e:
+                r = {"error": str(e)}
+            finally:
+                wav.unlink(missing_ok=True)
+            if not (self.conv and self.conv.running):
+                return
+            text = (r.get("text") or "").strip()
+            # frasi vuote o rumori ("Grazie.", "...") non partono
+            if not text or len(re.sub(r"[^\w]", "", text)) < 2:
+                self.conv.paused = False
+                self.send("conv", state="ascolto")
+                return
+            self.send("conv_text", text=text, lang=r.get("lang"), error=r.get("error"))
+
+        def on_barge():
+            self.voice.stop()
+            self.send("conv_barge")
+        def on_utt_async(wav):
+            # trascrive in un altro thread: il microfono continua a essere letto (e scartato) intanto
+            self.conv.paused = True
+            threading.Thread(target=on_utt, args=(wav,), daemon=True).start()
+        self.conv = voicemod.Conversation(lambda st: self.send("conv", state=st), on_utt_async, on_barge)
+        try:
+            self.conv.start()
+        except Exception as e:
+            self.conv = None
+            self.send("conv", state="errore", error=f"microfono: {e}")
+
+    def do_conv_say(self, msg):
+        """Una frase della risposta da dire (arriva man mano che gemma scrive)."""
+        if not (self.conv and self.conv.running):
+            return
+        pv = self._piper_voice(msg.get("lang") or "it")
+        if not pv or not msg.get("text", "").strip():
+            return
+        self.conv.speaking = True
+        self.conv_last_say = self.voice.say(msg["text"], pv, min(max(int(self.settings.get("tts_rate", 165) or 165), 80), 450) / 165)
+        self.send("conv", state="parlo")
+
+    def do_conv_listen(self, msg):
+        """La risposta è finita senza nulla da dire (o con errore): si torna ad ascoltare."""
+        if self.conv and self.conv.running:
+            self.conv.paused = False
+            if not self.conv.speaking:
+                self.send("conv", state="ascolto")
+
+    def do_conv_pause(self, msg):
+        if self.conv:
+            self.conv.paused = True
+
+    def do_conv_stop(self, msg):
+        if self.conv:
+            self.conv.stop()
+            self.conv = None
+        self.voice.stop()
+        self.send("conv", state="spento")
+
+    def do_delete_chat(self, msg):
+        f = CHATS / f"{msg['id']}.json"
+        if f.exists():
+            # nel cestino, non cancellazione definitiva
+            Gio.File.new_for_path(str(f)).trash(None)
+        self.send_chats()
+
+    # ---------- chat con strumenti ----------
+    TOOLS = {"plan": {
+        "type": "function",
+        "function": {
+            "name": "create_plan",
+            "description": (
+                "Per un compito IMPEGNATIVO con più parti (una relazione, un progetto di codice con più file, "
+                "un'analisi in più fasi, lo studio di più argomenti, un confronto ampio): lo divide in passi che vengono "
+                "svolti uno dopo l'altro, ognuno da un assistente nuovo con il contesto pulito e gli stessi strumenti. "
+                "Ogni assistente vede SOLO l'obiettivo generale, il brief del suo passo e i risultati dei passi "
+                "precedenti: per questo ogni brief deve essere dettagliato e autosufficiente (cosa fare, dati e vincoli "
+                "da rispettare, file o fonti da usare, che forma deve avere il risultato). Alla fine ricevi i risultati "
+                "di tutti i passi e scrivi tu la risposta finale. Per un TESTO LUNGO da consegnare (report, relazione, "
+                "tesina, articolo, manuale) usa tipo='documento': ogni passo con sezione=true scrive una sezione, "
+                "poi un revisore controlla la coerenza del tutto e il documento viene montato e mostrato all'utente. "
+                "NON usarlo per domande semplici o risposte brevi."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {"type": "string", "description": "L'obiettivo complessivo, con tutti i requisiti dell'utente"},
+                    "tipo": {"type": "string", "enum": ["lavoro", "documento"],
+                             "description": "'documento' se il risultato è un testo lungo scritto a sezioni, altrimenti 'lavoro'"},
+                    "steps": {"type": "array", "description": "Da 2 a 8 passi in ordine (fino a 12 per un documento)",
+                              "items": {"type": "object", "properties": {
+                                  "title": {"type": "string", "description": "Titolo breve del passo (per un documento: il titolo della sezione)"},
+                                  "brief": {"type": "string", "description": "Istruzioni dettagliate e autosufficienti per chi svolge il passo"},
+                                  "sezione": {"type": "boolean", "description": "Solo per tipo='documento': true se il passo scrive una sezione del testo finale, false se prepara (ricerche, calcoli)"}},
+                                  "required": ["title", "brief"]}},
+                },
+                "required": ["goal", "steps"],
+            },
+        },
+    }, "python": {
+        "type": "function",
+        "function": {
+            "name": "run_python",
+            "description": (
+                "Esegue codice Python 3 in un ambiente isolato (senza rete, file di casa in sola lettura) "
+                "con numpy e matplotlib disponibili, e restituisce stdout e stderr. Usalo per calcoli "
+                "numerici, algebra matriciale, verifiche di risultati e grafici (plt.show() mostra la "
+                "figura all'utente). Stampa sempre i risultati con print()."),
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "description": "Codice Python completo da eseguire"}},
+                "required": ["code"],
+            },
+        },
+    }, "notes": {
+        "type": "function",
+        "function": {
+            "name": "search_notes",
+            "description": (
+                "Cerca negli appunti, dispense e documenti personali dell'utente (file locali) e "
+                "restituisce i brani più pertinenti con il percorso del file. Usalo quando l'utente "
+                "chiede dei suoi appunti, corsi, documenti o quando la risposta potrebbe trovarsi lì. "
+                "La ricerca è per parole chiave: se non trovi nulla, riprova con sinonimi o termini "
+                "in inglese/italiano. Cita i file usati."),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Parole chiave da cercare"}},
+                "required": ["query"],
+            },
+        },
+    }, "memory": {
+        "type": "function",
+        "function": {
+            "name": "save_memory",
+            "description": (
+                "Salva un'informazione duratura sull'utente (studi, preferenze, progetti, come vuole le "
+                "risposte) che deve valere in TUTTE le chat future. Usalo quando l'utente chiede di "
+                "ricordare qualcosa o dice un fatto stabile su di sé. Una frase breve per ricordo."),
+            "parameters": {
+                "type": "object",
+                "properties": {"fact": {"type": "string", "description": "Il fatto da ricordare, in una frase"}},
+                "required": ["fact"],
+            },
+        },
+    }, "images": {
+        "type": "function",
+        "function": {
+            "name": "generate_image",
+            "description": (
+                "Genera un'immagine (foto, illustrazione, disegno, logo, sfondo...) da una descrizione "
+                "testuale con un modello locale e la mostra all'utente. Usalo quando l'utente chiede di "
+                "creare, disegnare o generare un'immagine. NON usarlo per grafici di dati (usa run_python) "
+                "o diagrammi (usa mermaid/svg). Il prompt va scritto in INGLESE, dettagliato: soggetto, "
+                "ambiente, stile (photo, watercolor, 3D render, flat illustration...), luce, inquadratura, "
+                "colori. Le scritte da far comparire nell'immagine vanno tra virgolette."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "Descrizione dettagliata in inglese"},
+                    "format": {"type": "string", "enum": ["quadrata", "orizzontale", "verticale"],
+                               "description": "Formato: quadrata 1024x1024 (predefinito), orizzontale 1216x832, verticale 832x1216"},
+                    "seed": {"type": "integer", "description": "Facoltativo: stesso seed e prompt danno la stessa immagine"},
+                },
+                "required": ["prompt"],
+            },
+        },
+    }, "ask": {
+        "type": "function",
+        "function": {
+            "name": "ask_user",
+            "description": (
+                "Fa una domanda all'utente mostrandogli delle opzioni cliccabili, e aspetta la risposta. "
+                "Usalo SOLO (1) quando la richiesta è ambigua e la risposta cambia davvero il risultato "
+                "(argomento, formato, livello, linguaggio, cosa includere), oppure (2) quando l'utente ti chiede "
+                "di fargli domande (quiz, interrogazione, intervista, scelta guidata): allora OGNI domanda passa "
+                "da qui, una per volta, con le risposte possibili in options e mai elencate nel testo. NON usarlo per conferme ovvie o per chiedere se va bene: in quel caso procedi. "
+                "L'utente può sempre scrivere una risposta diversa dalle opzioni."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "description": "La domanda, breve e chiara"},
+                    "options": {"type": "array", "items": {"type": "string"},
+                                "description": "Da 2 a 5 risposte possibili, brevi (poche parole ciascuna)"},
+                    "multiple": {"type": "boolean", "description": "true se l'utente può sceglierne più di una"},
+                },
+                "required": ["question", "options"],
+            },
+        },
+    }, "web": {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": (
+                "Cerca su internet (DuckDuckGo) e restituisce titolo, indirizzo e breve estratto dei primi "
+                "risultati. Usalo per notizie, fatti recenti, versioni di software, prezzi, documentazione, "
+                "o quando non sei sicuro di un'informazione che potrebbe essere cambiata. Poi leggi le pagine "
+                "utili con fetch_url e cita le fonti con il loro indirizzo."),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "La ricerca, come la scriveresti su un motore di ricerca"}},
+                "required": ["query"],
+            },
+        },
+    }, "web_fetch": {
+        "type": "function",
+        "function": {
+            "name": "fetch_url",
+            "description": (
+                "Scarica una pagina web e ne restituisce il testo (al massimo ~12000 caratteri). Usalo per "
+                "leggere un risultato di web_search o un indirizzo dato dall'utente. Se la pagina è bloccata "
+                "o vuota, prova un altro risultato."),
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "Indirizzo completo (https://...)"}},
+                "required": ["url"],
+            },
+        },
+    }}
+    MAX_TOOL_ROUNDS = 12
+    AGENT_ROUNDS = 40
+
+    def do_chat(self, msg):
+        rid = msg["rid"]
+        body = {
+            "model": msg.get("model") or self.settings["model"],
+            "messages": msg["messages"],
+            "stream": True,
+            "keep_alive": self.settings.get("keep_alive", "5m"),
+            "options": {
+                "temperature": float(self.settings.get("temperature", 0.7)),
+                "num_ctx": int(self.settings.get("num_ctx", 16384)),
+            },
+        }
+        if "think" in msg:
+            body["think"] = bool(msg["think"])
+        tools = msg.get("tools") or []
+        if tools is True:
+            tools = ["python"]
+        st = {"resp": None, "stop": False, "rounds": self.MAX_TOOL_ROUNDS}
+        if "files" in tools:
+            # modalità agente: strumenti sui file della cartella di lavoro, e più passaggi a disposizione
+            wd = str(msg.get("workdir") or "")
+            if wd and Path(wd).is_dir():
+                st.update(workdir=wd, auto=dict(msg.get("auto") or {}), rounds=self.AGENT_ROUNDS)
+                body.setdefault("tools", []).extend(agent_tools.TOOLS.values())
+        if tools:
+            body.setdefault("tools", []).extend(self.TOOLS[t] for t in tools if t in self.TOOLS)
+        st["plan_check"] = "plan" in tools
+        st["docs"] = [d for d in (msg.get("docs") or []) if isinstance(d, dict) and d.get("id")]
+        self.streams[rid] = st
+        threading.Thread(target=self._conversation, args=(rid, body), daemon=True).start()
+
+    def _rounds(self, rid, body, st, rounds):
+        """Il giro modello → strumenti → modello… finché il modello risponde senza strumenti.
+        Ritorna (testo dell'ultima risposta, statistiche)."""
+        stats, content = {}, ""
+        used_tools = nudged = faked = False
+        after_tool = bool(body["messages"]) and body["messages"][-1].get("role") == "tool"   # es. documenti già letti
+        for _ in range(rounds):
+            content, calls, stats = self._stream_once(rid, body, st)
+            if not calls and (used_tools or after_tool) and not content.strip() and not nudged and not st["stop"]:
+                # alcuni modelli dopo uno strumento restituiscono una risposta vuota: un solo sollecito
+                nudged = True
+                body["messages"].append({"role": "user", "content": "(Continua e rispondi alla mia richiesta.)"})
+                continue
+            if not calls and not st["stop"] and not faked:
+                fake = self._fake_image_call(content, body)
+                if fake:
+                    # il modello ha scritto a parole "[Immagine generata con generate_image ...]" invece di
+                    # chiamare lo strumento: la generiamo davvero con il prompt che ha scritto
+                    faked = True
+                    self._tool_call(rid, fake, st, body)
+                    break
+            if st["stop"] or not calls:
+                break
+            used_tools = True
+            body["messages"].append({"role": "assistant", "content": content, "tool_calls": calls})
+            for call in calls:
+                if st["stop"]:
+                    break
+                body["messages"].append(self._tool_call(rid, call, st, body))
+        else:
+            self.send("delta", rid=rid, content="\n\n*(troppi passaggi con gli strumenti: interrotto)*", thinking="")
+        return content, stats
+
+    def _conversation(self, rid, body):
+        st = self.streams[rid]
+        stats = {}
+        try:
+            if st.get("docs"):
+                self._docs_prepare(rid, body, st)
+            if st.get("plan_check") and not st["stop"]:
+                self._maybe_plan(rid, body, st)
+            if not st.get("final_done"):
+                _, stats = self._rounds(rid, body, st, st.get("rounds", self.MAX_TOOL_ROUNDS))
+            self.send("done", rid=rid, stopped=st["stop"], stats=stats)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:500]
+            self.send("done", rid=rid, error=f"HTTP {e.code}: {detail}")
+        except Exception as e:
+            if st["stop"]:
+                self.send("done", rid=rid, stopped=True, stats=stats)
+            else:
+                self.send("done", rid=rid, error=f"{type(e).__name__}: {e}")
+        finally:
+            self.streams.pop(rid, None)
+
+    FAKE_IMAGE_RE = re.compile(r"\[Immagine generata con generate_image[^«\]]*«(.+?)»(?:, formato (\w+))?", re.S)
+
+    def _fake_image_call(self, content, body):
+        if not any(t.get("function", {}).get("name") == "generate_image" for t in body.get("tools", [])):
+            return None
+        m = self.FAKE_IMAGE_RE.search(content or "")
+        if not m or not m.group(1).strip():
+            return None
+        args = {"prompt": m.group(1).strip()}
+        if m.group(2) in ("quadrata", "orizzontale", "verticale"):
+            args["format"] = m.group(2)
+        return {"function": {"name": "generate_image", "arguments": args}}
+
+    def _stream_once(self, rid, body, st):
+        """Una richiesta in streaming. Ritorna (testo, tool_calls, statistiche)."""
+        stats, calls, full = {}, [], []
+        req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            st["resp"] = resp
+            buf_c, buf_t, last = [], [], 0.0
+            for line in resp:
+                if st["stop"]:
+                    break
+                if not line.strip():
+                    continue
+                d = json.loads(line)
+                if "error" in d:
+                    raise RuntimeError(d["error"])
+                m = d.get("message", {})
+                if m.get("content"):
+                    buf_c.append(m["content"])
+                    full.append(m["content"])
+                if m.get("thinking"):
+                    buf_t.append(m["thinking"])
+                if m.get("tool_calls"):
+                    calls.extend(m["tool_calls"])
+                now = time.monotonic()
+                if (buf_c or buf_t) and (now - last > 0.05 or d.get("done")):
+                    self.send("delta", rid=rid, content="".join(buf_c), thinking="".join(buf_t))
+                    buf_c, buf_t, last = [], [], now
+                if d.get("done"):
+                    stats = {k: d.get(k) for k in ("eval_count", "eval_duration", "prompt_eval_count")}
+            if buf_c or buf_t:
+                self.send("delta", rid=rid, content="".join(buf_c), thinking="".join(buf_t))
+        st["resp"] = None
+        return "".join(full), calls, stats
+
+    def _tool_call(self, rid, call, st, body=None):
+        fn = call.get("function", {})
+        name = fn.get("name", "")
+        args = fn.get("arguments", {})
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                args = {"code": args}
+        if name == "create_plan" and body is not None:
+            return self._plan_call(rid, args, st, body)
+        if name in ("read_document_pages", "search_document"):
+            return self._doc_tool(rid, name, args, st, body)
+        if name == "save_memory":
+            fact = str(args.get("fact", "")).strip()
+            self.send("tool_start", rid=rid, tool="memory", code=fact)
+            if fact:
+                self.add_memory(fact)
+            self.send("tool_end", rid=rid, code=0 if fact else 1)
+            return {"role": "tool", "tool_name": name, "content": ("Ricordo salvato. Ora continua: rispondi al resto della richiesta dell'utente, se c'è; altrimenti conferma in una frase." if fact else "Fatto vuoto.")}
+        if name == "search_notes":
+            return self._notes_call(rid, args.get("query", ""))
+        if name == "generate_image":
+            return self._image_call(rid, args)
+        if name == "ask_user":
+            return self._ask_call(rid, args, st)
+        if name in ("web_search", "fetch_url"):
+            return self._web_call(rid, name, args)
+        if name in agent_tools.NAMES:
+            return self._agent_call(rid, name, args, st)
+        if name != "run_python":
+            return {"role": "tool", "tool_name": name, "content": f"Strumento sconosciuto: {name}"}
+        code = args.get("code", "")
+        self.send("tool_start", rid=rid, code=code)
+        out = []
+
+        def on_line(stream, text):
+            out.append(text)
+            self.send("tool_out", rid=rid, stream=stream, text=text)
+        rc, images = self.exec_code("python", code, on_line, key=rid, sandbox=True,
+                                    timeout=min(60.0, float(self.settings.get("run_timeout", 120))))
+        self.send("tool_end", rid=rid, code=rc, images=images)
+        text = "".join(out)
+        if len(text) > 6000:
+            text = text[:2500] + "\n...[output troncato]...\n" + text[-3000:]
+        result = f"exit code {rc}\n{text or '(nessun output: usa print())'}"
+        if images:
+            result += f"\n[{len(images)} figura/e mostrata/e all'utente]"
+        return {"role": "tool", "tool_name": name, "content": result}
+
+    # ---------- 📋 compiti impegnativi: piano + un assistente nuovo per ogni passo ----------
+    WORKER_NOTE = """
+
+---
+SEI UN ASSISTENTE CHE SVOLGE UN SOLO PASSO di un compito più grande, pianificato da un altro assistente.
+Non vedi la chat con l'utente: hai solo quello che c'è nel messaggio qui sotto. Svolgi il tuo passo per intero,
+usando gli strumenti quando servono (calcoli, file, ricerche). Non fare domande se non è indispensabile.
+Alla fine scrivi il RISULTATO COMPLETO del passo: è l'unica cosa che passa ai passi successivi e a chi scrive la
+risposta finale, quindi metti dentro tutto ciò che serve (dati, numeri, codice, file creati, conclusioni, fonti),
+in modo ordinato, senza saluti né commenti sul procedimento."""
+
+    PLAN_SCHEMA = {"type": "object", "required": ["goal", "tipo", "steps"], "properties": {
+        "goal": {"type": "string"},
+        "tipo": {"type": "string", "enum": ["lavoro", "documento"]},
+        "steps": {"type": "array", "minItems": 2, "maxItems": 12, "items": {
+            "type": "object", "required": ["title", "brief", "sezione"],
+            "properties": {"title": {"type": "string"}, "brief": {"type": "string"}, "sezione": {"type": "boolean"}}}}}}
+
+    DOC_WORKER_NOTE = """
+IL TUO PASSO SCRIVE UNA SEZIONE DI UN DOCUMENTO: il tuo risultato verrà incollato così com'è nel testo finale.
+Inizia con il titolo della sezione come "## Titolo" e scrivi solo la sezione, completa e curata, senza premesse,
+commenti sul lavoro o saluti. Resta coerente con le sezioni già scritte (stessi termini, simboli, dati, tono) e non
+ripetere ciò che dicono già: semmai richiamalo in una frase."""
+
+    DOC_LINE_RE = re.compile(r"\n*📄 \*\*[^\n]*\*\* — documento grande \(\d+ pagine\): letto a parti")
+
+    def _maybe_plan(self, rid, body, st):
+        """Prima di rispondere: è un compito impegnativo? Se sì, il piano si fa subito e in modo affidabile
+        (i modelli piccoli spesso rispondono di getto invece di chiamare create_plan da soli)."""
+        msgs = body.get("messages", [])
+        last = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
+        if not last or (msgs[-1] is not last and not st.get("docs_read")):
+            return
+        text = self.DOC_LINE_RE.sub("", str(last.get("content", ""))).strip()
+        if len(text) < 90:            # le richieste brevi non sono mai "compiti"
+            return
+        model = body["model"]
+        prev = "\n".join(f"{m['role']}: {str(m.get('content', ''))[:600]}" for m in msgs[-4:-1]
+                         if m.get("role") in ("user", "assistant") and m.get("content"))
+        try:
+            verdict = self._llm_once(model, [{"role": "user", "content":
+                "Decidi se questa richiesta è un COMPITO IMPEGNATIVO da dividere in passi svolti separatamente. "
+                "Sì solo se richiede più fasi di lavoro sostanziali: produrre più sezioni o parti, più calcoli o analisi "
+                "distinte, codice con più componenti, ricerca e poi sintesi, un confronto ampio. "
+                "No per domande, spiegazioni, una singola operazione o modifica, conversazione, richieste brevi." +
+                (" Ci sono documenti allegati già letti e consultabili: rispondere a domande su di essi, anche con "
+                 "confronti e numeri, NON è impegnativo; lo è solo se chiede di produrre un testo lungo (report, "
+                 "relazione, rassegna) o elaborazioni in più fasi (calcoli, codice)." if st.get("doc_objs") else "") + "\n\n" +
+                (f"Contesto recente:\n{prev}\n\n" if prev else "") + f"Richiesta:\n{text[:4000]}"}], st,
+                {"type": "object", "required": ["impegnativo"], "properties": {"impegnativo": {"type": "boolean"}}})
+            if not json.loads(verdict or "{}").get("impegnativo"):
+                return
+            tools = ", ".join(t["function"]["name"] for t in body.get("tools", [])
+                              if t["function"]["name"] not in ("create_plan", "save_memory")) or "nessuno"
+            plan = json.loads(self._llm_once(model, [{"role": "system", "content": msgs[0].get("content", "") if msgs and msgs[0].get("role") == "system" else ""},
+                *[m for m in msgs[1:] if m.get("role") in ("user", "assistant") and m.get("content")][-6:],
+                {"role": "user", "content":
+                 "Prima di svolgerlo, scrivi il PIANO di questo compito: 2-8 passi in ordine (fino a 12 per un documento). "
+                 "tipo = 'documento' se l'utente chiede un TESTO LUNGO da consegnare (report, relazione, tesina, articolo, "
+                 "capitolo, manuale, documentazione): allora ogni passo con sezione=true scrive UNA sezione del testo finale, "
+                 "nell'ordine in cui comparirà, e il suo brief dice cosa deve contenere e quanto deve essere lungo; eventuali "
+                 "passi preparatori (ricerche, calcoli, dati) hanno sezione=false e vanno prima. Il testo verrà poi "
+                 "controllato da un revisore e montato in automatico. Altrimenti tipo = 'lavoro' e sezione=false. "
+                 "Ogni passo sarà svolto da un "
+                 "assistente nuovo che vedrà SOLO l'obiettivo, il suo brief e i risultati dei passi precedenti, con questi "
+                 f"strumenti: {tools}. Quindi ogni brief deve essere dettagliato e autosufficiente: cosa fare, dati e "
+                 "vincoli dell'utente da rispettare (riportali per intero), file o fonti da usare, che forma deve avere il "
+                 "risultato. Non mettere un passo finale di sola 'sintesi': la risposta finale la scrivi tu dopo. "
+                 "goal = l'obiettivo completo con tutti i requisiti dell'utente." +
+                 (f"\n\nMATERIALE GIÀ RACCOLTO DAI DOCUMENTI ALLEGATI (lo riceverà anche ogni passo, non serve rileggerli):\n"
+                  f"{st['plan_context'][:int(int(body['options'].get('num_ctx', 16384)) * 3.2 * 0.3)]}" if st.get("plan_context") else "")}],
+                 st, self.PLAN_SCHEMA))
+        except Exception:
+            return
+        if st["stop"] or len(plan.get("steps") or []) < 2:
+            return
+        call = {"function": {"name": "create_plan", "arguments": plan}}
+        body["messages"].append({"role": "assistant", "content": "", "tool_calls": [call]})
+        body["messages"].append(self._plan_call(rid, plan, st, body))
+        if st.get("doc_written"):
+            st["final_done"] = True     # il documento è già stato mostrato: niente risposta da riscrivere
+        # niente secondo piano: ora gemma scrive la risposta finale con i risultati
+        body["tools"] = [t for t in body.get("tools", []) if t["function"]["name"] != "create_plan"] or None
+        if not body["tools"]:
+            body.pop("tools")
+
+    def _plan_call(self, rid, args, st, body):
+        goal = str(args.get("goal", "")).strip()
+        steps = args.get("steps") or []
+        if isinstance(steps, str):
+            try:
+                steps = json.loads(steps)
+            except ValueError:
+                steps = [{"title": s.strip(), "brief": s.strip()} for s in steps.split("\n") if s.strip()]
+        is_doc = str(args.get("tipo", "")).strip().lower() == "documento"
+        steps = [{"title": str(s.get("title") or f"Passo {i + 1}").strip(), "brief": str(s.get("brief") or s.get("title") or "").strip(),
+                  "sezione": bool(s.get("sezione", True)) if is_doc else False}
+                 for i, s in enumerate(steps) if isinstance(s, dict)][:12 if is_doc else 8]
+        is_doc = is_doc and sum(s["sezione"] for s in steps) >= 2
+        if len(steps) < 2:
+            return {"role": "tool", "tool_name": "create_plan",
+                    "content": "Il piano deve avere almeno 2 passi: se il compito è semplice, rispondi direttamente."}
+        shown = [{"title": s["title"], "brief": s["brief"]} for s in steps]
+        if is_doc:
+            shown += [{"title": "Controllo di coerenza", "brief": "Un revisore legge tutto il documento e cerca contraddizioni, "
+                       "ripetizioni, termini o notazioni diversi, salti tra le sezioni e richieste dell'obiettivo mancanti."},
+                      {"title": "Correzioni e montaggio", "brief": "Le sezioni con problemi vengono riscritte cambiando solo il "
+                       "necessario; poi le sezioni vengono unite nel documento finale."}]
+        self.send("tool_start", rid=rid, tool="plan", code=goal, plan=shown, title="Documento" if is_doc else None)
+        # gli assistenti dei passi hanno gli stessi strumenti, tranne il piano (niente piani dentro i piani)
+        wtools = [t for t in body.get("tools", []) if t.get("function", {}).get("name") != "create_plan"]
+        system = next((m["content"] for m in body["messages"] if m.get("role") == "system"), "")
+        ctx = int(body.get("options", {}).get("num_ctx", 16384))
+        material = st.get("plan_context") or ""
+        if material:
+            material = material[:int(ctx * 3.2 * 0.3)]
+        prev_budget = int(ctx * 3.2 * (0.25 if material else 0.35))   # caratteri dei risultati precedenti per passo
+        results = []
+        for i, step in enumerate(steps):
+            if st["stop"]:
+                break
+            self.send("plan_progress", rid=rid, index=i, status="running")
+            done_txt = ""
+            if results:
+                per = max(800, prev_budget // len(results))
+                done_txt = "\n\n".join(f"### Passo {n + 1}: {steps[n]['title']}\n" +
+                                        (r if len(r) <= per else r[:per * 2 // 3] + "\n[…]\n" + r[-per // 3:])
+                                        for n, r in enumerate(results))
+            outline = "\n".join(f"{n + 1}. {s['title']}" + ("   ← IL TUO PASSO" if n == i else "") for n, s in enumerate(steps))
+            user = (f"OBIETTIVO GENERALE:\n{goal}\n\nPIANO COMPLETO:\n{outline}\n\n" +
+                    (f"MATERIALE DAI DOCUMENTI ALLEGATI (schede e appunti di lettura; per i dettagli usa search_document e "
+                     f"read_document_pages):\n{material}\n\n" if material else "") +
+                    (f"RISULTATI DEI PASSI PRECEDENTI:\n{done_txt}\n\n" if done_txt else "") +
+                    f"IL TUO PASSO ({i + 1} di {len(steps)}): {step['title']}\n{step['brief']}")
+            wbody = dict(body)
+            note = self.WORKER_NOTE + (self.DOC_WORKER_NOTE if is_doc and step["sezione"] else "")
+            wbody["messages"] = [{"role": "system", "content": system + note}, {"role": "user", "content": user}]
+            if wtools:
+                wbody["tools"] = wtools
+            else:
+                wbody.pop("tools", None)
+            sub = f"{rid}:w{i}"
+            self.streams[sub] = st      # stesso stato: ■ ferma anche i passi, le conferme funzionano uguale
+            t0 = time.time()
+            try:
+                text, _ = self._rounds(sub, wbody, st, st.get("rounds", self.MAX_TOOL_ROUNDS))
+                if not text.strip():
+                    # risultato = l'ultima cosa scritta (se ha finito con uno strumento)
+                    text = next((m.get("content", "") for m in reversed(wbody["messages"])
+                                 if m.get("role") == "assistant" and m.get("content", "").strip()), "")
+                err = None
+            except Exception as e:
+                text, err = "", f"{type(e).__name__}: {e}"
+            finally:
+                self.streams.pop(sub, None)
+            text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+            results.append(text or f"(passo non riuscito{': ' + err if err else ''})")
+            self.send("plan_progress", rid=rid, index=i, status="error" if err or not text else ("stopped" if st["stop"] else "done"),
+                      error=err, secs=round(time.time() - t0))
+        stopped = st["stop"] or len(results) < len(steps)
+        if is_doc and not stopped:
+            document, n_fix = self._doc_review(rid, goal, steps, results, st, body)
+            self.send("tool_end", rid=rid, code=1 if st["stop"] else 0)
+            if st["stop"]:
+                return {"role": "tool", "tool_name": "create_plan", "content": "Il compito è stato interrotto dall'utente."}
+            self.send("delta", rid=rid, content=document, thinking="")
+            st["doc_written"] = True
+            return {"role": "tool", "tool_name": "create_plan", "content":
+                    f"Il documento finale ({len(document.split())} parole, {sum(s['sezione'] for s in steps)} sezioni, "
+                    f"{n_fix} correzioni di coerenza) è già stato mostrato all'utente per intero sotto il piano. NON riscriverlo "
+                    "e non riassumerlo: aggiungi al massimo una o due frasi finali, oppure niente."}
+        budget = int(ctx * 3.2 * 0.5)
+        per = max(1200, budget // max(1, len(results)))
+        report = "\n\n".join(f"### Passo {n + 1}: {steps[n]['title']}\n" +
+                               (r if len(r) <= per else r[:per * 2 // 3] + "\n[…]\n" + r[-per // 3:])
+                               for n, r in enumerate(results))
+        self.send("tool_end", rid=rid, code=1 if stopped else 0)
+        tail = ("Il compito è stato interrotto dall'utente." if stopped else
+                "Tutti i passi sono finiti. Ora scrivi all'utente la RISPOSTA FINALE: integra i risultati in un unico testo "
+                "completo e ordinato (con i dati, il codice e le conclusioni che servono, non solo un elenco di cosa è "
+                "stato fatto). L'utente vede i passi sopra la tua risposta: non ripeterli uno per uno e non parlare del piano.")
+        return {"role": "tool", "tool_name": "create_plan", "content": f"RISULTATI DEI PASSI:\n\n{report}\n\n{tail}"}
+
+    # ---------- 📝 documenti lunghi: revisione della coerenza e montaggio ----------
+    REVIEW_PROMPT = """Sei il revisore finale di un documento scritto a più mani: ogni sezione l'ha scritta un assistente
+diverso, che vedeva solo un riassunto delle sezioni precedenti. Il tuo compito è trovare i problemi di COERENZA DELL'INSIEME.
+
+OBIETTIVO E REQUISITI DELL'UTENTE:
+{goal}
+
+DOCUMENTO ({n} sezioni{cut}):
+{doc}
+
+Cerca solo problemi concreti e importanti:
+- contraddizioni tra sezioni (numeri, dati, date, definizioni, conclusioni);
+- ripetizioni: la stessa cosa spiegata in più sezioni;
+- termini, simboli, notazione, unità di misura o nomi usati in modo diverso;
+- tono, registro o persona (io / noi / impersonale) diversi; livelli dei titoli incoerenti;
+- requisiti dell'utente non rispettati o parti mancanti;
+- riferimenti a sezioni, figure, tabelle o risultati che non esistono;
+- passaggi bruschi tra una sezione e la successiva.
+Per ogni problema indica il numero della sezione da correggere (1-{n}), il problema e la correzione precisa (cosa
+scrivere, cambiare o togliere). Non segnalare gusti personali. Se il documento è coerente lascia la lista vuota.
+titolo = un buon titolo per il documento."""
+
+    REVISE_PROMPT = """Sei l'editor finale di un documento scritto a più mani.
+
+OBIETTIVO DEL DOCUMENTO:
+{goal}
+
+INDICE:
+{outline}
+{around}
+PROBLEMI DA CORREGGERE IN QUESTA SEZIONE (segnalati dal revisore):
+{issues}
+
+SEZIONE DA CORREGGERE:
+{section}
+
+Riscrivi la sezione per intero applicando le correzioni e cambiando il meno possibile: mantieni contenuto, dati,
+formule, codice, lunghezza e titolo. Restituisci SOLO la sezione corretta, senza commenti prima o dopo."""
+
+    @staticmethod
+    def _as_section(text, title):
+        text = (text or "").strip()
+        text = re.sub(r"^#\s+", "## ", text)            # un "# Titolo" di sezione diventa "## Titolo"
+        if not text.startswith("#"):
+            text = f"## {title}\n\n{text}"
+        return text
+
+    def _doc_review(self, rid, goal, steps, results, st, body):
+        """Controllo di coerenza di tutte le sezioni, correzione di quelle con problemi, montaggio.
+        Ritorna (documento in markdown, numero di sezioni corrette)."""
+        ctx = int(body.get("options", {}).get("num_ctx", 16384))
+        model = body["model"]
+        idx = [i for i, s in enumerate(steps) if s["sezione"]]
+        sections = [self._as_section(results[i], steps[i]["title"]) for i in idx]
+        titles = [steps[i]["title"] for i in idx]
+        ri, ci = len(steps), len(steps) + 1
+        # 1) revisione
+        self.send("plan_progress", rid=rid, index=ri, status="running")
+        t0 = time.time()
+        budget = int(ctx * 3.2 * 0.6)
+        cut = sum(len(x) for x in sections) > budget
+        per = budget // max(1, len(sections))
+        shown = [x if not cut or len(x) <= per else x[:per * 2 // 3] + "\n[…parte centrale omessa…]\n" + x[-per // 3:]
+                 for x in sections]
+        doc_txt = "\n\n".join(f"=== SEZIONE {k + 1} ===\n{x}" for k, x in enumerate(shown))
+        schema = {"type": "object", "required": ["titolo", "problemi"], "properties": {
+            "titolo": {"type": "string"},
+            "problemi": {"type": "array", "maxItems": 12, "items": {"type": "object",
+                         "required": ["sezione", "problema", "correzione"], "properties": {
+                             "sezione": {"type": "integer"}, "problema": {"type": "string"}, "correzione": {"type": "string"}}}}}}
+        err, rev = None, {}
+        try:
+            rev = json.loads(self._llm_once(model, [{"role": "user", "content": self.REVIEW_PROMPT.format(
+                goal=goal, n=len(sections), cut=", alcune accorciate nel mezzo per spazio" if cut else "", doc=doc_txt)}],
+                st, schema) or "{}")
+        except Exception as e:
+            err = f"{type(e).__name__}: {e}"
+        issues = {}
+        for p in rev.get("problemi") or []:
+            try:
+                k = int(p.get("sezione")) - 1
+            except (TypeError, ValueError):
+                continue
+            if 0 <= k < len(sections) and str(p.get("correzione", "")).strip():
+                issues.setdefault(k, []).append(p)
+        sub = f"{rid}:w{ri}"
+        if err:
+            report = f"Revisione non riuscita ({err}): il documento resta com'è."
+        elif not issues:
+            report = "Nessun problema di coerenza trovato."
+        else:
+            report = f"Trovati {sum(len(v) for v in issues.values())} problemi in {len(issues)} sezioni:\n\n" + "\n".join(
+                f"- **{k + 1}. {titles[k]}**: {p['problema'].strip()} → *{p['correzione'].strip()}*"
+                for k in sorted(issues) for p in issues[k])
+        self.send("delta", rid=sub, content=report, thinking="")
+        self.send("plan_progress", rid=rid, index=ri, status="stopped" if st["stop"] else ("error" if err else "done"),
+                  error=err, secs=round(time.time() - t0))
+        # 2) correzioni, una sezione alla volta
+        self.send("plan_progress", rid=rid, index=ci, status="running")
+        t0 = time.time()
+        sub = f"{rid}:w{ci}"
+        outline = "\n".join(f"{k + 1}. {t}" for k, t in enumerate(titles))
+        fixed = 0
+        for k in sorted(issues):
+            if st["stop"]:
+                break
+            self.send("delta", rid=sub, content=f"- {k + 1}. {titles[k]}: correggo…", thinking="")
+            around = ""
+            if k > 0:
+                around += f"\nFINE DELLA SEZIONE PRECEDENTE:\n…{sections[k - 1][-1200:]}\n"
+            if k + 1 < len(sections):
+                around += f"\nINIZIO DELLA SEZIONE SUCCESSIVA:\n{sections[k + 1][:1200]}…\n"
+            try:
+                new = self._llm_once(model, [{"role": "user", "content": self.REVISE_PROMPT.format(
+                    goal=goal, outline=outline, around=around, section=sections[k],
+                    issues="\n".join(f"- {p['problema'].strip()} → {p['correzione'].strip()}" for p in issues[k]))}], st)
+                new = re.sub(r"<think>.*?</think>", "", new or "", flags=re.S).strip()
+                new = re.sub(r"^```(?:markdown|md)?\n(.*)\n```$", r"\1", new, flags=re.S).strip()
+            except Exception as e:
+                new = ""
+                self.send("delta", rid=sub, content=f" non riuscita ({type(e).__name__})\n", thinking="")
+                continue
+            if len(new) >= len(sections[k]) * 0.6:
+                sections[k] = self._as_section(new, titles[k])
+                fixed += 1
+                self.send("delta", rid=sub, content=" ✓\n", thinking="")
+            else:
+                self.send("delta", rid=sub, content=" lasciata com'era (la correzione era incompleta)\n", thinking="")
+        if not issues:
+            self.send("delta", rid=sub, content="Niente da correggere.", thinking="")
+        title = str(rev.get("titolo") or "").strip().lstrip("# ") or goal.split("\n")[0][:90]
+        document = f"# {title}\n\n" + "\n\n".join(sections)
+        self.send("delta", rid=sub, content=f"\n\nDocumento montato: {len(sections)} sezioni, {len(document.split())} parole.", thinking="")
+        self.send("plan_progress", rid=rid, index=ci, status="stopped" if st["stop"] else "done", secs=round(time.time() - t0))
+        return document, fixed
+
+    # ---------- 📄 documenti grandi: letti a parti, poi consultati per pagina ----------
+    DOC_TOOLS = [
+        {"type": "function", "function": {
+            "name": "search_document",
+            "description": ("Cerca parole in un documento grande allegato alla chat e restituisce le pagine più pertinenti "
+                            "con un estratto. Usalo per trovare dove il documento parla di qualcosa, poi leggi quelle "
+                            "pagine con read_document_pages."),
+            "parameters": {"type": "object", "properties": {
+                "query": {"type": "string", "description": "Parole chiave precise (termini, nomi, simboli), non frasi"},
+                "document": {"type": "string", "description": "Nome del documento, se ce n'è più di uno"}},
+                "required": ["query"]}}},
+        {"type": "function", "function": {
+            "name": "read_document_pages",
+            "description": ("Legge il testo completo di alcune pagine di un documento grande allegato alla chat. Usalo "
+                            "per verificare un dettaglio, citare con precisione o approfondire una parte della mappa."),
+            "parameters": {"type": "object", "properties": {
+                "pages": {"type": "string", "description": "Pagine da leggere, es. '12-15' o '3,7-9' (poche alla volta)"},
+                "document": {"type": "string", "description": "Nome del documento, se ce n'è più di uno"}},
+                "required": ["pages"]}}}]
+
+    DOC_READ_PROMPT = """TESTO DEL DOCUMENTO «{name}», PAGINE {a}-{b} (di {total}):
+
+{text}
+
+---
+Stai leggendo il documento «{name}» una parte alla volta: questa è la parte {i} di {n} (pagine {a}-{b}). Le parti
+le leggono assistenti diversi e chi risponderà all'utente vedrà solo gli appunti di tutti, non il testo.
+
+RICHIESTA DELL'UTENTE:
+{question}
+
+Scrivi esattamente queste due sezioni:
+
+## Contenuto
+Riassunto denso di queste pagine (100-200 parole): argomenti, definizioni, risultati, dati, tabelle e figure
+importanti, ognuno con la pagina tra parentesi, es. (pag. 12). Servirà come mappa del documento.
+
+## Per la richiesta
+Tutto ciò che in queste pagine serve per la richiesta, completo e preciso: fatti, numeri, formule, passaggi,
+brevi citazioni testuali tra virgolette, sempre con (pag. N). Non rispondere tu alla richiesta: raccogli il
+materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Niente di pertinente."""
+
+    def _docs_prepare(self, rid, body, st):
+        """Documenti grandi nella chat: quelli appena allegati si leggono (a parti, o uno per assistente se sono più
+        d'uno) con la domanda dell'utente; di tutti, la mappa o la scheda va nel prompt di sistema e gemma ha gli
+        strumenti per cercare e rileggere le pagine."""
+        loaded = [(d, doc) for d in st["docs"] for doc in [self.docs.load(d["id"])] if doc]
+        st["doc_objs"] = [doc for _, doc in loaded]
+        if not loaded:
+            return
+        msgs = body["messages"]
+        last = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
+        question = self.DOC_LINE_RE.sub("", str(last.get("content", ""))).strip() if last else ""
+        fresh = [doc for d, doc in loaded if d.get("fresh")] if last is not None else []
+        ctx = int(body.get("options", {}).get("num_ctx", 16384))
+        material = []
+        if len(fresh) >= 2:
+            report = self._papers_read(rid, fresh, question, st, body)
+            call = {"function": {"name": "read_documents", "arguments": {"documents": [d["name"] for d in fresh]}}}
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [call]})
+            msgs.append({"role": "tool", "tool_name": "read_documents", "content": report})
+            material.append(report)
+        elif fresh and not st["stop"]:
+            doc = fresh[0]
+            report = self._doc_read(rid, doc, question, st, body)
+            call = {"function": {"name": "read_document", "arguments": {"document": doc["name"]}}}
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [call]})
+            msgs.append({"role": "tool", "tool_name": "read_document", "content": report})
+            material.append(report)
+        if fresh:
+            st["docs_read"] = True
+            for doc in fresh:
+                doc.update(self.docs.load(doc["id"]) or {})      # mappa e scheda appena scritte
+        if material:
+            st["plan_context"] = "\n\n".join(material)
+        # mappa (o scheda) di ogni documento nel prompt di sistema
+        budget = int(ctx * 3.2 * 0.15)
+        per_doc = max(600, budget // len(loaded))
+        blocks = []
+        for _, doc in loaded:
+            head = f"### «{doc['name']}» — {len(doc['pages'])} pagine"
+            if doc.get("card"):
+                card = re.split(r"\n#+\s*Per la richiesta", doc["card"])[0].strip()
+                card = re.sub(r"\n{2,}", "\n", card)
+                blocks.append(f"{head}\n{card if len(card) <= per_doc else card[:per_doc] + '…'}")
+                continue
+            lines = [head]
+            parts = doc.get("map") or []
+            per = max(150, per_doc // max(1, len(parts)))
+            for p in parts:
+                s = re.sub(r"\s+", " ", p.get("summary", "")).strip()
+                lines.append(f"- pag. {p['from']}-{p['to']}: {s if len(s) <= per else s[:per] + '…'}")
+            if not parts:
+                lines.append("- (mappa non ancora pronta: usa search_document per orientarti)")
+            blocks.append("\n".join(lines))
+        many = len(loaded) > 1
+        note = ("\n\nDOCUMENTI ALLEGATI A QUESTA CHAT, troppo grandi per stare interi nella tua memoria: qui c'è " +
+                ("la scheda o la mappa di ognuno" if many else "la mappa (cosa c'è in ogni gruppo di pagine)") +
+                ". Per i dettagli usa search_document (" + ("senza document cerca in tutti" if many else "ricerca per parole") +
+                ") e read_document_pages, e cita il documento e le pagine (pag. N). Quando la domanda riguarda più "
+                "documenti, confrontali esplicitamente. Schede e mappe sono riassunti e non contengono tutto: prima di "
+                "dire che qualcosa NON c'è o che compare in un solo documento, verificalo con search_document.\n\n" +
+                "\n\n".join(blocks))
+        if msgs and msgs[0].get("role") == "system":
+            msgs[0] = {**msgs[0], "content": msgs[0].get("content", "") + note}
+        else:
+            msgs.insert(0, {"role": "system", "content": note.strip()})
+        names = {t["function"]["name"] for t in body.get("tools", [])}
+        body.setdefault("tools", []).extend(t for t in self.DOC_TOOLS if t["function"]["name"] not in names)
+        if not fresh and question and last is not None and msgs[-1] is last and not st["stop"]:
+            self._doc_autosearch(rid, body, st, question, [doc for _, doc in loaded])
+
+    def _doc_autosearch(self, rid, body, st, question, docs_):
+        """Domanda su documenti già letti: prima di rispondere si cerca davvero nel testo (i modelli piccoli spesso
+        si fidano delle schede e non usano search_document). gemma sceglie le parole, la ricerca è per pagina."""
+        about = "\n".join(f"- «{d['name']}»: " + re.sub(r"\s+", " ", (d.get("card") or "".join(p.get("summary", "") for p in d.get("map") or [])
+                                                                    or d["pages"][0])[:300]) for d in docs_)
+        try:
+            qs = json.loads(self._llm_once(body["model"], [{"role": "user", "content":
+                "Devi cercare nel testo di questi documenti il materiale per rispondere alla domanda.\n\nDOCUMENTI:\n" + about +
+                f"\n\nDOMANDA:\n{question[:2000]}\n\nScrivi 2-6 ricerche brevi di parole chiave (termini tecnici, nomi, sigle, "
+                "nomi propri probabili), nella LINGUA DEI DOCUMENTI (se sono in inglese, in inglese). Una ricerca = 1-3 parole."}],
+                st, {"type": "object", "required": ["ricerche"], "properties": {"ricerche": {
+                    "type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"}}}}) or "{}").get("ricerche") or []
+        except Exception:
+            return
+        qs = [q.strip() for q in qs if str(q).strip()][:6]
+        if not qs or st["stop"]:
+            return
+        self.send("tool_start", rid=rid, tool="doc", fn="search_document", code=" · ".join(qs),
+                  doc="tutti i documenti" if len(docs_) > 1 else docs_[0]["name"])
+        best = {}
+        for q in qs:
+            for d in docs_:
+                for r in docmod.search(d, q, k=3, width=700):
+                    key = (d["name"], r["page"])
+                    b = best.setdefault(key, {"doc": d["name"], "page": r["page"], "score": 0, "snippet": r["snippet"], "q": []})
+                    b["score"] += r["score"]
+                    b["q"].append(q)
+        hits = sorted(best.values(), key=lambda r: -r["score"])
+        # almeno un risultato per ogni ricerca, poi i migliori in assoluto
+        picked = []
+        for q in qs:
+            h = next((r for r in hits if q in r["q"] and r not in picked), None)
+            if h:
+                picked.append(h)
+        picked += [r for r in hits if r not in picked][:max(0, 10 - len(picked))]
+        text = ("\n\n".join(f"[«{r['doc']}», pag. {r['page']}] (ricerca: {', '.join(r['q'])})\n…{r['snippet']}…" for r in picked)
+                if picked else "Nessuna pagina trovata.")
+        # dove compare ogni nome specifico (dataset, hardware, metodi...): risponde a "in quali documenti?" senza indovinare
+        presence = []
+        per_doc = {d["name"]: docmod.names(d, 150) for d in docs_}
+        seen = docmod.shared_names(docs_) if len(docs_) > 1 else {}
+        label = {d["name"]: (self._card_field(d.get("card", ""), "Citazione breve").split("\n")[0].strip(" .*") or d["name"])[:40]
+                 for d in docs_}
+        generic = docmod.GENERIC
+        shared = [w for w in seen if w not in generic]
+        names_txt = ("NOMI PROPRI E SIGLE PIÙ FREQUENTI IN OGNI DOCUMENTO:\n" +
+                     "\n".join(f"- «{nm}»: {', '.join([w for w in ws if w not in generic][:60])}" for nm, ws in per_doc.items()) +
+                     (f"\nNOMI CHE COMPAIONO IN PIÙ DOCUMENTI: {', '.join(shared[:80])}" if shared else ""))
+        if not st["stop"]:
+            try:
+                terms = json.loads(self._llm_once(body["model"], [{"role": "user", "content":
+                    f"DOMANDA:\n{question[:2000]}\n\nDOCUMENTI:\n{about}\n\n{names_txt}\n\nESTRATTI TROVATI:\n{text[:5000]}\n\n"
+                    "Elenca fino a 12 NOMI SPECIFICI utili per rispondere (dataset, hardware, sensori, modelli, metodi, sigle, "
+                    "nomi propri), di 1-2 parole, scritti come compaiono nel testo: scegli soprattutto dagli elenchi di nomi "
+                    "qui sopra. Niente parole generiche (dataset, sensor, hardware). Verranno cercati in tutti i documenti "
+                    "per sapere dove compaiono."}], st,
+                    {"type": "object", "required": ["nomi"], "properties": {"nomi": {
+                        "type": "array", "maxItems": 10, "items": {"type": "string"}}}}) or "{}").get("nomi") or []
+            except Exception:
+                terms = []
+            terms = [str(x).strip() for x in terms if 2 <= len(str(x).strip()) <= 60]
+            terms += [re.sub(r"[\d-]+$", "", t) for t in terms if re.search(r"[A-Za-z]{3}[\d-]+$", t)]   # DAVIS346 → anche DAVIS
+            for t in dict.fromkeys(terms):
+                pat = re.compile(r"(?<!\w)" + re.escape(docmod._norm(t)) + r"(?!\w)")
+                where = []
+                for d in docs_:
+                    pg = [n for n, p in enumerate(d["pages"], 1) if pat.search(docmod._norm(p))]
+                    if pg:
+                        where.append(f"«{d['name']}» pag. {', '.join(map(str, pg[:8]))}{'…' if len(pg) > 8 else ''} ({len(pg)} pagine)")
+                presence.append(f"- {t}: " + ("; ".join(where) if where else "non compare in nessun documento"))
+        self.send("tool_end", rid=rid, code=0, results=[{"page": r["page"], "doc": r["doc"], "snippet": r["snippet"][:300]} for r in picked],
+                  presence=presence)
+        if presence:
+            text += ("\n\nDOVE COMPAIONO QUESTI NOMI (ricerca esatta in tutto il testo di tutti i documenti, è affidabile):\n" +
+                     "\n".join(presence))
+        if len(docs_) > 1 and shared:
+            text += ("\n\nALTRI NOMI PROPRI E SIGLE PRESENTI IN PIÙ DOCUMENTI (elenco automatico, comprende anche autori citati):\n" +
+                     "; ".join(f"{w} ({', '.join(label.get(x, x) for x in seen[w])})" for w in shared[:120]))
+        text += "\n\nSono estratti brevi: per il testo completo usa read_document_pages. Cita documento e pagina."
+        call = {"function": {"name": "search_document", "arguments": {"query": " · ".join(qs)}}}
+        body["messages"].append({"role": "assistant", "content": "", "tool_calls": [call]})
+        body["messages"].append({"role": "tool", "tool_name": "search_document", "content": text})
+        st["docs_read"] = True
+
+    def _doc_wbody(self, body, num_predict=1800):
+        return {"model": body["model"], "stream": True, "think": False, "keep_alive": body.get("keep_alive", "5m"),
+                "options": {**body.get("options", {}), "temperature": 0.2, "num_predict": num_predict}}
+
+    def _read_part(self, sub, doc, a, b, i, n, question, wbody, st):
+        """Un gruppo di pagine letto da un assistente nuovo. Ritorna (riassunto, materiale per la richiesta, errore)."""
+        wbody["messages"] = [{"role": "user", "content": self.DOC_READ_PROMPT.format(
+            name=doc["name"], a=a, b=b, total=len(doc["pages"]), i=i + 1, n=n, question=question[:3000] or "(nessuna)",
+            text=docmod.page_text(doc, a, b))}]
+        try:
+            text, _, _ = self._stream_once(sub, wbody, st)
+        except Exception as e:
+            return "", "", f"{type(e).__name__}: {e}"
+        text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+        m = re.split(r"\n#+\s*Per la richiesta\s*\n", text, maxsplit=1)
+        summ = re.sub(r"^#+\s*Contenuto\s*\n", "", m[0].strip()).strip()
+        rel = m[1].strip() if len(m) > 1 else ""
+        return summ, rel, None if text else "risposta vuota"
+
+    def _doc_read(self, rid, doc, question, st, body):
+        """Lettura a parti di un documento grande: un assistente nuovo per ogni gruppo di pagine prende appunti.
+        Ritorna il testo per il modello (appunti per la richiesta) e salva la mappa del documento."""
+        ctx = int(body.get("options", {}).get("num_ctx", 16384))
+        parts = docmod.chunks(doc["pages"], int(ctx * 3.2 * 0.45))
+        total = len(doc["pages"])
+        plan = [{"title": f"Pagine {a}–{b}" if a != b else f"Pagina {a}",
+                 "brief": f"Legge le pagine {a}–{b} di {total}, ne scrive un riassunto per la mappa e raccoglie ciò che serve per la tua richiesta."}
+                for a, b in parts]
+        self.send("tool_start", rid=rid, tool="plan", plan_kind="doc", title=f"Lettura di «{doc['name']}»",
+                  code=f"{total} pagine, lette in {len(parts)} parti da assistenti con il contesto pulito", plan=plan)
+        wbody = self._doc_wbody(body)
+        notes, summaries = [], []
+        for i, (a, b) in enumerate(parts):
+            if st["stop"]:
+                break
+            self.send("plan_progress", rid=rid, index=i, status="running")
+            t0 = time.time()
+            summ, rel, err = self._read_part(f"{rid}:w{i}", doc, a, b, i, len(parts), question, wbody, st)
+            if not err:
+                summaries.append({"from": a, "to": b, "summary": summ})
+                notes.append((a, b, summ, rel))
+            self.send("plan_progress", rid=rid, index=i, status="stopped" if st["stop"] else ("error" if err else "done"),
+                      error=err, secs=round(time.time() - t0))
+        complete = len(summaries) == len(parts) and not st["stop"]
+        if complete:
+            self.docs.save(doc["id"], map=summaries)
+        self.send("tool_end", rid=rid, code=0 if complete else 1)
+        per = max(1500, int(ctx * 3.2 * 0.5) // max(1, len(notes)))
+        report = "\n\n".join(f"### Pagine {a}-{b}\n**Contenuto:** {self._cut(s, per)}" +
+                             (f"\n**Per la richiesta:**\n{self._cut(r, per)}" if r and not r.lower().startswith("niente di pertinente") else "")
+                             for a, b, s, r in notes)
+        head = (f"APPUNTI DI LETTURA del documento «{doc['name']}» ({total} pagine), letto a parti da altri assistenti"
+                + ("" if complete else f" (lettura INCOMPLETA: lette {len(notes)} parti su {len(parts)})") + ":\n\n")
+        tail = ("\n\nOra rispondi alla richiesta dell'utente usando questi appunti e cita le pagine (pag. N). Se ti serve "
+                "un dettaglio preciso che negli appunti manca, usa read_document_pages. Non parlare di come è stato letto.")
+        return head + (report or "(nessun appunto)") + tail
+
+    @staticmethod
+    def _cut(x, n):
+        return x if len(x) <= n else x[:n * 3 // 4] + "\n[…]\n" + x[-n // 4:]
+
+    # ---------- 📚 più documenti (paper): una scheda per documento, classificazione d'insieme ----------
+    CARD_PROMPT = """{source}
+
+---
+Sei uno degli assistenti che studiano una raccolta di {n} documenti (di solito articoli scientifici), uno per
+assistente. Il tuo è il documento {i}: «{name}» ({pages} pagine). Chi risponderà all'utente vedrà solo le schede di
+tutti, non i testi: la scheda deve essere precisa e completa.
+
+RICHIESTA DELL'UTENTE:
+{question}
+
+Compila la SCHEDA in italiano con esattamente queste sezioni, citando la pagina (pag. N) di ogni dato:
+
+## Riferimento
+Titolo, autori (il primo e "et al." se sono più di tre), anno, rivista o conferenza, se si ricavano dal testo.
+## Citazione breve
+Solo la forma breve per citarlo, es. Rossi et al. 2021 (oppure un nome breve del metodo e l'anno).
+## Tipo
+Articolo sperimentale, teorico, rassegna, tesi, manuale o altro.
+## Obiettivo
+## Metodo
+## Dati e setup
+## Risultati principali
+Elenco puntato con i numeri esatti (metriche, percentuali, confronti con altri metodi) e le pagine.
+## Limiti
+Quelli dichiarati dagli autori e quelli evidenti.
+## Parole chiave
+## Per la richiesta
+Ciò che in questo documento serve per la richiesta dell'utente, preciso e con le pagine. Se niente: Niente di pertinente."""
+
+    CLASSIFY_PROMPT = """Hai le schede di {n} documenti, compilate da assistenti diversi.
+
+RICHIESTA DELL'UTENTE:
+{question}
+
+SCHEDE:
+{cards}
+
+Costruisci la visione d'insieme, basandoti solo sulle schede:
+- categorie: 2-8 categorie per classificare i documenti e i loro risultati (problema affrontato, approccio, tipo di
+  metodo...). Se l'utente ha indicato categorie o criteri, usa quelli.
+- documenti: per ognuno (n = numero della scheda) la citazione breve; metodo, dati e risultato chiave in poche parole
+  (al massimo 15 parole ciascuno, con i numeri importanti); le sue categorie (nomi esatti).
+- risultati: i 5-15 risultati più importanti dell'insieme. Per ognuno: la categoria, i documenti coinvolti (numeri delle
+  schede), la relazione (condiviso = più documenti concordano; in contrasto = documenti in disaccordo o con risultati
+  diversi; unico = un solo documento) e le pagine come "n:pag" (es. "1:5, 3:7")."""
+
+    CLASSIFY_SCHEMA = {"type": "object", "required": ["categorie", "documenti", "risultati"], "properties": {
+        "categorie": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["nome", "descrizione"],
+                      "properties": {"nome": {"type": "string"}, "descrizione": {"type": "string"}}}},
+        "documenti": {"type": "array", "items": {"type": "object", "required": ["n", "citazione", "metodo", "dati", "risultato", "categorie"],
+                      "properties": {"n": {"type": "integer"}, "citazione": {"type": "string"}, "metodo": {"type": "string"},
+                                     "dati": {"type": "string"}, "risultato": {"type": "string"},
+                                     "categorie": {"type": "array", "items": {"type": "string"}}}}},
+        "risultati": {"type": "array", "maxItems": 15, "items": {"type": "object",
+                      "required": ["testo", "categoria", "documenti", "relazione", "pagine"],
+                      "properties": {"testo": {"type": "string"}, "categoria": {"type": "string"},
+                                     "documenti": {"type": "array", "items": {"type": "integer"}},
+                                     "relazione": {"type": "string", "enum": ["condiviso", "in contrasto", "unico"]},
+                                     "pagine": {"type": "string"}}}}}}
+
+    @staticmethod
+    def _card_field(card, name):
+        m = re.search(rf"^#+\s*{name}\s*\n(.*?)(?=^#+\s|\Z)", card or "", flags=re.S | re.M | re.I)
+        return m.group(1).strip() if m else ""
+
+    def _papers_read(self, rid, docs_, question, st, body):
+        """Più documenti appena allegati: per ognuno un assistente nuovo compila una scheda uguale per tutti (se è
+        lungo prima lo legge a parti), poi un passo li classifica e li confronta. Ritorna il materiale per il modello."""
+        ctx = int(body.get("options", {}).get("num_ctx", 16384))
+        budget = int(ctx * 3.2 * 0.45)
+        n = len(docs_)
+        plan = [{"title": f"Scheda: {d['name']}", "brief": f"Legge il documento ({len(d['pages'])} pagine) e compila la "
+                 "scheda: riferimento, obiettivo, metodo, dati, risultati con i numeri, limiti, ciò che serve per la tua richiesta."}
+                for d in docs_]
+        plan.append({"title": "Classificazione e confronto", "brief": "Mette insieme le schede: categorie, tabella di "
+                     "confronto e risultati principali, indicando dove i documenti concordano o sono in contrasto."})
+        self.send("tool_start", rid=rid, tool="plan", plan_kind="papers", title=f"Studio di {n} documenti",
+                  code="Un assistente nuovo per ogni documento, poi la visione d'insieme", plan=plan)
+        wbody = self._doc_wbody(body, 2500)
+        cards = []
+        for i, doc in enumerate(docs_):
+            if st["stop"]:
+                break
+            self.send("plan_progress", rid=rid, index=i, status="running")
+            t0 = time.time()
+            sub = f"{rid}:w{i}"
+            parts = docmod.chunks(doc["pages"], budget)
+            err = None
+            if len(parts) == 1:
+                source = f"TESTO DEL DOCUMENTO «{doc['name']}»:\n\n" + docmod.page_text(doc, 1, len(doc["pages"]))
+            else:
+                # troppo lungo per una sola lettura: prima appunti a parti, poi la scheda dagli appunti
+                notes, summaries = [], []
+                for k, (a, b) in enumerate(parts):
+                    if st["stop"]:
+                        break
+                    self.send("delta", rid=sub, content=f"\n\n**Pagine {a}–{b}**\n\n", thinking="")
+                    summ, rel, e = self._read_part(sub, doc, a, b, k, len(parts),
+                                                   "Raccogli il materiale per una scheda completa del documento (obiettivo, "
+                                                   f"metodo, dati, risultati con numeri, limiti). Richiesta dell'utente: {question[:1500]}",
+                                                   wbody, st)
+                    if not e:
+                        summaries.append({"from": a, "to": b, "summary": summ})
+                        notes.append(f"### Pagine {a}-{b}\n{summ}\n{rel}")
+                if len(summaries) == len(parts):
+                    self.docs.save(doc["id"], map=summaries)
+                first = docmod.page_text(doc, 1, 1)[:3500]
+                source = (f"INIZIO DEL DOCUMENTO «{doc['name']}» (prima pagina, per titolo, autori, anno e sede):\n\n{first}\n\n"
+                          f"APPUNTI DI LETTURA DI TUTTO IL DOCUMENTO (letto a parti):\n\n" + "\n\n".join(notes))
+                self.send("delta", rid=sub, content="\n\n---\n\n", thinking="")
+            card = ""
+            if not st["stop"]:
+                wbody["messages"] = [{"role": "user", "content": self.CARD_PROMPT.format(
+                    source=source, n=n, i=i + 1, name=doc["name"], pages=len(doc["pages"]), question=question[:3000] or "(nessuna)")}]
+                try:
+                    card, _, _ = self._stream_once(sub, wbody, st)
+                    card = re.sub(r"<think>.*?</think>", "", card or "", flags=re.S).strip()
+                except Exception as e:
+                    err = f"{type(e).__name__}: {e}"
+            if card:
+                self.docs.save(doc["id"], card=card)
+                doc["card"] = card
+            cards.append(card)
+            self.send("plan_progress", rid=rid, index=i, status="stopped" if st["stop"] else ("error" if err or not card else "done"),
+                      error=err, secs=round(time.time() - t0))
+        # visione d'insieme
+        ci = n
+        overview, cls = "", {}
+        cites = [self._card_field(c, "Citazione breve").split("\n")[0].strip(" .*") or d["name"] for c, d in zip(cards, docs_)]
+        if not st["stop"] and sum(1 for c in cards if c) >= 2:
+            self.send("plan_progress", rid=rid, index=ci, status="running")
+            t0 = time.time()
+            per = max(1500, int(ctx * 3.2 * 0.55) // n)
+            cards_txt = "\n\n".join(f"=== SCHEDA {k + 1}: «{d['name']}» ===\n{self._cut(c, per)}" for k, (c, d) in enumerate(zip(cards, docs_)) if c)
+            err = None
+            try:
+                cls = json.loads(self._llm_once(body["model"], [{"role": "user", "content": self.CLASSIFY_PROMPT.format(
+                    n=n, question=question[:3000] or "(nessuna)", cards=cards_txt)}], st, self.CLASSIFY_SCHEMA) or "{}")
+                overview = self._overview_md(cls, cites)
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"
+            self.send("delta", rid=f"{rid}:w{ci}", content=overview or f"Confronto non riuscito ({err}).", thinking="")
+            self.send("plan_progress", rid=rid, index=ci, status="stopped" if st["stop"] else ("error" if err else "done"),
+                      error=err, secs=round(time.time() - t0))
+        complete = not st["stop"] and all(cards)
+        self.send("tool_end", rid=rid, code=0 if complete else 1)
+        per = max(1500, int(ctx * 3.2 * 0.4) // n)
+        report = "\n\n".join(f"=== DOCUMENTO {k + 1}: «{d['name']}» — citalo come: {cites[k]} ===\n{self._cut(c, per) if c else '(scheda non riuscita)'}"
+                             for k, (c, d) in enumerate(zip(cards, docs_)))
+        return (f"SCHEDE DEI {n} DOCUMENTI ALLEGATI (compilate da altri assistenti che li hanno letti per intero):\n\n{report}" +
+                (f"\n\nVISIONE D'INSIEME (categorie, confronto, risultati principali):\n\n{overview}" if overview else "") +
+                "\n\nOra rispondi alla richiesta dell'utente usando schede e visione d'insieme. Cita sempre la fonte come "
+                "(Citazione breve, pag. N); quando più documenti dicono cose simili o diverse, dillo esplicitamente. Per un "
+                "dato preciso che manca usa search_document o read_document_pages. Non parlare di come sono stati letti.")
+
+    @staticmethod
+    def _overview_md(cls, cites):
+        def cell(x):
+            return re.sub(r"\s+", " ", str(x or "")).replace("|", "/").strip()
+
+        def cite(k):
+            return cites[k - 1] if 1 <= k <= len(cites) else f"doc. {k}"
+        out = []
+        cats = cls.get("categorie") or []
+        if cats:
+            out.append("### Categorie\n" + "\n".join(f"- **{cell(c.get('nome'))}**: {cell(c.get('descrizione'))}" for c in cats))
+        docs_ = cls.get("documenti") or []
+        if docs_:
+            rows = ["| # | Documento | Metodo | Dati | Risultato chiave | Categorie |", "|---|---|---|---|---|---|"]
+            for d in sorted(docs_, key=lambda d: d.get("n", 0)):
+                rows.append(f"| {d.get('n')} | {cell(cite(d.get('n', 0)) if cites else d.get('citazione'))} | {cell(d.get('metodo'))} | "
+                            f"{cell(d.get('dati'))} | {cell(d.get('risultato'))} | {cell(', '.join(d.get('categorie') or []))} |")
+            out.append("### Tabella di confronto\n" + "\n".join(rows))
+        res = cls.get("risultati") or []
+        if res:
+            groups = {}
+            for r in res:
+                groups.setdefault(cell(r.get("categoria")) or "Altro", []).append(r)
+            mark = {"condiviso": "concordano", "in contrasto": "⚠ in contrasto", "unico": "un solo documento"}
+            lines = ["### Risultati principali"]
+            for g, items in groups.items():
+                lines.append(f"\n**{g}**")
+                for r in items:
+                    pages = {}
+                    for m in re.finditer(r"(\d+)\s*:\s*([\d\s\-–]+)", str(r.get("pagine") or "")):
+                        pages.setdefault(int(m.group(1)), []).append(m.group(2).strip())
+                    who = "; ".join(cite(k) + (f", pag. {', '.join(pages[k])}" if k in pages else "")
+                                    for k in r.get("documenti") or [] if 1 <= k <= len(cites))
+                    lines.append(f"- {cell(r.get('testo'))} — {who or 'fonte non indicata'}" +
+                                 f" · *{mark.get(r.get('relazione'), cell(r.get('relazione')))}*")
+            out.append("\n".join(lines))
+        return "\n\n".join(out)
+
+    def _doc_tool(self, rid, name, args, st, body):
+        docs_ = st.get("doc_objs") or []
+        if not docs_:
+            return {"role": "tool", "tool_name": name, "content": "Nessun documento grande è allegato a questa chat."}
+        want = str(args.get("document") or "").strip().lower()
+        doc = (next((d for d in docs_ if want and d["name"].lower() == want), None) or
+               next((d for d in docs_ if want and (want in d["name"].lower() or d["name"].lower() in want)), None))
+        if name == "search_document":
+            q = str(args.get("query", "")).strip()
+            scope = [doc] if doc else docs_
+            label = doc["name"] if doc else ("tutti i documenti" if len(docs_) > 1 else docs_[0]["name"])
+            self.send("tool_start", rid=rid, tool="doc", fn=name, code=q, doc=label)
+            res = []
+            for d in scope:
+                res += [{**r, "doc": d["name"]} for r in docmod.search(d, q, k=6)]
+            res.sort(key=lambda r: -r["score"])
+            res = res[:8]
+            self.send("tool_end", rid=rid, code=0, results=[{"page": r["page"], "doc": r["doc"], "snippet": r["snippet"][:300]} for r in res])
+            text = ("\n\n".join(f"[«{r['doc']}», pag. {r['page']}] …{r['snippet']}…" for r in res) +
+                    "\n\nPer il testo completo usa read_document_pages con document e pages.") if res else \
+                f"Nessuna pagina contiene «{q}». Prova altre parole (anche in inglese, se il documento è in inglese)."
+            return {"role": "tool", "tool_name": name, "content": text}
+        if not doc:
+            if len(docs_) > 1:
+                return {"role": "tool", "tool_name": name, "content": "Indica quale documento con document: " +
+                        ", ".join(f"«{d['name']}»" for d in docs_)}
+            doc = docs_[0]
+        total = len(doc["pages"])
+        spec = str(args.get("pages", "")).strip()
+        rng = docmod.parse_pages(spec, total)
+        self.send("tool_start", rid=rid, tool="doc", fn=name, code=spec, doc=doc["name"])
+        if not rng:
+            self.send("tool_end", rid=rid, code=1, error=f"pagine non valide (il documento ne ha {total})")
+            return {"role": "tool", "tool_name": name, "content": f"Pagine non valide: «{doc['name']}» ha {total} pagine."}
+        ctx = int(self.settings.get("num_ctx", 16384))
+        limit = int(ctx * 3.2 * 0.3)
+        rng = rng[:5]
+        text = f"«{doc['name']}»\n\n" + "\n\n".join(docmod.page_text(doc, a, b, limit // len(rng)) for a, b in rng)
+        self.send("tool_end", rid=rid, code=0, results=[{"page": a, "to": b} for a, b in rng])
+        return {"role": "tool", "tool_name": name, "content": text}
+
+    def _notes_call(self, rid, query):
+        self.send("tool_start", rid=rid, tool="notes", code=query)
+        if not self.notes.files:
+            text = "Indice degli appunti vuoto: l'utente deve indicare le cartelle nelle Impostazioni."
+            self.send("tool_end", rid=rid, code=1, results=[])
+            return {"role": "tool", "tool_name": "search_notes", "content": text}
+        res = self.notes.search(query, k=5)
+        self.send("tool_end", rid=rid, code=0, results=[{"path": r["path"], "page": r.get("page"), "snippet": r["text"][:300]} for r in res])
+        if not res:
+            text = f"Nessun risultato per '{query}'. Prova altre parole chiave."
+        else:
+            text = "\n\n".join(f"[{n + 1}] File: {r['path']}" + (f" (pagina {r['page']})" if r.get("page") else "") +
+                                 f"\n{r['text']}" for n, r in enumerate(res)) + "\n\nCita file (e pagina, se c'è) dei brani che usi."
+        return {"role": "tool", "tool_name": "search_notes", "content": text}
+
+    def _ask_call(self, rid, args, st):
+        """Mostra la domanda sopra la barra della chat e aspetta che l'utente risponda (o fermi la risposta)."""
+        question = str(args.get("question", "")).strip() or "Come preferisci procedere?"
+        opts = args.get("options") or []
+        if isinstance(opts, str):
+            opts = [o.strip() for o in re.split(r"[\n|;]", opts) if o.strip()]
+        opts = [str(o).strip() for o in opts if str(o).strip()][:6]
+        multiple = bool(args.get("multiple"))
+        ev = threading.Event()
+        st["ask"] = {"event": ev, "answer": None}
+        self.send("tool_start", rid=rid, tool="ask", code=question, options=opts, multiple=multiple)
+        while not ev.wait(0.3):
+            if st["stop"]:
+                break
+        answer = st.pop("ask", {}).get("answer")
+        if answer is None:
+            self.send("tool_end", rid=rid, code=1, answer="")
+            return {"role": "tool", "tool_name": "ask_user", "content": "L'utente non ha risposto."}
+        self.send("tool_end", rid=rid, code=0, answer=answer)
+        return {"role": "tool", "tool_name": "ask_user", "content": (
+            f"Risposta dell'utente: {answer}\nOra continua tenendone conto (se è un quiz, valuta la risposta).")}
+
+    def do_ask_answer(self, msg):
+        st = self.streams.get(msg.get("rid"))
+        ask = st and st.get("ask")
+        if ask:
+            ask["answer"] = str(msg.get("answer", "")).strip() or "(nessuna risposta)"
+            ask["event"].set()
+
+    # ---------- 🔬 ricerca approfondita (research.py) ----------
+    def _llm_once(self, model, messages, st, json_schema=None, on_text=None):
+        body = {"model": model, "messages": messages, "stream": bool(on_text), "think": False,
+                "keep_alive": self.settings.get("keep_alive", "5m"),
+                "options": {"temperature": 0.3, "num_ctx": max(int(self.settings.get("num_ctx", 16384)), 16384)}}
+        if json_schema:
+            body["format"] = json_schema
+        req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            st["resp"] = resp
+            if not on_text:
+                return json.load(resp).get("message", {}).get("content", "")
+            out = []
+            for line in resp:
+                if st["stop"]:
+                    break
+                if line.strip():
+                    c = json.loads(line).get("message", {}).get("content", "")
+                    if c:
+                        out.append(c)
+                        on_text(c)
+            return "".join(out)
+
+    # ---------- 📝 compattazione: i messaggi vecchi diventano un riassunto di lavoro ----------
+    COMPACT_PROMPT = """Sei la memoria di lavoro di una chat tra un utente e un assistente (gemma). I messaggi qui sotto
+non saranno più visibili all'assistente: al loro posto vedrà solo il RIASSUNTO che scrivi tu, insieme agli ultimi
+messaggi, che restano interi. Il riassunto deve permettergli di continuare il lavoro senza perdere nulla di utile.
+
+Scrivi il riassunto in italiano (o nella lingua della chat), con queste sezioni, solo quelle che servono:
+## Obiettivo
+Cosa vuole ottenere l'utente e il contesto (materia, progetto, livello).
+## Fatti e dati
+Dati numerici, definizioni, risultati di calcoli e di strumenti (Python, ricerche, file letti) che servono ancora.
+## Decisioni
+Scelte fatte e il perché; alternative scartate.
+## Codice e file
+Percorsi, nomi di file e funzioni, comandi; i frammenti di codice essenziali ALLA LETTERA, brevi.
+## Formule
+Le formule importanti in LaTeX ($...$).
+## Stato attuale
+A che punto siete, cosa si stava facendo per ultimo, cose in sospeso, prossimi passi, domande aperte.
+## Preferenze dell'utente
+Come vuole le risposte (stile, lingua, livello di dettaglio, cose da evitare).
+
+Regole: elenchi puntati concisi; conserva numeri, nomi e codice esattamente; togli saluti, ripetizioni e tentativi
+falliti già superati (annota solo l'errore se è utile non ripeterlo); non inventare nulla; non rispondere all'utente.
+Al massimo circa {words} parole."""
+
+    def do_compact(self, msg):
+        """Riassume i messaggi vecchi di una chat. Se sono troppi per una volta sola, a pezzi: ogni pezzo aggiorna
+        il riassunto del precedente (così funziona anche con chat lunghissime)."""
+        cid, model = msg.get("cid"), msg.get("model") or self.settings["model"]
+        items, summary = msg.get("items") or [], (msg.get("previous") or "").strip()
+        context = (msg.get("context") or "").strip()
+        ctx = max(int(self.settings.get("num_ctx", 16384)), 16384)
+        st = {"resp": None, "stop": False}
+        self.streams["compact-" + str(cid)] = st
+
+        def work():
+            nonlocal summary
+            try:
+                budget = int(ctx * 3.2 * 0.5)          # caratteri di conversazione per ogni passata
+                words = max(300, min(1500, int(ctx * 0.12 / 1.4)))
+                chunks, cur = [], ""
+                for it in items:
+                    t = f"### {'UTENTE' if it['role'] == 'user' else 'ASSISTENTE'}\n{it['text'].strip()}\n\n"
+                    if len(t) > budget:
+                        t = t[:budget // 2] + "\n[…]\n" + t[-budget // 2 + 200:]
+                    if cur and len(cur) + len(t) > budget:
+                        chunks.append(cur)
+                        cur = ""
+                    cur += t
+                if cur:
+                    chunks.append(cur)
+                for n, chunk in enumerate(chunks):
+                    self.send("compact_progress", cid=cid, step=n + 1, total=len(chunks))
+                    user = (f"INIZIO DELLA CONVERSAZIONE (resta intero per l'assistente: NON riassumerlo, serve solo "
+                            f"a capire il resto):\n{context}\n\n" if context else "") + \
+                        (f"RIASSUNTO FINORA (da aggiornare e integrare):\n{summary}\n\n" if summary else "") + \
+                        f"MESSAGGI DA RIASSUMERE:\n\n{chunk}\nScrivi ora il riassunto aggiornato completo."
+                    out = self._llm_once(model, [{"role": "system", "content": self.COMPACT_PROMPT.format(words=words)},
+                                                 {"role": "user", "content": user}], st)
+                    if st["stop"]:
+                        raise RuntimeError("interrotta")
+                    out = re.sub(r"<think>.*?</think>", "", out or "", flags=re.S).strip()
+                    if out:
+                        summary = out
+                if not summary:
+                    raise RuntimeError("il modello non ha scritto il riassunto")
+                self.send("compact_done", cid=cid, summary=summary)
+            except Exception as e:
+                self.send("compact_done", cid=cid, error=str(e))
+            finally:
+                self.streams.pop("compact-" + str(cid), None)
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_research(self, msg):
+        rid, model = msg["rid"], msg.get("model") or self.settings["model"]
+        st = {"resp": None, "stop": False}
+        self.streams[rid] = st
+        question, context = str(msg.get("question", "")), str(msg.get("context", ""))[-4000:]
+
+        def work():
+            try:
+                self.send("tool_start", rid=rid, tool="research", code=question)
+                r = research.Research(
+                    lambda m, json_schema=None, on_text=None: self._llm_once(model, m, st, json_schema, on_text),
+                    lambda state: self.send("research_progress", rid=rid, state=state),
+                    lambda: st["stop"],
+                    {"key": self.settings.get("web_key", ""), "searxng": self.settings.get("searxng_url", web_tools.SEARXNG_URL)})
+                buf, last = [], [0.0]
+
+                def on_text(t):
+                    buf.append(t)
+                    if time.monotonic() - last[0] > 0.05:
+                        last[0] = time.monotonic()
+                        self.send("delta", rid=rid, content="".join(buf), thinking="")
+                        buf.clear()
+                first = [True]
+
+                def on_text_first(t):
+                    if first[0]:
+                        first[0] = False
+                        self.send("tool_end", rid=rid, code=0)
+                    on_text(t)
+                r.run(question, context, on_text_first)
+                if buf:
+                    self.send("delta", rid=rid, content="".join(buf), thinking="")
+                if first[0]:
+                    self.send("tool_end", rid=rid, code=1 if st["stop"] else 0)
+                self.send("done", rid=rid, stopped=st["stop"], stats={})
+            except Exception as e:
+                self.send("tool_end", rid=rid, code=1, error=str(e))
+                if st["stop"]:
+                    self.send("done", rid=rid, stopped=True, stats={})
+                else:
+                    self.send("done", rid=rid, error=f"Ricerca approfondita non riuscita: {e}")
+            finally:
+                self.streams.pop(rid, None)
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---------- modalità agente: file della cartella di lavoro ----------
+    def _agent_call(self, rid, name, args, st):
+        def reply(text):
+            return {"role": "tool", "tool_name": name, "content": text}
+        root = st.get("workdir")
+        summary = {"list_files": args.get("path") or ".", "read_file": args.get("path", ""),
+                   "search_files": args.get("pattern", ""), "write_file": args.get("path", ""),
+                   "edit_file": args.get("path", ""), "run_command": args.get("command", "")}[name]
+        info = {"tool": "fs", "fs": name, "code": str(summary)}
+        if not root:
+            self.send("tool_start", rid=rid, **info)
+            self.send("tool_end", rid=rid, code=1, error="nessuna cartella di lavoro")
+            return reply("Nessuna cartella di lavoro: l'utente deve sceglierla (pulsante 📂) e riprovare.")
+        try:
+            if name in ("list_files", "read_file", "search_files"):
+                self.send("tool_start", rid=rid, **info)
+                if name == "list_files":
+                    out = agent_tools.list_files(root, args.get("path") or ".", args.get("depth") or 3)
+                elif name == "read_file":
+                    out = agent_tools.read_file(root, args.get("path", ""), args.get("start_line"), args.get("end_line"))
+                else:
+                    out = agent_tools.search_files(root, str(args.get("pattern", "")), str(args.get("glob") or ""))
+                self.send("tool_end", rid=rid, code=0, output=out[:6000])
+                return reply(out)
+
+            kind = agent_tools.NEEDS_APPROVAL[name]
+            if name == "run_command":
+                preview = str(args.get("command", "")).strip()
+                if not preview:
+                    raise agent_tools.AgentError("comando vuoto")
+            else:
+                if name == "write_file":
+                    target, before, after = agent_tools.plan_write(root, args.get("path", ""), args.get("content", ""))
+                else:
+                    target, before, after = agent_tools.plan_edit(root, args.get("path", ""), args.get("old_text", ""),
+                                                                  args.get("new_text", ""))
+                rel = os.path.relpath(target, Path(root).resolve())
+                info["code"] = rel
+                preview = agent_tools.diff_text(before, after, rel) if before is not None else after
+                if before is not None and before == after:
+                    self.send("tool_start", rid=rid, **info)
+                    self.send("tool_end", rid=rid, code=0, output="(nessuna differenza)")
+                    return reply("Il file è già così: nessuna modifica.")
+            # approvazione dell'utente, se non l'ha data per tutta la chat
+            approved_by = "auto"
+            if not st.get("auto", {}).get(kind):
+                ev = threading.Event()
+                st["approve"] = {"event": ev, "answer": None}
+                self.send("tool_start", rid=rid, approve=kind, preview=preview[:20000],
+                          new_file=(name == "write_file" and before is None), **info)
+                while not ev.wait(0.3):
+                    if st["stop"]:
+                        break
+                ans = st.pop("approve", {}).get("answer") or {"choice": "no"}
+                if ans["choice"] == "no":
+                    why = str(ans.get("reason") or "").strip()
+                    self.send("tool_end", rid=rid, code=1, denied=True, error=why)
+                    return reply("L'utente ha RIFIUTATO questa azione" + (f", con questo motivo: {why}" if why else "") +
+                                 ". Non riprovarla uguale: chiedi o proponi un'alternativa.")
+                if ans["choice"] == "always":
+                    st.setdefault("auto", {})[kind] = True
+                approved_by = ans["choice"]
+            else:
+                self.send("tool_start", rid=rid, preview=preview[:20000], **info)
+
+            if name == "run_command":
+                def on_out(text):
+                    self.send("tool_out", rid=rid, stream="stdout", text=text)
+                rc, out = agent_tools.run_command(
+                    root, preview, timeout=float(self.settings.get("run_timeout", 120)), on_output=on_out,
+                    register=lambda p: self.runs.__setitem__(rid, p))
+                self.runs.pop(rid, None)
+                self.send("tool_end", rid=rid, code=rc, approved=approved_by)
+                if len(out) > 8000:
+                    out = out[:3000] + "\n...[output troncato]...\n" + out[-4500:]
+                return reply(f"exit code {rc}\n{out or '(nessun output)'}")
+            agent_tools.apply_write(target, after)
+            # per ↺ Annulla: il contenuto di prima (se non è enorme)
+            undo = before if before is None or len(before) < 400_000 else False
+            self.send("tool_end", rid=rid, code=0, approved=approved_by, path=rel, before=undo, workdir=root)
+            n_add = sum(1 for x in preview.split("\n") if x.startswith("+") and not x.startswith("+++")) if before is not None else len(after.split("\n"))
+            return reply(f"Fatto: {rel} {'creato' if before is None else 'modificato'} ({n_add} righe nuove/cambiate).")
+        except agent_tools.AgentError as e:
+            self.send("tool_start", rid=rid, **info)
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return reply(f"Errore: {e}")
+        except OSError as e:
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return reply(f"Errore: {e}")
+
+    def do_agent_answer(self, msg):
+        st = self.streams.get(msg.get("rid"))
+        ap = st and st.get("approve")
+        if ap:
+            ap["answer"] = {"choice": msg.get("choice", "no"), "reason": msg.get("reason", "")}
+            ap["event"].set()
+
+    def do_agent_undo(self, msg):
+        try:
+            agent_tools.restore(msg["workdir"], msg["path"], msg.get("before"))
+            self.send("agent_undone", step=msg.get("step"), ok=True)
+            self.send("toast", text=f"Annullato: {msg['path']}")
+        except Exception as e:
+            self.send("toast", text=f"Impossibile annullare: {e}")
+
+    def do_pick_folder(self, msg):
+        dialog = Gtk.FileDialog(title="Cartella su cui lavora l'agente")
+        start = msg.get("start") or str(Path.home() / "Progetti")
+        if Path(start).is_dir():
+            dialog.set_initial_folder(Gio.File.new_for_path(start))
+
+        def done(d, res):
+            try:
+                f = d.select_folder_finish(res)
+            except GLib.Error:
+                return
+            self.send("workdir", path=f.get_path())
+        dialog.select_folder(self, None, done)
+
+    def _web_call(self, rid, name, args):
+        if name == "web_search":
+            query = str(args.get("query", "")).strip()
+            self.send("tool_start", rid=rid, tool="web", code=query)
+            try:
+                res, via = web_tools.search(query, key=self.settings.get("web_key", ""),
+                                            searxng=self.settings.get("searxng_url", web_tools.SEARXNG_URL)) if query else ([], "")
+            except Exception as e:
+                self.send("tool_end", rid=rid, code=1, error=str(e), results=[])
+                return {"role": "tool", "tool_name": name, "content": f"Ricerca non riuscita: {e}"}
+            self.send("tool_end", rid=rid, code=0, results=res, via=via)
+            if not res:
+                return {"role": "tool", "tool_name": name, "content": "Nessun risultato: prova parole diverse."}
+            return {"role": "tool", "tool_name": name, "content": "\n\n".join(
+                f"[{n + 1}] {r['title']}\n{r['url']}\n{r['snippet']}" for n, r in enumerate(res))}
+        url = str(args.get("url", "")).strip()
+        self.send("tool_start", rid=rid, tool="page", code=url)
+        try:
+            title, text, final = web_tools.fetch(url)
+        except Exception as e:
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return {"role": "tool", "tool_name": name, "content": f"Impossibile leggere {url}: {e}"}
+        self.send("tool_end", rid=rid, code=0, results=[{"path": final, "title": title, "snippet": text[:300]}])
+        return {"role": "tool", "tool_name": name, "content": f"Titolo: {title}\nIndirizzo: {final}\n\n{text or '(pagina vuota)'}"}
+
+    def _free_vram(self):
+        """Scarica dalla GPU i modelli di Ollama: servono ~8 GB liberi per generare."""
+        try:
+            with urllib.request.urlopen(self.engine.url("/api/ps"), timeout=3) as r:
+                loaded = [m["name"] for m in json.load(r).get("models", [])]
+            for name in loaded:
+                req = urllib.request.Request(self.engine.url("/api/generate"), headers={"Content-Type": "application/json"},
+                                             data=json.dumps({"model": name, "keep_alive": 0}).encode())
+                urllib.request.urlopen(req, timeout=30).read()
+            if loaded:
+                time.sleep(0.5)
+        except Exception:
+            pass
+
+    def _image_call(self, rid, args):
+        prompt = str(args.get("prompt", "")).strip()
+        size = args.get("format") or "quadrata"
+        self.send("tool_start", rid=rid, tool="image", code=prompt)
+        if not prompt:
+            self.send("tool_end", rid=rid, code=1, error="prompt vuoto")
+            return {"role": "tool", "tool_name": "generate_image", "content": "Errore: prompt vuoto."}
+        try:
+            seed = int(args.get("seed", -1))
+        except (TypeError, ValueError):
+            seed = -1
+        try:
+            self._free_vram()
+            path, seed, secs = self.imagegen.generate(
+                rid, prompt, size=size, seed=seed,
+                on_progress=lambda i, n: self.send("tool_progress", rid=rid, step=i, total=n))
+        except Exception as e:
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return {"role": "tool", "tool_name": "generate_image", "content": f"Errore nella generazione: {e}"}
+        self.send("tool_end", rid=rid, code=0, image={"path": str(path), "seed": seed, "size": size,
+                                                       "secs": round(secs, 1)})
+        return {"role": "tool", "tool_name": "generate_image", "content": (
+            f"Immagine generata e già mostrata all'utente (formato {size}, seed {seed}, {secs:.0f} s). "
+            "Non puoi vederla: in una o due frasi di' cosa hai chiesto di disegnare e proponi eventuali "
+            "modifiche. Non inserire link o markdown di immagini.")}
+
+    def do_save_image(self, msg):
+        src = Path(msg["path"])
+        dialog = Gtk.FileDialog(initial_name=src.name)
+
+        def done(d, res):
+            try:
+                f = d.save_finish(res)
+            except GLib.Error:
+                return
+            shutil.copyfile(src, f.get_path())
+            self.send("toast", text=f"Salvata: {f.get_path()}")
+        dialog.save(self, None, done)
+
+    def do_stop(self, msg):
+        st = self.streams.get(msg["rid"])
+        if st:
+            st["stop"] = True
+            try:
+                if st["resp"]:
+                    st["resp"].close()
+            except Exception:
+                pass
+        self._kill_run(msg["rid"])
+        self.imagegen.stop(msg["rid"])
+
+    # ---------- esecuzione codice ----------
+    RUNNERS = {
+        "python": ("main.py", lambda s, f: [s["python"], "-u", f]),
+        "py": ("main.py", lambda s, f: [s["python"], "-u", f]),
+        "bash": ("main.sh", lambda s, f: ["bash", f]),
+        "sh": ("main.sh", lambda s, f: ["bash", f]),
+        "shell": ("main.sh", lambda s, f: ["bash", f]),
+        "javascript": ("main.js", lambda s, f: ["node", f]),
+        "js": ("main.js", lambda s, f: ["node", f]),
+        # C e C++: compila con gcc/g++ (avvisi attivi, librerie grafiche collegate da sole) e, se riesce, esegue
+        **{k: ("main.cpp", lambda s, f: _cc_cmd("g++", "-std=c++23", f)) for k in ("cpp", "c++", "cc", "cxx")},
+        "c": ("main.c", lambda s, f: _cc_cmd("gcc", "-std=c17", f)),
+    }
+    MPL_PRELUDE = (
+        "import os as _o\n_o.environ.setdefault('MPLBACKEND','Agg')\n"
+        "try:\n import matplotlib.pyplot as _p\n _n=[0]\n"
+        " def _show(*a,**k):\n  for f in _p.get_fignums():\n   _n[0]+=1; _p.figure(f).savefig(f'figura_{_n[0]}.png',dpi=110,bbox_inches='tight')\n  _p.close('all')\n"
+        " _p.show=_show\n import atexit; atexit.register(_show)\nexcept Exception:\n pass\n"
+    )
+
+    def exec_code(self, lang, code, on_line, key, sandbox=False, timeout=120.0, interactive=False):
+        """Esegue codice in una cartella temporanea. Ritorna (exit code, immagini prodotte)."""
+        fname, cmd = self.RUNNERS[lang]
+        work = Path(tempfile.mkdtemp(prefix="chatlocale-run-"))
+        src = work / fname
+        extra_env = {}
+        if lang in ("python", "py") and ("matplotlib" in code or "pyplot" in code):
+            # plt.show() -> PNG invece di finestre; in sitecustomize così i numeri di riga restano giusti
+            (work / "sitecustomize.py").write_text(self.MPL_PRELUDE)
+            extra_env["PYTHONPATH"] = str(work)
+        src.write_text(code)
+        argv = cmd(self.settings, str(src))
+        if sandbox and shutil.which("bwrap"):
+            # isolato: niente rete, tutto il sistema in sola lettura tranne la cartella di lavoro
+            argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                    "--bind", str(work), str(work), "--chdir", str(work), "--unshare-net",
+                    "--unshare-pid", "--die-with-parent", "--setenv", "HOME", str(work), "--"] + argv
+        images, rc = [], -1
+        try:
+            p = subprocess.Popen(argv, cwd=work, stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, start_new_session=True,
+                                 env={**os.environ, "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1", **extra_env})
+            self.runs[key] = p
+
+            def pump(pipe, name):
+                # a pezzi e non a righe: così le domande senza "a capo" (es. "Inserisci n: ") si vedono subito
+                dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
+                while True:
+                    chunk = os.read(pipe.fileno(), 4096)
+                    if not chunk:
+                        break
+                    text = dec.decode(chunk)
+                    if text:
+                        on_line(name, text)
+            ts = [threading.Thread(target=pump, args=(p.stdout, "out"), daemon=True),
+                  threading.Thread(target=pump, args=(p.stderr, "err"), daemon=True)]
+            for t in ts:
+                t.start()
+            try:
+                rc = p.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                rc = p.wait()
+                on_line("err", f"\n[interrotto: superati {int(timeout)} s]\n")
+            for t in ts:
+                t.join(timeout=2)
+            for f in sorted(work.iterdir()):
+                ext = f.suffix.lower()
+                if ext in (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp") and f.stat().st_size < 15_000_000:
+                    mime = "image/svg+xml" if ext == ".svg" else f"image/{ext[1:].replace('jpg', 'jpeg')}"
+                    images.append({"name": f.name, "src": f"data:{mime};base64," + base64.b64encode(f.read_bytes()).decode()})
+        except FileNotFoundError as e:
+            on_line("err", f"Interprete non trovato: {e.filename}\n")
+        finally:
+            self.runs.pop(key, None)
+            shutil.rmtree(work, ignore_errors=True)
+        return rc, images
+
+    def do_run(self, msg):
+        runid, lang = msg["runid"], (msg.get("lang") or "").lower()
+        if lang not in self.RUNNERS:
+            self.send("run_out", runid=runid, stream="err", text=f"Linguaggio '{lang}' non eseguibile\n")
+            self.send("run_end", runid=runid, code=-1, images=[])
+            return
+
+        def work():
+            rc, images = self.exec_code(
+                lang, msg["code"], lambda s, t: self.send("run_out", runid=runid, stream=s, text=t),
+                key=runid, interactive=True,
+                # i programmi con una finestra (SFML, SDL, raylib...) restano aperti finché li chiudi tu
+                timeout=None if lang in ("cpp", "c++", "cc", "cxx", "c") and cc_libs(msg["code"])[0]
+                else float(self.settings.get("run_timeout", 120)))
+            self.send("run_end", runid=runid, code=rc, images=images)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _kill_run(self, key):
+        p = self.runs.get(key)
+        if p and p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except Exception:
+                pass
+
+    def do_run_stdin(self, msg):
+        """Testo scritto dall'utente nella casella di input di un programma in esecuzione."""
+        p = self.runs.get(msg["runid"])
+        if not p or p.poll() is not None or not p.stdin:
+            return
+        try:
+            if msg.get("eof"):
+                p.stdin.close()
+            else:
+                p.stdin.write(msg.get("text", "").encode())
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+
+    def do_run_stop(self, msg):
+        self._kill_run(msg["runid"])
+
+    # ---------- 📄 studio di un PDF affiancato alla chat ----------
+    def do_pdf_study_open(self, msg):
+        dialog = Gtk.FileDialog(title="PDF da studiare accanto alla chat")
+        flt = Gtk.FileFilter()
+        flt.set_name("PDF")
+        flt.add_mime_type("application/pdf")
+        flt.add_suffix("pdf")
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        store.append(flt)
+        dialog.set_filters(store)
+        start = Path(self.settings.get("last_pdf_dir") or Path.home() / "Documenti")
+        if start.is_dir():
+            dialog.set_initial_folder(Gio.File.new_for_path(str(start)))
+
+        def done(d, res):
+            try:
+                f = d.open_finish(res)
+            except GLib.Error:
+                return
+            self._pdf_study_load(f.get_path())
+        dialog.open(self, None, done)
+
+    def do_pdf_study_load(self, msg):
+        self._pdf_study_load(msg["path"])
+
+    def _pdf_study_load(self, path):
+        try:
+            out = subprocess.run(["pdfinfo", path], capture_output=True, text=True, timeout=20).stdout
+            pages = int(re.search(r"^Pages:\s+(\d+)", out, re.M).group(1))
+            title = (re.search(r"^Title:\s+(.+)$", out, re.M) or [None, ""])[1].strip()
+        except Exception as e:
+            self.send("toast", text=f"Impossibile aprire il PDF: {e}")
+            return
+        self.settings["last_pdf_dir"] = str(Path(path).parent)
+        save_json(SETTINGS_FILE, self.settings)
+        self.send("pdf_study", path=path, name=Path(path).name, title=title, pages=pages)
+
+    PDF_CACHE = Path(tempfile.gettempdir()) / "chat-locale-pdf"
+
+    def do_pdf_study_page(self, msg):
+        """Immagine di una pagina (PNG come data URL), resa con pdftoppm e tenuta in cache."""
+        path, n, dpi = msg["path"], int(msg["page"]), int(msg.get("dpi") or 110)
+
+        def work():
+            try:
+                st = os.stat(path)
+                key = hashlib.sha1(f"{path}:{st.st_mtime}:{dpi}".encode()).hexdigest()[:16]
+                self.PDF_CACHE.mkdir(exist_ok=True)
+                png = self.PDF_CACHE / f"{key}-{n}.png"
+                if not png.exists():
+                    base = self.PDF_CACHE / f"{key}-{n}-tmp"
+                    subprocess.run(["pdftoppm", "-f", str(n), "-l", str(n), "-r", str(dpi), "-png", "-singlefile", path, str(base)],
+                                   check=True, capture_output=True, timeout=60)
+                    Path(str(base) + ".png").rename(png)
+                data = base64.b64encode(png.read_bytes()).decode()
+                self.send("pdf_study_page", path=path, page=n, dpi=dpi, data=data)
+            except Exception as e:
+                self.send("pdf_study_page", path=path, page=n, dpi=dpi, error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_pdf_study_text(self, msg):
+        path, n = msg["path"], int(msg["page"])
+
+        def work():
+            try:
+                text = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-f", str(n), "-l", str(n), path, "-"],
+                                      capture_output=True, text=True, timeout=30).stdout
+                text = "\n".join(x.rstrip() for x in text.splitlines()).strip()
+            except Exception:
+                text = ""
+            self.send("pdf_study_text", path=path, page=n, text=text[:12000])
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_pdf_text(self, msg):
+        def work():
+            with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+                f.write(base64.b64decode(msg["data"]))
+                f.flush()
+                try:
+                    r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", f.name, "-"],
+                                       capture_output=True, text=True, timeout=60)
+                    text, err = r.stdout, (r.stderr.strip() if r.returncode else "")
+                except FileNotFoundError:
+                    text, err = "", "pdftotext non installato (pacchetto poppler-utils)"
+                except subprocess.TimeoutExpired:
+                    text, err = "", "estrazione troppo lenta"
+                pages = [self._clean_text(p) for p in text.split("\f")]
+                text = "\n\n".join(p for p in pages if p.strip())
+                if not err and len(text.strip()) < 30:
+                    # PDF scansionato: OCR se c'è tesseract, altrimenti pagine come immagini per gemma
+                    self.send("toast", text=f"{msg['name']}: PDF scansionato, leggo le pagine…")
+                    text, images, err = self._scanned_pdf(f.name)
+                    if images:
+                        self.send("pdf_images", name=msg["name"], images=images)
+                        return
+                    pages = re.split(r"--- pagina \d+ ---\n?", text)[1:] or [text]
+            self._text_attachment(msg["name"], text, pages, err)
+        threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _clean_text(text):
+        # -layout allinea le colonne con molti spazi: bastano due (meno token, stesso significato)
+        text = "\n".join(re.sub(r" {3,}", "  ", line.rstrip()) for line in text.splitlines())
+        while "\n\n\n" in text:
+            text = text.replace("\n\n\n", "\n\n")
+        return text
+
+    def _big_limit(self):
+        """Oltre questi token un allegato non va intero nel messaggio: si legge a parti."""
+        return int(int(self.settings.get("num_ctx", 16384)) * 0.45)
+
+    def _text_attachment(self, name, text, pages, err=""):
+        """Ogni PDF diventa anche un documento salvato (per pagine): se è piccolo arriva anche il testo, e la chat
+        decide al momento dell'invio se gli allegati stanno interi nel messaggio o vanno letti a parti."""
+        if not err and text.strip():
+            try:
+                info = self.docs.store(name, pages)
+                if docmod.tokens(text) > self._big_limit():
+                    self.send("pdf_text", name=name, doc=info)
+                else:
+                    self.send("pdf_text", name=name, doc=info, text=text)
+                return
+            except Exception as e:
+                err = f"impossibile salvare il documento: {e}"
+        self.send("pdf_text", name=name, text=text, error=err)
+
+    def do_doc_store(self, msg):
+        """Un file di testo grande allegato dalla chat: diviso in "pagine" e salvato come documento."""
+        text = str(msg.get("text", ""))
+        self._text_attachment(msg.get("name", "documento.txt"), text, docmod.split_text_pages(text))
+
+    def do_export_pdf(self, msg):
+        dialog = Gtk.FileDialog(initial_name=msg.get("name", "chat.pdf"))
+
+        def done(d, res):
+            try:
+                f = d.save_finish(res)
+            except GLib.Error:
+                self.send("print_done")
+                return
+            self.print_to_pdf(f)
+        dialog.save(self, None, done)
+
+    @staticmethod
+    def _file_printer():
+        """La stampante virtuale "Stampa su file" (il nome dipende dalla lingua)."""
+        found = []
+
+        def each(printer, *_):
+            if printer.is_virtual() and printer.accepts_pdf():
+                found.append(printer.get_name())
+                return True
+            return False
+        Gtk.enumerate_printers(each, None, True)
+        return found[0] if found else "Print to File"
+
+    def print_to_pdf(self, f):
+        ps = Gtk.PrintSettings()
+        ps.set_printer(self._file_printer())
+        ps.set(Gtk.PRINT_SETTINGS_OUTPUT_FILE_FORMAT, "pdf")
+        ps.set(Gtk.PRINT_SETTINGS_OUTPUT_URI, f.get_uri())
+        setup = Gtk.PageSetup()
+        setup.set_paper_size(Gtk.PaperSize.new(Gtk.PAPER_NAME_A4))
+        op = WebKit.PrintOperation.new(self.view)
+        op.set_print_settings(ps)
+        op.set_page_setup(setup)
+
+        failed = []
+
+        def on_failed(o, e):
+            failed.append(e)
+            self.send("error", text=f"Esportazione PDF: {e}")
+
+        def finished(*_):
+            self.send("print_done")
+            if not failed:
+                self.send("toast", text=f"PDF salvato: {f.get_path()}")
+        op.connect("failed", on_failed)
+        op.connect("finished", finished)
+        op.print_()
+
+    MAX_SCAN_PAGES = 8
+
+    def _scanned_pdf(self, pdf):
+        """Ritorna (testo OCR, immagini base64, errore)."""
+        with tempfile.TemporaryDirectory(prefix="chatlocale-pdf-") as d:
+            tess = shutil.which("tesseract")
+            dpi = "200" if tess else "110"
+            try:
+                subprocess.run(["pdftoppm", "-r", dpi, "-l", "40" if tess else str(self.MAX_SCAN_PAGES),
+                                "-jpeg", "-jpegopt", "quality=80", pdf, f"{d}/p"],
+                               capture_output=True, timeout=180, check=True)
+            except Exception as e:
+                return "", [], f"impossibile leggere le pagine: {e}"
+            pages = sorted(Path(d).glob("p*.jpg"))
+            if not pages:
+                return "", [], "PDF senza pagine leggibili"
+            if tess:
+                out = []
+                for n, pg in enumerate(pages, 1):
+                    r = subprocess.run([tess, str(pg), "-", "-l", "ita+eng"], capture_output=True, text=True, timeout=120)
+                    out.append(f"--- pagina {n} ---\n{r.stdout.strip()}")
+                text = "\n\n".join(out)
+                if len(re.sub(r"--- pagina \d+ ---|\s", "", text)) > 30:
+                    return text, [], ""
+            imgs = [base64.b64encode(pg.read_bytes()).decode() for pg in pages[:self.MAX_SCAN_PAGES]]
+            return "", imgs, ""
+
+    # ---------- dettatura ----------
+    def do_dictate_start(self, msg):
+        ok, info = (True, "") if voicemod.available() else self.dictation.available()
+        if not ok:
+            self.send("dictation", error=info)
+            return
+        try:
+            self.dictation.start(warm=not voicemod.available())
+            if voicemod.available():
+                self.voice.warm()
+            self.send("dictation", recording=True)
+        except Exception as e:
+            self.send("dictation", error=f"microfono: {e}")
+
+    def do_dictate_stop(self, msg):
+        wav = self.dictation.stop()
+        if not wav:
+            return
+        self.send("dictation", transcribing=True)
+
+        def work():
+            lang = self.settings.get("dictation_lang", "auto")
+            if voicemod.available():   # Whisper dell'app (faster-whisper), senza Alpaca
+                try:
+                    r = self.voice.transcribe(wav, lang)
+                except Exception as e:
+                    r = {"error": str(e)}
+                finally:
+                    wav.unlink(missing_ok=True)
+                r = {k: v for k, v in r.items() if k in ("text", "lang", "error")}
+            else:
+                r = self.dictation.transcribe(wav, lang)
+            self.send("dictation", **r)
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_dictate_cancel(self, msg):
+        self.dictation.cancel()
+        self.send("dictation", cancelled=True)
+
+    def do_save_file(self, msg):
+        dialog = Gtk.FileDialog(initial_name=msg.get("name", "file.txt"))
+
+        def done(d, res):
+            try:
+                f = d.save_finish(res)
+            except GLib.Error:
+                return
+            data = msg["data"]
+            raw = base64.b64decode(data.split(",", 1)[1]) if data.startswith("data:") else data.encode()
+            Path(f.get_path()).write_bytes(raw)
+            self.send("toast", text=f"Salvato: {f.get_path()}")
+        dialog.save(self, None, done)
+
+    # ---------- chiusura ----------
+    def on_close(self, *_):
+        for st in list(self.streams.values()):
+            st["stop"] = True
+        for p in list(self.runs.values()):
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except Exception:
+                pass
+        self.imagegen.stop()
+        self.engine.stop()
+        self.dictation.shutdown()
+        if self.conv:
+            self.conv.stop()
+        self.voice.shutdown()
+        self.do_speak_stop({})
+        return False
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.win = None
+
+    def do_activate(self):
+        if not self.win:
+            CHATS.mkdir(parents=True, exist_ok=True)
+            self.win = Window(self)
+        self.win.present()
+
+    def do_shutdown(self):
+        if self.win:
+            self.win.on_close()
+        Adw.Application.do_shutdown(self)
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv))

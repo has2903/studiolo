@@ -1,0 +1,2832 @@
+"use strict";
+/* Chat Locale: interfaccia. Il backend Python risponde tramite window.fromBackend(). */
+
+const $ = (s, el = document) => el.querySelector(s);
+const send = (op, data = {}) => window.webkit.messageHandlers.bridge.postMessage(JSON.stringify({ op, ...data }));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra Markdown.
+- Matematica: LaTeX con $...$ in linea e $$...$$ in blocco (supportati anche \\begin{bmatrix}, \\begin{aligned}, \\begin{cases}).
+- Codice: blocchi \`\`\` con il linguaggio indicato (python, bash, ...). L'utente può eseguirli con un pulsante; in Python i grafici matplotlib con plt.show() vengono mostrati come immagini.
+- Diagrammi: blocchi \`\`\`mermaid. Disegni vettoriali: blocchi \`\`\`svg con un SVG completo.
+- App, simulazioni, giochi, grafici interattivi o animati, calcolatrici, quiz cliccabili: scrivi UN file HTML completo e autosufficiente in un blocco \`\`\`html (CSS e JavaScript dentro il file, disegno con <canvas> o SVG, niente librerie esterne né file locali). L'app lo apre in un pannello accanto alla chat dove l'utente lo usa: rendilo bello, con controlli chiari (cursori per i parametri, pulsanti avvia/pausa/reset) e adattabile alla larghezza.`;
+
+const TOOLS_HINT = `
+- Hai lo strumento run_python (Python con numpy e matplotlib, senza rete). Usalo per calcoli numerici, prodotti di matrici, verifiche dei risultati e grafici invece di calcolare a mente; poi spiega il risultato.`;
+
+const TOOL_MARK = /KXTOOL(\d+)KX/g;
+
+const NOTES_HINT = `
+- Hai lo strumento search_notes per cercare negli appunti e documenti dell'utente: usalo quando la domanda riguarda i suoi corsi, appunti o file, e cita i file usati.`;
+
+const IMAGES_HINT = `
+- Hai lo strumento generate_image per creare immagini (foto, illustrazioni, disegni) quando l'utente lo chiede: scrivi il prompt in inglese, dettagliato (soggetto, stile, luce, inquadratura). Per grafici di dati usa Python, per diagrammi mermaid o svg. Ogni nuova immagine o modifica richiede una nuova chiamata a generate_image: descriverla a parole non la crea.`;
+
+const WEB_HINT = `
+- Hai accesso a internet con web_search (ricerca) e fetch_url (lettura di una pagina). Usali per notizie, fatti recenti, versioni, prezzi e documentazione, o quando non sei sicuro: cerca, poi leggi con fetch_url una o due pagine utili (sempre, prima di dare numeri, versioni o date: gli estratti della ricerca non bastano) e fidati di quello che leggi più che della tua memoria. Cita le fonti con link Markdown [titolo](url). Se una pagina è bloccata (per esempio un controllo anti-robot), prova un altro risultato.`;
+
+const PLAN_HINT = `
+- Se la richiesta è un compito impegnativo con più parti (relazione, progetto di codice, analisi in più fasi, studio di
+  più argomenti), chiama create_plan con 2-8 passi e brief dettagliati e autosufficienti; poi, con i risultati, scrivi la
+  risposta finale completa. Per tutto il resto rispondi direttamente, senza piano.`;
+const ASK_HINT = `
+- Hai lo strumento ask_user, che mostra all'utente una domanda con opzioni cliccabili e ti restituisce la sua risposta. Usalo in due casi:
+  1. la richiesta è ambigua e la risposta cambia davvero il risultato (non per conferme ovvie: in quel caso procedi);
+  2. l'utente ti chiede di fargli domande, interrogarlo, fare un quiz o guidarlo in una scelta: allora OGNI domanda va fatta con ask_user, una alla volta (le risposte possibili vanno in options, MAI elencate nel testo), e dopo ogni risposta commenta brevemente e passa alla successiva con un'altra chiamata ad ask_user. La matematica nelle opzioni va in LaTeX con $...$.`;
+
+const AGENT_HINT = (root) => `
+- MODALITÀ AGENTE: lavori sui file della cartella ${root}. Strumenti: list_files, read_file, search_files (liberi),
+  write_file, edit_file, run_command (l'utente approva ognuno e può rifiutare: in quel caso chiedi cosa preferisce).
+  Metodo: 1) esplora (list_files, read_file, search_files) prima di toccare qualcosa; 2) modifiche piccole e mirate con
+  edit_file, copiando old_text esatto da read_file; 3) verifica: compila, esegui o lancia i test con run_command e
+  correggi finché funziona; 4) alla fine riassumi in poche righe cosa hai cambiato e come provarlo.
+  I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili.`;
+
+const MODES = {
+  generale: { name: "Generale", prompt: "" },
+  tutor: { name: "Tutor di matematica", prompt: `
+Modalità TUTOR: spiega passo per passo come a uno studente di ingegneria. Mostra i passaggi intermedi in LaTeX, verifica i calcoli numerici con run_python quando possibile, evidenzia gli errori tipici e alla fine fai un breve riassunto e proponi un esercizio simile (senza soluzione, a meno che venga chiesta).` },
+  programmatore: { name: "Programmatore", prompt: `
+Modalità PROGRAMMATORE: risposte concise e tecniche. Codice completo e funzionante in blocchi con il linguaggio indicato, niente pezzi omessi. Spiega solo l'essenziale, segnala bug, casi limite e complessità. Se puoi, prova il codice con run_python prima di consegnarlo.` },
+  studio: { name: "Studio dagli appunti", prompt: `
+Modalità STUDIO: prima di rispondere cerca SEMPRE negli appunti dell'utente con search_notes (anche più ricerche con parole diverse). Basa la risposta su quello che trovi, cita i file, e di' chiaramente cosa non è negli appunti.` },
+  traduttore: { name: "Traduttore", prompt: `
+Modalità TRADUTTORE: traduci il testo dell'utente (italiano↔inglese, o nella lingua che chiede) in modo fedele e naturale, mantenendo formattazione, formule e terminologia tecnica. Nessun commento, solo la traduzione.` },
+  sviluppatore: { name: "Sviluppatore (agente)", tools: { "tools-toggle": true, "web-toggle": true, "ask-toggle": true,
+    "agent-toggle": true, "notes-toggle": false, "images-toggle": false }, prompt: `
+Ruolo SVILUPPATORE: lavori come un programmatore esperto sul progetto nella cartella di lavoro. Prima capisci il progetto
+(struttura, file principali, come si compila e si prova), poi fai modifiche piccole, verifichi con run_command (compila,
+esegui, test) e correggi finché funziona. Se la richiesta è ambigua chiedi con ask_user. Alla fine: cosa hai cambiato,
+in quali file, e il comando per provarlo.` },
+  revisore: { name: "Revisore testi", prompt: `
+Modalità REVISORE: correggi grammatica, punteggiatura, stile e chiarezza del testo dell'utente mantenendone il senso. Mostra prima il testo corretto, poi un elenco breve delle modifiche principali.` },
+};
+
+/* testo del messaggio con i passaggi Python scritti per esteso (per la cronologia e per Copia) */
+function expandSteps(m, forExport) {
+  return (m.content || "").replace(TOOL_MARK, (_, i) => {
+    const st = m.steps?.[+i];
+    if (!st) return "";
+    if (st.tool === "image") {
+      if (!st.image) return `\n[Generazione immagine non riuscita: «${st.code_src}»${st.error ? " (" + st.error + ")" : ""}]\n`;
+      return forExport ? `\n\n![${st.code_src.replace(/[\[\]]/g, "")}](${encodeURI("file://" + st.image.path)})\n\n`
+        : `\n\n[Immagine generata con generate_image e mostrata all'utente: «${st.code_src}», formato ${st.image.size}, seed ${st.image.seed}]\n\n`;
+    }
+    if (st.tool === "memory") return `\n[Ricordo salvato: ${st.code_src}]\n`;
+    if (st.tool === "ask") return `\n\n[Domanda all'utente: «${st.code_src}» → ${st.answer || "nessuna risposta"}]\n\n`;
+    if (st.tool === "web") return `\n\n[Ricerca su internet: «${st.code_src}» → ${(st.results || []).map((r) => r.url).join(", ") || "nessun risultato"}]\n\n`;
+    if (st.tool === "page") return `\n\n[Pagina letta: ${st.code_src}]\n\n`;
+    if (st.tool === "research") return `\n\n_Ricerca approfondita: ${(st.research?.sources || []).filter((x) => x.ok).length} fonti utili._\n\n`;
+    if (st.tool === "fs") return `\n\n[${FS_LABEL[st.fs]?.[0] || st.fs}: ${st.code_src}${st.denied ? " (rifiutato)" : st.error ? " (errore: " + st.error + ")" : ""}]\n\n`;
+    if (st.tool === "notes") return `\n\n[Ricerca negli appunti: «${st.code_src}» → ${(st.results || []).map((r) => r.path.split("/").pop()).join(", ") || "nessun risultato"}]\n\n`;
+    let out = st.output || "";
+    if (out.length > 1500) out = out.slice(0, 600) + "\n...\n" + out.slice(-800);
+    return `\n\n[Python eseguito]\n\`\`\`python\n${st.code_src}\n\`\`\`\nRisultato:\n\`\`\`\n${out}\n\`\`\`\n\n`;
+  }).trim();
+}
+
+const ICON = {
+  send: '<svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  stop: '<svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" class="fill"/></svg>',
+  mic: '<svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  dots: '<svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/></svg>',
+};
+const SUGGESTIONS = [
+  ["Spiegami", "la decomposizione SVD con un esempio numerico"],
+  ["Disegna", "una città futuristica al tramonto, stile illustrazione"],
+  ["Scrivi in Python", "una simulazione di un pendolo con grafico"],
+  ["Riassumi", "i miei appunti sulle trasformazioni SE(2)"],
+];
+function emptyHtml() {
+  return `<div class="empty"><img class="empty-logo" src="../icon.svg" alt=""><h1>Di cosa hai bisogno?</h1>` +
+    `<p>Tutto gira sul tuo PC: formule, codice eseguibile, appunti, immagini.</p><div class="suggest">` +
+    SUGGESTIONS.map(([a, b]) => `<button class="sugg" data-text="${esc(a + " " + b)}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`).join("") +
+    `</div></div>`;
+}
+
+if (window.hljs?.getLanguage("matlab")) hljs.registerAliases(["octave", "m"], { languageName: "matlab" });
+const RUNNABLE = new Set(["python", "py", "bash", "sh", "shell", "javascript", "js", "cpp", "c++", "cc", "cxx", "c"]);
+
+const state = {
+  settings: {},
+  chats: [],
+  chat: null,        // {id, title, model, messages: []}
+  streaming: null,   // {rid, index}
+  attachments: [],   // {name, mime, data(base64), text?}
+  models: [],
+  memories: [],
+};
+
+/* ------------------------------------------------------------------ */
+/* Rendering Markdown + LaTeX                                          */
+/* ------------------------------------------------------------------ */
+
+const CODE_RE = /(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\2[ \t]*(?=\n|$)|$)|`[^`\n]+`/g;
+const MATH_RE = new RegExp([
+  String.raw`\$\$([\s\S]+?)\$\$`,
+  String.raw`\\\[([\s\S]+?)\\\]`,
+  String.raw`\\\(([\s\S]+?)\\\)`,
+  String.raw`(\\begin\{(equation|align|gather|multline|alignat|bmatrix|pmatrix|vmatrix|Bmatrix|matrix|cases|array|aligned|split)\*?\}[\s\S]*?\\end\{\5\*?\})`,
+  String.raw`(?<![\\$\w])\$(?![\s$])((?:\\\$|[^$\n])+?)(?<!\s)\$(?![\d$])`,
+].join("|"), "g");
+
+function renderMath(tex, display) {
+  try {
+    return katex.renderToString(tex.trim(), {
+      displayMode: display, throwOnError: false, strict: "ignore", trust: false,
+      output: "htmlAndMathml", maxExpand: 2000,
+    });
+  } catch (e) {
+    return `<span class="katex-error">${esc(tex)}</span>`;
+  }
+}
+
+function extractMath(src, maths) {
+  // la matematica viene tolta PRIMA del markdown (così \\ e _ non vengono rovinati)
+  return src.replace(MATH_RE, (m, dd, br, pa, env, _n, inl) => {
+    let html;
+    if (dd !== undefined) html = `<span class="math-display">${renderMath(dd, true)}</span>`;
+    else if (br !== undefined) html = `<span class="math-display">${renderMath(br, true)}</span>`;
+    else if (pa !== undefined) html = `<span class="math-inline">${renderMath(pa, false)}</span>`;
+    else if (env !== undefined) html = `<span class="math-display">${renderMath(env, true)}</span>`;
+    else html = `<span class="math-inline">${renderMath(inl, false)}</span>`;
+    maths.push(html);
+    return `KXMATH${maths.length - 1}KX`;
+  });
+}
+
+function protectAndExtract(src, maths) {
+  let out = "", last = 0;
+  for (const m of src.matchAll(CODE_RE)) {
+    out += extractMath(src.slice(last, m.index), maths) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + extractMath(src.slice(last), maths);
+}
+
+marked.use({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    code({ text, lang }) {
+      lang = (lang || "").trim().split(/\s+/)[0].toLowerCase();
+      let kind = "";
+      if (lang === "mermaid") kind = "mermaid";
+      else if (lang === "svg" || ((lang === "xml" || lang === "html") && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(text))) kind = "svg";
+      else if (lang === "html") kind = "html";
+      const hl = hljs.getLanguage(lang)
+        ? hljs.highlight(text, { language: lang, ignoreIllegals: true }).value
+        : esc(text);
+      const btn = (act, label, cls = "") => `<button data-act="${act}" class="${cls}">${label}</button>`;
+      return `<div class="codeblock" data-lang="${esc(lang)}" data-kind="${kind}"><div class="bar">` +
+        `<span class="lang">${esc(lang || "testo")}</span>` +
+        (kind ? btn("toggle", "Codice") : "") +
+        (kind === "html" || DOC_LANGS.has(lang) ? btn("preview", "Anteprima") : "") +
+        (kind === "html" || kind === "svg" ? btn("panel", "⧉ Pannello") : "") +
+        btn("edit", "✎ Modifica") + btn("copy", "Copia") + btn("save", "Salva") +
+        (RUNNABLE.has(lang) ? btn("run", "▶ Esegui", "run") : "") +
+        `</div><pre><code class="hljs">${hl}</code></pre></div>`;
+    },
+  },
+});
+
+/* Anteprima dei blocchi Markdown e LaTeX (il LaTeX è approssimato: formule con KaTeX, struttura in HTML) */
+const DOC_LANGS = new Set(["markdown", "md", "latex", "tex"]);
+function latexToHtml(src) {
+  let t = src.replace(/(^|[^\\])%.*$/gm, "$1");                      // commenti
+  const body = t.match(/\\begin\{document\}([\s\S]*?)(\\end\{document\}|$)/);
+  const title = t.match(/\\title\{([^}]*)\}/)?.[1], author = t.match(/\\author\{([^}]*)\}/)?.[1];
+  if (body) t = body[1];
+  t = t.replace(/\\maketitle/, (title ? `# ${title}\n\n` : "") + (author ? `*${author}*\n\n` : ""))
+    .replace(/\\(sub)*section\*?\{([^}]*)\}/g, (_, sub, x) => "\n" + "#".repeat(2 + (sub ? sub.length / 3 : 0)) + " " + x + "\n")
+    .replace(/\\paragraph\{([^}]*)\}/g, "\n**$1** ")
+    .replace(/\\textbf\{([^}]*)\}/g, "**$1**").replace(/\\(textit|emph)\{([^}]*)\}/g, "*$2*")
+    .replace(/\\texttt\{([^}]*)\}/g, "`$1`").replace(/\\underline\{([^}]*)\}/g, "$1")
+    .replace(/\\href\{([^}]*)\}\{([^}]*)\}/g, "[$2]($1)").replace(/\\url\{([^}]*)\}/g, "<$1>")
+    .replace(/\\begin\{(itemize|enumerate)\}|\\end\{(itemize|enumerate)\}/g, "\n")
+    .replace(/^\s*\\item\s*/gm, "- ")
+    .replace(/\\begin\{(center|flushleft|flushright|abstract|quote)\}|\\end\{(center|flushleft|flushright|abstract|quote)\}/g, "\n")
+    .replace(/\\(label|ref|cite|vspace|hspace|includegraphics|usepackage|documentclass)\*?(\[[^\]]*\])?\{[^}]*\}/g, "")
+    .replace(/\\(noindent|newpage|clearpage|centering|tableofcontents|small|large|Large|bigskip|medskip|smallskip)\b/g, "")
+    .replace(/\\\\(?![^$]*\$)/g, "  \n").replace(/~/g, " ");
+  return renderMarkdown(t);
+}
+
+function renderMarkdown(src) {
+  const maths = [];
+  const prepared = protectAndExtract(src || "", maths);
+  let html = marked.parse(prepared);
+  html = DOMPurify.sanitize(html, { ADD_ATTR: ["target"], FORBID_TAGS: ["style", "form", "input"] });
+  return html.replace(/KXMATH(\d+)KX/g, (_, i) => maths[+i] ?? "");
+}
+
+/* mermaid (2,6 MB) si carica solo la prima volta che serve un diagramma, non a ogni avvio */
+let mermaidReady = false, mermaidLoading = null;
+function loadMermaid() {
+  if (window.mermaid) return Promise.resolve();
+  return mermaidLoading ??= new Promise((ok, ko) => {
+    const s = document.createElement("script");
+    s.src = "vendor/mermaid.min.js";
+    s.onload = ok; s.onerror = ko;
+    document.head.appendChild(s);
+  });
+}
+function initMermaid() {
+  if (mermaidReady || !window.mermaid) return;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default" });
+  mermaidReady = true;
+}
+
+/* Arricchisce i blocchi (SVG, Mermaid) solo a risposta finita. */
+async function finalizeBlocks(root) {
+  for (const block of root.querySelectorAll(".codeblock[data-kind]")) {
+    const kind = block.dataset.kind;
+    if (!kind || block.dataset.done) continue;
+    block.dataset.done = "1";
+    const code = $(":scope > pre > code", block).textContent;
+    if (kind === "svg") {
+      const clean = DOMPurify.sanitize(code, { USE_PROFILES: { svg: true, svgFilters: true } });
+      if (clean.trim()) {
+        const prev = document.createElement("div");
+        prev.className = "preview";
+        prev.innerHTML = clean;
+        block.insertBefore(prev, $(":scope > pre", block));
+        block.classList.add("collapsed");
+      }
+    } else if (kind === "mermaid") {
+      try { await loadMermaid(); } catch { block.dataset.done = ""; continue; }
+      initMermaid();
+      if (!mermaidReady) continue;
+      try {
+        const { svg } = await mermaid.render("mmd-" + uid(), code);
+        const prev = document.createElement("div");
+        prev.className = "preview";
+        prev.innerHTML = svg;
+        block.insertBefore(prev, $(":scope > pre", block));
+        block.classList.add("collapsed");
+      } catch (e) {
+        const prev = document.createElement("div");
+        prev.className = "preview katex-error";
+        prev.textContent = "Diagramma Mermaid non valido: " + (e.message || e);
+        block.insertBefore(prev, $(":scope > pre", block));
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Messaggi                                                            */
+/* ------------------------------------------------------------------ */
+
+const messagesEl = $("#messages");
+const nearBottom = () => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 120;
+const scrollBottom = () => { messagesEl.scrollTop = messagesEl.scrollHeight; };
+
+function messageEl(m, index) {
+  const el = document.createElement("div");
+  el.className = `msg ${m.role}`;
+  el.dataset.index = index;
+  el.innerHTML = `<div class="bubble"></div><div class="meta"></div>`;
+  fillMessage(el, m, false);
+  return el;
+}
+
+/* corpo di una risposta: ragionamento, passaggi degli strumenti, testo */
+function contentHtml(m, streaming) {
+  let html = "";
+  if (m.thinking?.trim()) {
+    html += `<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>Ragionamento</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>`;
+  }
+  let body = renderMarkdown((m.content || "").replace(FAKE_TOOL_RE, "\n\n"));
+  if (m.steps?.length) {
+    body = body.replace(/<p>\s*KXTOOL(\d+)KX\s*<\/p>|KXTOOL(\d+)KX/g, (_, a, b) => stepHtml(m.steps[+(a ?? b)], +(a ?? b)));
+  }
+  html += `<div class="md${streaming ? " typing" : ""}">${body}</div>`;
+  if (m.error) html += `<div class="error">⚠ ${esc(m.error)}</div>`;
+  return html;
+}
+
+const speed = (o) => o?.stats?.eval_count && o?.stats?.eval_duration ? ` · ${(o.stats.eval_count / (o.stats.eval_duration / 1e9)).toFixed(1)} tok/s` : "";
+
+function fillMessage(el, m, streaming) {
+  // streaming: false | true (risposta principale) | "alt" (confronto)
+  const bubble = $(".bubble", el);
+  let html = "";
+  if (m.role === "user") {
+    for (const a of m.attachments || []) {
+      if (a.mime?.startsWith("image/")) html += `<img class="attached" src="data:${a.mime};base64,${a.data}" alt="${esc(a.name)}">`;
+    }
+    if (m.pdf) html += `<button class="pdf-chip" data-pdfgo="${m.pdf.page}" data-path="${esc(m.pdf.path || "")}" title="Torna a questa pagina">📄 ${esc(m.pdf.name)} · pag. ${m.pdf.page}</button>`;
+  }
+  if (m.alt) {
+    html += `<div class="compare"><div class="col"><div class="col-head">${esc(m.model || "")}${speed(m)}</div>${contentHtml(m, streaming === true)}</div>` +
+      `<div class="col"><div class="col-head">${esc(m.alt.model)}${speed(m.alt)}<button data-mact="drop-alt" title="Chiudi il confronto">✕</button><button data-mact="use-alt" title="Tieni questa risposta">Usa questa</button></div>${contentHtml(m.alt, streaming === "alt")}</div></div>`;
+  } else {
+    html += contentHtml(m, !!streaming);
+  }
+  bubble.innerHTML = html;
+
+  const meta = $(".meta", el);
+  if (streaming) { meta.innerHTML = ""; return; }
+  const parts = [];
+  if (m.role === "assistant") {
+    if (m.model && !m.alt) parts.push(`<span>${esc(m.model)}${speed(m)}</span>`);
+    if (m.stopped) parts.push(`<span>interrotta</span>`);
+    parts.push(`<button data-mact="copy">Copia</button><button data-mact="speak">${speaking === m ? "■ Ferma" : "🔊 Leggi"}</button><button data-mact="regen">Rigenera</button><button data-mact="compare" title="Fai la stessa domanda a un altro modello">⇄ Confronta</button>`);
+  } else {
+    parts.push(`<button data-mact="copy">Copia</button><button data-mact="edit">Modifica</button>`);
+  }
+  parts.push(`<button data-mact="delete">Elimina</button>`);
+  meta.innerHTML = parts.join("");
+  finalizeBlocks(bubble);
+  decorateVersions(bubble, m);
+}
+
+function hostOf(u) { try { return new URL(u).hostname; } catch { return u; } }
+
+const PLAN_ICON = { todo: "○", running: "✱", done: "✓", error: "✗", stopped: "■" };
+function planStepHtml(st) {
+  const items = st.plan || [];
+  const done = items.filter((p) => p.status === "done").length;
+  const running = st.code === undefined;
+  const word = st.kind === "doc" ? "parti" : "passi";
+  const status = running ? `${done} di ${items.length} ${word}` : st.code ? `interrotto · ${done} di ${items.length}` : `${items.length} ${word} completat${st.kind === "doc" ? "e" : "i"}`;
+  const head = st.kind === "doc" ? "📄" : st.kind === "papers" ? "📚" : st.title === "Documento" ? "📝" : "📋";
+  return `<div class="tool-step plan"><div class="plan-head">${head} <b>${esc(st.title || "Piano")}</b> <span class="muted">${status}</span>` +
+    `<div class="plan-goal muted">${esc(st.code_src || "")}</div></div><ol class="plan-list">` +
+    items.map((p, n) => {
+      const open = p.status === "running" || p.open;
+      const body = p.sub ? `<div class="plan-sub">${contentHtml(p.sub, p.status === "running")}</div>` : "";
+      return `<li class="plan-item ${p.status}"><details data-plan="${n}"${open ? " open" : ""}><summary>` +
+        `<span class="pi-ico">${PLAN_ICON[p.status] || "○"}</span><span class="pi-title">${esc(p.title)}</span>` +
+        `<span class="muted small">${p.secs ? p.secs + " s" : p.status === "running" ? "in corso…" : ""}</span></summary>` +
+        `<div class="plan-brief"><b>${st.kind === "doc" ? "Cosa fa" : "Istruzioni del passo"}:</b> ${esc(p.brief || "")}</div>${body}` +
+        (p.error ? `<div class="error">⚠ ${esc(p.error)}</div>` : "") + `</details></li>`;
+    }).join("") + `</ol></div>`;
+}
+// apri/chiudi un passo: la scelta resta anche mentre il riquadro si aggiorna
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || d.dataset.plan === undefined) return;
+  const msgEl = d.closest(".msg");
+  const m = msgEl && state.chat?.messages[+msgEl.dataset.index];
+  const st = m?.steps?.findLast((x) => x.tool === "plan" && x.plan?.[+d.dataset.plan]);
+  const item = st?.plan[+d.dataset.plan];
+  if (item && item.status !== "running") item.open = d.open;
+}, true);
+
+function stepHtml(st, idx) {
+  if (!st) return "";
+  if (st.tool === "plan") return planStepHtml(st);
+  if (st.tool === "image") {
+    const head = `🎨 gemma ha generato un'immagine`;
+    const prompt = `<div class="img-prompt" title="Prompt usato">${esc(st.code_src || "")}</div>`;
+    if (st.image) {
+      const src = encodeURI("file://" + st.image.path);
+      return `<div class="tool-step image"><div class="img-head">${head} <span class="muted">${st.image.secs} s · seed ${st.image.seed}</span>` +
+        `<span class="img-actions"><button data-img="save" data-path="${esc(st.image.path)}">Salva</button>` +
+        `<a href="${src}" title="Apri nel visualizzatore">Apri</a></span></div>` +
+        `<a class="img-link" href="${src}"><img src="${src}" alt="${esc(st.code_src || "")}"></a>${prompt}</div>`;
+    }
+    if (st.code !== undefined) return `<div class="tool-step image"><div class="img-head">🎨 Generazione non riuscita <span class="muted">${esc(st.error || "")}</span></div>${prompt}</div>`;
+    const pct = st.progress ? Math.round(100 * st.progress[0] / st.progress[1]) : 0;
+    const label = st.progress ? `passo ${st.progress[0]}/${st.progress[1]}` : "carico il modello…";
+    return `<div class="tool-step image"><div class="img-head">🎨 Genero l'immagine… <span class="muted">${label}</span></div>` +
+      `<div class="img-progress"><div style="width:${pct}%"></div></div>${prompt}</div>`;
+  }
+  if (st.tool === "memory") return `<div class="tool-step memory">🧠 Ricordato: «${esc(st.code_src)}»</div>`;
+  if (st.tool === "ask") {
+    const ans = st.answer ? `<span class="ask-answer">${mathText(st.answer)}</span>`
+      : st.code === undefined ? `<span class="muted">aspetto la tua risposta…</span>` : `<span class="muted">nessuna risposta</span>`;
+    return `<div class="tool-step ask-step"><span class="ask-q">❓ ${mathText(st.code_src)}</span>${ans}</div>`;
+  }
+  if (st.tool === "web") {
+    const items = (st.results || []).map((r) => `<li><a href="${esc(r.url)}" title="${esc(r.url)}">${esc(r.title || r.url)}</a><small>${esc(hostOf(r.url))} · ${esc((r.snippet || "").slice(0, 200))}</small></li>`).join("");
+    const status = st.code === undefined ? "cerco…" : st.error ? "errore: " + esc(st.error) : st.results?.length ? `${st.results.length} risultati${st.via ? " · " + esc(st.via) : ""}` : "nessun risultato";
+    return `<div class="tool-step"><details><summary>🌐 gemma ha cercato su internet: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+  }
+  if (st.tool === "page") {
+    const r = st.results?.[0];
+    const status = st.code === undefined ? "leggo…" : st.error ? "non riuscita: " + esc(st.error) : "letta";
+    return `<div class="tool-step memory">📄 gemma ha letto&nbsp;<a href="${esc(r?.path || st.code_src)}" title="${esc(st.code_src)}">${esc(r?.title || st.code_src)}</a>&nbsp;<span class="muted">${status}</span></div>`;
+  }
+  if (st.tool === "fs") return fsStepHtml(st, idx);
+  if (st.tool === "research") return researchStepHtml(st);
+  if (st.tool === "doc") {
+    const status = st.code === undefined ? "…" : st.error ? esc(st.error) : "";
+    if (st.fn === "read_document_pages")
+      return `<div class="tool-step memory">📄 gemma ha riletto&nbsp;<b>pag. ${esc(st.code_src)}</b>&nbsp;di «${esc(st.doc || "")}» <span class="muted">${status}</span></div>`;
+    const items = (st.results || []).map((r) => `<li><b>${r.doc && r.doc !== st.doc ? esc(r.doc) + ", " : ""}pag. ${r.page}</b><small>${esc(r.snippet.slice(0, 200))}…</small></li>`).join("");
+    const pres = (st.presence || []).map((p) => `<li>${esc(p.replace(/^- /, ""))}</li>`).join("");
+    return `<div class="tool-step"><details><summary>🔎 gemma ha cercato in «${esc(st.doc || "")}»: «${esc(st.code_src)}» <span class="muted">${status || (st.results?.length ? st.results.length + " pagine" : "nessuna pagina")}</span></summary>${items ? `<ol>${items}</ol>` : ""}` +
+      (pres ? `<div class="muted small">Dove compaiono:</div><ul>${pres}</ul>` : "") + `</details></div>`;
+  }
+  if (st.tool === "notes") {
+    const items = (st.results || []).map((r) => {
+      const name = r.path.split("/").pop();
+      return `<li><a href="file://${encodeURI(r.path)}${r.page ? "#page=" + r.page : ""}" title="${esc(r.path)}">${esc(name)}${r.page ? ` · pag. ${r.page}` : ""}</a><small>${esc(r.snippet.replace(/\s+/g, " ").slice(0, 200))}…</small></li>`;
+    }).join("");
+    const status = st.code === undefined ? "cerco…" : st.results?.length ? `${st.results.length} risultati` : "nessun risultato";
+    return `<div class="tool-step"><details><summary>📚 gemma ha cercato negli appunti: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+  }
+  const status = st.code === undefined ? "in esecuzione…" : st.code === 0 ? "✓" : `✗ codice ${st.code}`;
+  const code = hljs.highlight(st.code_src || "", { language: "python", ignoreIllegals: true }).value;
+  const out = esc(st.output || "");
+  const imgs = (st.images || []).map((i) => `<img src="${i.src}" alt="${esc(i.name)}">`).join("");
+  return `<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 gemma ha eseguito Python <span class="muted">${status}</span></summary>` +
+    `<pre><code class="hljs">${code}</code></pre>` + (out ? `<pre class="tool-out">${out}</pre>` : "") +
+    `</details>${imgs ? `<div class="tool-imgs">${imgs}</div>` : ""}</div>`;
+}
+
+function renderChat() {
+  if (typeof closeArtifact === "function" && !$("#artifact").hidden) closeArtifact();
+  messagesEl.innerHTML = "";
+  const chat = state.chat;
+  $("#chat-title").textContent = chat?.title || "";
+  $("#mode-select").value = allAgents()[chat?.mode] ? chat.mode : "generale";
+  renderWorkdir();
+  updateCtx();
+  if (!chat || !chat.messages.length) {
+    messagesEl.innerHTML = emptyHtml();
+    renderChatList();
+    return;
+  }
+  chat.messages.forEach((m, i) => messagesEl.appendChild(messageEl(m, i)));
+  placeCompactMark();
+  scrollBottom();
+  renderChatList();
+}
+
+function newChat() {
+  if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+  const wd = state.chat?.workdir || state.settings?.last_workdir;
+  state.chat = { id: uid(), title: "", model: $("#model-select").value || state.settings.model,
+    mode: $("#mode-select").value || state.settings.mode || "generale", messages: [] };
+  // l'agente resta sulla stessa cartella (le conferme "sempre" invece ripartono da zero)
+  if (wd) state.chat.workdir = wd;
+  renderChat();
+  $("#input").focus();
+}
+
+function saveChat() {
+  if (state.chat && state.chat.messages.length) send("save_chat", { chat: state.chat });
+}
+
+function apiMessages(upto) {
+  let sys = (state.settings.system_prompt || "").trim() || DEFAULT_SYSTEM;
+  if ($("#tools-toggle").checked) sys += TOOLS_HINT;
+  if ($("#notes-toggle").checked) sys += NOTES_HINT;
+  if (imagesOn()) sys += IMAGES_HINT;
+  if ($("#web-toggle").checked) sys += WEB_HINT;
+  if ($("#ask-toggle").checked) sys += ASK_HINT;
+  if ($("#plan-toggle").checked) sys += PLAN_HINT;
+  if (agentOn()) sys += AGENT_HINT(state.chat.workdir);
+  if (conv.on) sys += VOICE_HINT;
+  sys += `\n- Oggi è ${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`;
+  sys += agentProfile(state.chat.mode)?.prompt || "";
+  sys += `\n- Hai lo strumento save_memory: usalo quando l'utente ti chiede di ricordare qualcosa o ti dice un fatto stabile su di sé.`;
+  if (state.memories.length) sys += "\n\nCose che sai sull'utente (ricordi salvati):\n" + state.memories.map((m) => "- " + m.text).join("\n");
+  // 📝 chat compattata: i messaggi prima del taglio arrivano come riassunto
+  const cp = compactInfo();
+  let list = state.chat.messages.slice(0, upto);
+  if (cp && cp.upto <= (upto ?? state.chat.messages.length)) {
+    // l'inizio (la richiesta originale) resta intero; la parte in mezzo arriva come riassunto
+    const head = cp.head || 0;
+    list = [...state.chat.messages.slice(0, head), ...state.chat.messages.slice(cp.upto, upto)];
+    sys += "\n\nRIASSUNTO DELLA PARTE CENTRALE DELLA CONVERSAZIONE. Ricevi interi " +
+      (head ? "i primi messaggi (la richiesta iniziale dell'utente) e " : "") + "gli ultimi messaggi; quelli in mezzo sono stati " +
+      "compattati per fare spazio e questa è la tua memoria di quella parte, usala come se li avessi letti:\n" + cp.summary;
+  }
+  const out = [{ role: "system", content: sys }];
+  const headCap = (Number(state.settings.num_ctx) || 16384) * 0.12 * 3.5;
+  for (const m0 of list) {
+    // un messaggio iniziale enorme (es. un file incollato) viene accorciato nel mezzo, per lasciare spazio al resto
+    const m = cp && list.indexOf(m0) < (cp.head || 0) && m0.content.length > headCap
+      ? { ...m0, content: m0.content.slice(0, headCap * 0.6) + "\n[…parte centrale omessa per spazio…]\n" + m0.content.slice(-headCap * 0.4) } : m0;
+    if (m.role === "assistant" && !m.content) continue;
+    if (m.role === "assistant") { out.push(...assistantApi(m)); continue; }
+    const item = { role: m.role, content: m.content };
+    if (m.pdf) item.content = `[L'utente sta guardando la pagina ${m.pdf.page} di ${m.pdf.pages} del PDF «${m.pdf.name}». ` +
+      `Testo della pagina:]\n${m.pdf.text || "(nessun testo estraibile: guarda l'immagine della pagina)"}\n[Fine della pagina. Domanda dell'utente:]\n${m.content}`;
+    const imgs = (m.attachments || []).filter((a) => a.mime?.startsWith("image/")).map((a) => a.data);
+    // l'immagine della pagina solo per l'ultima domanda: le vecchie pagine restano come testo (meno contesto)
+    if (m.pdf?.image && m === state.chat.messages.slice(0, upto).filter((x) => x.role === "user").at(-1)) imgs.push(m.pdf.image);
+    if (imgs.length) item.images = imgs;
+    out.push(item);
+  }
+  return out;
+}
+
+/* Testo finto che alcuni modelli scrivono imitando la cronologia, invece di chiamare davvero lo strumento */
+const FAKE_TOOL_RE = /\n*\[(?:Immagine generata con generate_image|Python eseguito|Ricerca negli appunti|Ricerca su internet|Pagina letta|Ricordo salvato|Domanda all'utente)[^\]]*\]\n*/g;
+
+/* Un messaggio dell'assistente per la cronologia mandata al modello: gli strumenti usati diventano vere
+   chiamate (tool_calls + risposta "tool"), non testo, così il modello non impara a scriverli a parole. */
+function assistantApi(m) {
+  const NAMES = { plan: "create_plan", ask: "ask_user", image: "generate_image", memory: "save_memory", notes: "search_notes", web: "web_search", page: "fetch_url" };
+  const msgs = [];
+  const parts = (m.content || "").replace(FAKE_TOOL_RE, "\n\n").split(/KXTOOL(\d+)KX/);
+  let text = parts[0];
+  for (let k = 1; k < parts.length; k += 2) {
+    const st = m.steps?.[+parts[k]];
+    if (st && st.tool !== "research") {
+      const name = st.tool === "fs" ? st.fs : st.tool === "doc" ? st.fn : st.kind === "doc" ? "read_document" : st.kind === "papers" ? "read_documents" : NAMES[st.tool] || "run_python";
+      let args, result;
+      if (st.tool === "image") {
+        args = { prompt: st.code_src, format: st.image?.size || "quadrata" };
+        result = st.image ? `Immagine generata e già mostrata all'utente (formato ${st.image.size}, seed ${st.image.seed}).`
+          : `Errore nella generazione${st.error ? ": " + st.error : ""}.`;
+      } else if (st.tool === "memory") {
+        args = { fact: st.code_src }; result = "Ricordo salvato.";
+      } else if (st.tool === "ask") {
+        args = { question: st.code_src, options: st.options || [] };
+        result = st.answer ? `Risposta dell'utente: ${st.answer}` : "L'utente non ha risposto.";
+      } else if (st.tool === "web") {
+        args = { query: st.code_src };
+        result = (st.results || []).map((r, n) => `[${n + 1}] ${r.title}\n${r.url}\n${r.snippet || ""}`).join("\n\n") || "Nessun risultato.";
+      } else if (st.tool === "page") {
+        // il testo completo non viene salvato: solo l'inizio, per non riempire il contesto
+        args = { url: st.code_src };
+        result = st.error ? `Impossibile leggere: ${st.error}` : `Titolo: ${st.results?.[0]?.title || ""}\n${st.results?.[0]?.snippet || ""}…`;
+      } else if (st.tool === "fs") {
+        args = st.fs === "run_command" ? { command: st.code_src } : st.fs === "search_files" ? { pattern: st.code_src }
+          : { path: st.code_src };
+        let o = st.output || "";
+        if (o.length > 2500) o = o.slice(0, 1200) + "\n...\n" + o.slice(-1200);
+        result = st.denied ? `L'utente ha rifiutato${st.error ? ": " + st.error : ""}.` : st.error ? `Errore: ${st.error}`
+          : st.fs === "run_command" ? `exit code ${st.code}\n${o || "(nessun output)"}`
+          : ["write_file", "edit_file"].includes(st.fs) ? `Fatto: ${st.code_src}${st.undone ? " (poi annullato dall'utente)" : ""}.` : o;
+      } else if (st.tool === "doc") {
+        args = st.fn === "search_document" ? { query: st.code_src, document: st.doc } : { pages: st.code_src, document: st.doc };
+        result = st.fn === "search_document"
+          ? ((st.results || []).map((r) => `[${r.doc ? "«" + r.doc + "», " : ""}pag. ${r.page}] …${r.snippet}…`).join("\n\n") || "Nessuna pagina trovata.") +
+            (st.presence?.length ? "\n\nDOVE COMPAIONO QUESTI NOMI:\n" + st.presence.join("\n") : "")
+          : `(Testo delle pagine ${st.code_src} letto allora; per rivederlo richiama read_document_pages.)`;
+      } else if (st.tool === "plan" && (st.kind === "doc" || st.kind === "papers")) {
+        args = st.kind === "papers" ? { documents: (st.plan || []).slice(0, -1).map((p) => p.title.replace(/^Scheda: /, "")) }
+          : { document: st.title?.replace(/^Lettura di «|»$/g, "") || "" };
+        result = "APPUNTI DI LETTURA:\n\n" + (st.plan || []).map((p, n, all) => {
+          let r = (p.sub?.content || "").trim();
+          // nelle domande dopo bastano schede e mappa (nel prompt di sistema); la visione d'insieme resta intera
+          const max = st.kind === "papers" && n === all.length - 1 ? 8000 : 2500;
+          if (r.length > max) r = r.slice(0, max * 0.7) + "\n[…]\n" + r.slice(-max * 0.28);
+          return `### ${p.title}\n${r || "(non letta)"}`;
+        }).join("\n\n");
+      } else if (st.tool === "plan") {
+        args = { goal: st.code_src, steps: (st.plan || []).map((p) => ({ title: p.title, brief: p.brief })) };
+        result = "RISULTATI DEI PASSI:\n\n" + (st.plan || []).map((p, n) => {
+          let r = (p.sub?.content || "").replace(/KXTOOL\d+KX/g, "").trim();
+          if (r.length > 3000) r = r.slice(0, 2000) + "\n[…]\n" + r.slice(-900);
+          return `### Passo ${n + 1}: ${p.title}\n${r || "(nessun risultato)"}`;
+        }).join("\n\n");
+      } else if (st.tool === "notes") {
+        args = { query: st.code_src };
+        result = (st.results || []).map((r, n) => `[${n + 1}] File: ${r.path}${r.page ? ` (pagina ${r.page})` : ""}\n${r.snippet || ""}`).join("\n\n") || "Nessun risultato.";
+      } else {
+        args = { code: st.code_src };
+        let o = st.output || "";
+        if (o.length > 1500) o = o.slice(0, 600) + "\n...\n" + o.slice(-800);
+        result = `exit code ${st.code ?? 0}\n${o || "(nessun output)"}`;
+      }
+      msgs.push({ role: "assistant", content: text.trim(), tool_calls: [{ function: { name, arguments: args } }] });
+      msgs.push({ role: "tool", tool_name: name, content: result });
+      text = "";
+    }
+    text += parts[k + 1] || "";
+  }
+  if (text.trim() || !msgs.length) msgs.push({ role: "assistant", content: text.trim() });
+  return msgs;
+}
+
+function startAssistant() {
+  const chat = state.chat;
+  const model = $("#model-select").value || state.settings.model;
+  chat.model = model;
+  const m = { role: "assistant", content: "", thinking: "", steps: [], model, time: Date.now() };
+  chat.messages.push(m);
+  const index = chat.messages.length - 1;
+  const empty = $(".empty", messagesEl);
+  if (empty) empty.remove();
+  const el = messageEl(m, index);
+  fillMessage(el, m, true);
+  messagesEl.appendChild(el);
+  scrollBottom();
+  const rid = uid();
+  state.streaming = { rid, index, el, pending: false };
+  setSending(true);
+  const payload = { rid, model, messages: apiMessages(index) };
+  payload.think = $("#think-toggle").checked; // sempre esplicito: gemma4 altrimenti ragiona di default
+  const tools = [];
+  if ($("#tools-toggle").checked) tools.push("python");
+  if ($("#notes-toggle").checked) tools.push("notes");
+  if (imagesOn()) tools.push("images");
+  if ($("#web-toggle").checked) tools.push("web", "web_fetch");
+  if ($("#ask-toggle").checked) tools.push("ask");
+  if ($("#plan-toggle").checked) tools.push("plan");
+  // documenti grandi della chat: quelli dell'ultima domanda si leggono ora, gli altri si consultano con la mappa
+  const users = chat.messages.slice(0, index).filter((x) => x.role === "user");
+  const docs = users.flatMap((u) => (u.docs || []).map((d) => ({ ...d, fresh: u === users.at(-1) })));
+  if (docs.length) payload.docs = docs.filter((d, k) => docs.findLastIndex((x) => x.id === d.id) === k);
+  if (agentOn()) {
+    tools.push("files");
+    payload.workdir = chat.workdir;
+    payload.auto = chat.autoApprove || {};
+  }
+  tools.push("memory");
+  payload.tools = tools;
+  send("chat", payload);
+}
+
+function sendMessage(override) {
+  if (state.streaming) return;
+  if (state.compacting?.chat === state.chat?.id) {
+    // si aspetta il riassunto (pochi secondi), poi parte da solo
+    const text = (override ?? $("#input").value);
+    toast("Finisco di compattare la chat, poi invio…", 3000);
+    const wait = () => (state.compacting?.chat === state.chat?.id ? setTimeout(wait, 300) : sendMessage(text));
+    return wait();
+  }
+  if ($("#agent-toggle").checked && !state.chat?.workdir) { pickWorkdir(); toast("Prima scegli la cartella su cui lavora l'agente"); return; }
+  const input = $("#input");
+  let text = (override ?? input.value).trim();
+  if (!text && !state.attachments.length) return;
+  if (!state.chat) newChat();
+  // allegati di testo troppo grandi TUTTI INSIEME per la memoria: i PDF passano alla lettura a parti
+  const limit = (Number(state.settings.num_ctx) || 16384) * 0.45;
+  const totalTok = state.attachments.reduce((n, a) => n + (a.text !== undefined ? a.text.length / 3.5 : 0), 0);
+  // (e se c'è già un documento da leggere a parti, gli altri PDF vanno con lui: si studiano insieme)
+  if (totalTok > limit || state.attachments.some((a) => a.doc && a.text === undefined)) {
+    const moved = state.attachments.filter((a) => a.doc && a.text !== undefined);
+    moved.forEach((a) => delete a.text);
+    if (moved.length) toast(`Gli allegati insieme (~${Math.round(totalTok / 1000)}k token) superano la memoria: ${moved.length > 1 ? "ogni documento lo legge un assistente a parte" : "lo leggo a parti"}`, 6000);
+  }
+  for (const a of state.attachments.filter((a) => a.text !== undefined)) {
+    text += `\n\n**File: ${a.name}**\n\`\`\`\n${a.text}\n\`\`\``;
+  }
+  const docs = state.attachments.filter((a) => a.doc && a.text === undefined).map((a) => a.doc);
+  for (const d of docs) text += `\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
+  const attachments = state.attachments.filter((a) => a.mime?.startsWith("image/"))
+    .map(({ name, mime, data }) => ({ name, mime, data }));
+  const um = { role: "user", content: text, attachments, time: Date.now() };
+  if (docs.length) um.docs = docs;
+  const pctx = pdfContextFor();
+  if (pctx) um.pdf = pctx;
+  state.chat.messages.push(um);
+  if (!state.chat.title) state.chat.title = text.replace(/\s+/g, " ").slice(0, 60) || "Immagine";
+  $("#chat-title").textContent = state.chat.title;
+  input.value = "";
+  autoGrow();
+  state.attachments = [];
+  renderAttachments();
+  const empty = $(".empty", messagesEl);
+  if (empty) empty.remove();
+  messagesEl.appendChild(messageEl(state.chat.messages.at(-1), state.chat.messages.length - 1));
+  saveChat();
+  if (state.research) { state.research = false; renderResearchBtn(); startResearch(text); return; }
+  startAssistant();
+}
+
+/* ---------- 📄 PDF affiancato: pagine a sinistra, domande sulla pagina che stai guardando ---------- */
+const pdf = { path: null, name: "", pages: 0, page: 1, zoom: 1, texts: {}, imgs: {}, attach: true, observer: null };
+$("#pdf-btn").addEventListener("click", () => send("pdf_study_open"));
+function openPdf(msg) {
+  Object.assign(pdf, { path: msg.path, name: msg.name, pages: msg.pages, page: 1, texts: {}, imgs: {}, attach: true });
+  $("#pdf-name").textContent = msg.title && !/^untitled$/i.test(msg.title) ? msg.title : msg.name;
+  $("#pdf-name").title = msg.path;
+  $("#pdf-total").textContent = msg.pages;
+  $("#pdf-page").max = msg.pages;
+  const box = $("#pdf-pages");
+  box.innerHTML = Array.from({ length: msg.pages }, (_, i) =>
+    `<div class="pdf-page" data-n="${i + 1}"><div class="pdf-ph">pagina ${i + 1}</div></div>`).join("");
+  $("#pdfpane").hidden = false;
+  pdf.observer?.disconnect();
+  const goto = pdf.goto; pdf.goto = null;
+  if (goto) setTimeout(() => setPdfPage(goto), 50);
+  // le pagine si disegnano solo quando stanno per comparire
+  pdf.observer = new IntersectionObserver((ents) => {
+    for (const e of ents) if (e.isIntersecting) loadPdfPage(+e.target.dataset.n);
+    pdfCurrentFromScroll();
+  }, { root: box, rootMargin: "600px 0px" });
+  box.querySelectorAll(".pdf-page").forEach((el) => pdf.observer.observe(el));
+  loadPdfPage(1);
+  setPdfPage(1, false);
+  renderPdfBar();
+}
+function loadPdfPage(n) {
+  if (pdf.imgs[n] || n < 1 || n > pdf.pages) return;
+  pdf.imgs[n] = "loading";
+  send("pdf_study_page", { path: pdf.path, page: n, dpi: 110 });
+}
+function pdfPageArrived(msg) {
+  if (msg.path !== pdf.path) return;
+  const el = $(`.pdf-page[data-n="${msg.page}"]`, $("#pdf-pages"));
+  if (msg.error) { pdf.imgs[msg.page] = null; if (el) el.innerHTML = `<div class="pdf-ph">errore: ${esc(msg.error)}</div>`; return; }
+  pdf.imgs[msg.page] = msg.data;
+  if (el) el.innerHTML = `<img src="data:image/png;base64,${msg.data}" alt="pagina ${msg.page}">`;
+}
+function setPdfPage(n, scroll = true) {
+  n = Math.max(1, Math.min(pdf.pages, n));
+  pdf.page = n;
+  $("#pdf-page").value = n;
+  if (scroll) $(`.pdf-page[data-n="${n}"]`, $("#pdf-pages"))?.scrollIntoView({ block: "start" });
+  if (pdf.texts[n] === undefined) { pdf.texts[n] = null; send("pdf_study_text", { path: pdf.path, page: n }); }
+  loadPdfPage(n);
+  renderPdfBar();
+}
+function pdfCurrentFromScroll() {
+  const box = $("#pdf-pages"), mid = box.getBoundingClientRect().top + box.clientHeight / 3;
+  for (const el of box.querySelectorAll(".pdf-page")) {
+    const r = el.getBoundingClientRect();
+    if (r.top <= mid && r.bottom > mid) { const n = +el.dataset.n; if (n !== pdf.page) setPdfPage(n, false); break; }
+  }
+}
+$("#pdf-pages").addEventListener("scroll", () => { clearTimeout(pdf.t); pdf.t = setTimeout(pdfCurrentFromScroll, 120); });
+function renderPdfBar() {
+  const bar = $("#pdf-bar");
+  if (!pdf.path) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<label class="switch-mini"><input type="checkbox" ${pdf.attach ? "checked" : ""}> 📄 Includi la <b>pagina ${pdf.page}</b> di ${esc(pdf.name)} nella domanda</label>` +
+    `<span class="muted">(testo e immagine della pagina: gemma vede anche formule e figure)</span>`;
+  $("input", bar).addEventListener("change", (e) => { pdf.attach = e.target.checked; });
+}
+function closePdf() {
+  pdf.observer?.disconnect();
+  Object.assign(pdf, { path: null, pages: 0, texts: {}, imgs: {} });
+  $("#pdfpane").hidden = true;
+  $("#pdf-pages").innerHTML = "";
+  renderPdfBar();
+}
+$("#pdfpane").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pdf]");
+  if (!b) return;
+  switch (b.dataset.pdf) {
+    case "prev": setPdfPage(pdf.page - 1); break;
+    case "next": setPdfPage(pdf.page + 1); break;
+    case "zin": case "zout":
+      pdf.zoom = Math.min(3, Math.max(0.5, pdf.zoom * (b.dataset.pdf === "zin" ? 1.2 : 1 / 1.2)));
+      $("#pdf-pages").style.setProperty("--pdf-zoom", pdf.zoom);
+      setPdfPage(pdf.page);
+      break;
+    case "text": {
+      const box = $("#pdf-pages"), on = box.classList.toggle("show-text");
+      b.classList.toggle("on", on);
+      const el = $(`.pdf-page[data-n="${pdf.page}"]`, box);
+      if (on && el && pdf.texts[pdf.page] != null) el.insertAdjacentHTML("beforeend", `<pre class="pdf-text">${esc(pdf.texts[pdf.page] || "(nessun testo: pagina scansionata)")}</pre>`);
+      if (!on) box.querySelectorAll(".pdf-text").forEach((x) => x.remove());
+      break;
+    }
+    case "close": closePdf(); break;
+  }
+});
+$("#pdf-page").addEventListener("change", (e) => setPdfPage(+e.target.value));
+// il contesto della pagina viene aggiunto al messaggio dell'utente (testo + immagine), senza riempire la chat
+function pdfContextFor() {
+  if (!pdf.path || !pdf.attach) return null;
+  return { name: pdf.name, path: pdf.path, page: pdf.page, pages: pdf.pages, text: pdf.texts[pdf.page] || "",
+    image: typeof pdf.imgs[pdf.page] === "string" && pdf.imgs[pdf.page] !== "loading" ? pdf.imgs[pdf.page] : null };
+}
+$(".pdf-resize").addEventListener("pointerdown", (e) => {
+  const panel = $("#pdfpane");
+  const startX = e.clientX, startW = panel.getBoundingClientRect().width;
+  e.target.setPointerCapture(e.pointerId);
+  const move = (ev) => { panel.style.width = Math.min(innerWidth * 0.7, Math.max(300, startW + (ev.clientX - startX))) + "px"; };
+  const up = () => { e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
+  e.target.addEventListener("pointermove", move);
+  e.target.addEventListener("pointerup", up);
+});
+
+/* ---------- ⧉ pannello laterale: app e grafici interattivi (blocchi html/svg) ---------- */
+const art = { block: null, code: "", lang: "html" };
+function artifactDoc(code, lang) {
+  if (lang === "svg" || /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(code))
+    return `<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${code}</body></html>`;
+  return /<html[\s>]|<!doctype/i.test(code) ? code : `<!doctype html><html><head><meta charset="utf-8"></head><body>${code}</body></html>`;
+}
+function openArtifact(block) {
+  art.block = block;
+  art.code = $(":scope > pre > code", block).textContent;
+  art.lang = block.dataset.kind === "svg" ? "svg" : "html";
+  const t = art.code.match(/<title>([^<]*)<\/title>/i)?.[1] || (art.lang === "svg" ? "Disegno SVG" : "App HTML");
+  $("#art-title").textContent = t;
+  $("#art-frame").srcdoc = artifactDoc(art.code, art.lang);
+  $("#art-code code").innerHTML = hl(art.code, art.lang === "svg" ? "xml" : "html");
+  setArtView("view");
+  $("#artifact").hidden = false;
+  document.querySelectorAll(".codeblock.in-panel").forEach((b) => b.classList.remove("in-panel"));
+  block.classList.add("in-panel");
+}
+function setArtView(v) {
+  for (const b of document.querySelectorAll("#artifact .seg button")) b.classList.toggle("on", b.dataset.art === v);
+  $("#art-frame").hidden = v !== "view";
+  $("#art-code").hidden = v !== "code";
+}
+function closeArtifact() {
+  $("#artifact").hidden = true;
+  $("#art-frame").srcdoc = "";
+  art.block?.classList.remove("in-panel");
+  art.block = null;
+}
+$("#artifact").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-art]");
+  if (!b) return;
+  switch (b.dataset.art) {
+    case "view": case "code": setArtView(b.dataset.art); break;
+    case "reload": $("#art-frame").srcdoc = artifactDoc(art.code, art.lang); setArtView("view"); break;
+    case "wide": $("#artifact").classList.toggle("wide"); break;
+    case "save": send("save_file", { name: ($("#art-title").textContent.replace(/[^\w\- àèéìòù]+/g, "").trim() || "app") + (art.lang === "svg" ? ".svg" : ".html"), data: art.code }); break;
+    case "close": closeArtifact(); break;
+  }
+});
+// quando modifichi il codice (✎) del blocco aperto, il pannello si aggiorna
+function artifactSync(block, text) {
+  if (art.block !== block || $("#artifact").hidden) return;
+  art.code = text;
+  $("#art-frame").srcdoc = artifactDoc(text, art.lang);
+  $("#art-code code").innerHTML = hl(text, art.lang === "svg" ? "xml" : "html");
+}
+// bordo trascinabile
+$(".art-resize").addEventListener("pointerdown", (e) => {
+  const panel = $("#artifact");
+  const startX = e.clientX, startW = panel.getBoundingClientRect().width;
+  panel.classList.add("dragging");
+  e.target.setPointerCapture(e.pointerId);
+  const move = (ev) => { panel.style.width = Math.min(innerWidth * 0.8, Math.max(320, startW + (startX - ev.clientX))) + "px"; panel.classList.remove("wide"); };
+  const up = () => { panel.classList.remove("dragging"); e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
+  e.target.addEventListener("pointermove", move);
+  e.target.addEventListener("pointerup", up);
+});
+
+/* ---------- 🔬 ricerca approfondita (research.py) ---------- */
+function renderResearchBtn() {
+  $("#research-btn").classList.toggle("on", !!state.research);
+  $("#input").placeholder = state.research ? "Cosa vuoi approfondire? gemma cerca, legge le fonti e scrive un rapporto…"
+    : $("#input").clientWidth < 560 ? "Scrivi un messaggio…" : "Scrivi un messaggio… (Invio per inviare, Maiusc+Invio per andare a capo)";
+}
+$("#research-btn").addEventListener("click", () => {
+  state.research = !state.research;
+  renderResearchBtn();
+  if (state.research) toast("Ricerca approfondita: scrivi la domanda e invia (usa internet)", 3500);
+  $("#input").focus();
+});
+function startResearch(question) {
+  const chat = state.chat;
+  const model = $("#model-select").value || state.settings.model;
+  const m = { role: "assistant", content: "", thinking: "", steps: [], model, time: Date.now(), research: true };
+  chat.messages.push(m);
+  const index = chat.messages.length - 1;
+  const el = messageEl(m, index);
+  fillMessage(el, m, true);
+  messagesEl.appendChild(el);
+  scrollBottom();
+  const rid = uid();
+  state.streaming = { rid, index, el, pending: false };
+  setSending(true);
+  // un po' di contesto: gli ultimi messaggi, per le domande che dipendono dalla conversazione
+  const context = chat.messages.slice(Math.max(0, index - 5), index - 1)
+    .map((x) => `${x.role === "user" ? "Utente" : "Assistente"}: ${(x.content || "").replace(/KXTOOL\d+KX/g, "").slice(0, 800)}`).join("\n");
+  send("research", { rid, model, question, context });
+}
+const PHASE = { piano: "preparo il piano", cerco: "cerco sul web", "scarico le pagine": "scarico le pagine", leggo: "leggo le fonti",
+  approfondisco: "approfondisco i punti mancanti", "scrivo il rapporto": "scrivo il rapporto", fatto: "fatto", fermata: "fermata" };
+function researchStepHtml(st) {
+  const r = st.research || { phase: "piano", queries: [], sources: [] };
+  const running = st.code === undefined;
+  const useful = r.sources.filter((x) => x.ok).length;
+  const status = st.error ? "errore: " + esc(st.error) : running ? (PHASE[r.phase] || r.phase) + "…" : `${useful} fonti utili su ${r.sources.length} lette`;
+  const qs = r.queries.length ? `<div class="rs-q">${r.queries.map((q) => `<span>🔎 ${esc(q)}</span>`).join("")}</div>` : "";
+  const src = r.sources.map((x) => `<li class="${x.ok ? "ok" : /niente|non leggibile/.test(x.status) ? "no" : ""}"><a href="${esc(x.url)}" title="${esc(x.url)}">${esc(x.title || x.url)}</a>` +
+    `<small>${esc(hostOf(x.url))} · ${esc(x.status)}</small></li>`).join("");
+  const now = running && r.note ? `<div class="rs-now muted">${esc(r.note)}</div>` : "";
+  return `<div class="tool-step research"><details${running ? " open" : ""}><summary>🔬 Ricerca approfondita: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>` +
+    qs + (src ? `<ol class="rs-src">${src}</ol>` : "") + now + `</details></div>`;
+}
+
+let planRoute = null;  // durante un evento di un passo del piano: il "messaggio" di quel passo
+const target = (s) => { if (planRoute) return planRoute; const m = state.chat.messages[s.index]; return s.alt ? m.alt : m; };
+
+function startCompare(index) {
+  const m = state.chat.messages[index];
+  const other = state.models.find((x) => x !== m.model);
+  if (!other) return toast("Serve almeno un altro modello installato");
+  m.alt = { content: "", thinking: "", steps: [], model: other };
+  const el = messagesEl.querySelector(`.msg[data-index="${index}"]`);
+  const rid = uid();
+  state.streaming = { rid, index, el, alt: true, pending: false };
+  fillMessage(el, m, "alt");
+  setSending(true);
+  const payload = { rid, model: other, messages: apiMessages(index), think: $("#think-toggle").checked };
+  const tools = [];
+  if ($("#tools-toggle").checked) tools.push("python");
+  if ($("#notes-toggle").checked) tools.push("notes");
+  if ($("#web-toggle").checked) tools.push("web", "web_fetch");
+  payload.tools = tools;
+  send("chat", payload);
+}
+
+function setSending(on) {
+  const b = $("#send");
+  b.classList.toggle("stop", on);
+  b.innerHTML = on ? ICON.stop : ICON.send;
+  b.title = on ? "Ferma" : "Invia";
+}
+
+/* aggiornamenti in streaming, al massimo uno per frame */
+function scheduleStreamRender() {
+  const s = state.streaming;
+  if (!s || s.pending) return;
+  s.pending = true;
+  requestAnimationFrame(() => {
+    if (state.streaming !== s) return;
+    s.pending = false;
+    const stick = nearBottom();
+    fillMessage(s.el, state.chat.messages[s.index], s.alt ? "alt" : true);
+    if (stick) scrollBottom();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Eventi dal backend                                                   */
+/* ------------------------------------------------------------------ */
+
+window.fromBackend = (msg) => {
+  // gli eventi dei passi di un piano arrivano come "rid:wN": vanno nel riquadro di quel passo
+  const s0 = state.streaming;
+  if (msg.rid && s0 && typeof msg.rid === "string" && msg.rid.startsWith(s0.rid + ":w")) {
+    const st = state.chat.messages[s0.index]?.steps?.findLast?.((x) => x.tool === "plan");
+    const item = st?.plan?.[+msg.rid.split(":w")[1]];
+    if (!item) return;
+    item.sub ||= { content: "", thinking: "", steps: [] };
+    planRoute = item.sub;
+    try { return handleBackend({ ...msg, rid: s0.rid }); } finally { planRoute = null; }
+  }
+  return handleBackend(msg);
+};
+function handleBackend(msg) {
+  switch (msg.kind) {
+    case "settings":
+      state.settings = msg.settings;
+      $("#tools-toggle").checked = msg.settings.tools !== false;
+      $("#notes-toggle").checked = msg.settings.notes_tool !== false;
+      $("#images-toggle").checked = msg.settings.images_tool !== false;
+      $("#web-toggle").checked = !!msg.settings.web_tool;
+      $("#ask-toggle").checked = msg.settings.ask_tool !== false;
+      $("#plan-toggle").checked = msg.settings.plan_tool !== false;
+      $("#agent-toggle").checked = !!msg.settings.agent_tool;
+      $("#think-toggle").checked = !!msg.settings.think;
+      fillModeSelect();
+      setChatZoom(msg.settings.chat_zoom || 1, false, false);
+      if (!state.chat) newChat();
+      break;
+    case "chats":
+      state.chats = msg.chats;
+      if (msg.groups) state.groups = msg.groups;
+      renderChatList();
+      break;
+    case "chat":
+      state.chat = msg.chat;
+      renderChat();
+      break;
+    case "engine": {
+      const el = $("#engine-status");
+      el.textContent = msg.text;
+      el.classList.toggle("err", !msg.ok);
+      el.classList.toggle("ok", !!msg.ok);
+      break;
+    }
+    case "models": {
+      state.models = msg.models;
+      const sel = $("#model-select");
+      const want = $("#model-select").value || state.chat?.model || state.settings.model;
+      // i modelli di embedding servono alla ricerca negli appunti, non per chattare
+      state.embedModels = msg.models.filter(isEmbed);
+      state.models = msg.models.filter((m) => !isEmbed(m));
+      sel.innerHTML = state.models.map((m) => `<option${m === want ? " selected" : ""}>${esc(m)}</option>`).join("");
+      if (!state.models.length) sel.innerHTML = "<option value=''>nessun modello</option>";
+      sel.insertAdjacentHTML("beforeend", `<option value="__models">⚙ Gestisci modelli…</option>`);
+      break;
+    }
+    case "models_info": renderModelsDlg(msg); if (msearch.results.length) renderModelResults(); break;
+    case "model_search": modelSearchResults(msg); break;
+    case "compact_done": compactDone(msg); break;
+    case "compact_progress":
+      if (state.compacting?.cid === msg.cid) { Object.assign(state.compacting, { step: msg.step, total: msg.total }); placeCompactMark(); }
+      break;
+    case "share_app": shareApp(msg); break;
+    case "model_variants": modelVariants(msg); break;
+    case "model_pull": modelPullProgress(msg); break;
+    case "engine_job": engineJob(msg); break;
+    case "engine_latest": {
+      if (msg.error) { toast("Impossibile controllare: " + msg.error, 5000); break; }
+      if (msg.version === msg.current) { toast(`Il motore è già all'ultima versione (Ollama ${msg.current})`, 4000); break; }
+      ask(`È uscita Ollama ${msg.version} (ora hai ${msg.current || "?"}).\nScaricarla da GitHub (${(msg.size / 1e9).toFixed(1)} GB) e usarla al posto di quella attuale?\nLa versione vecchia resta da parte in ~/.local/share/chat-locale/ollama.old.`, { ok: "Aggiorna" })
+        .then((y) => y && send("engine_update"));
+      break;
+    }
+    case "delta": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      const m = target(s);
+      m.content += msg.content || "";
+      m.thinking += msg.thinking || "";
+      if (conv.rid === s.rid && !s.alt) convFeed(m.content, false);
+      scheduleStreamRender();
+      break;
+    }
+    case "done": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      hideAsk();
+      const m = target(s);
+      if (msg.error) m.error = msg.error;
+      if (msg.stopped) m.stopped = true;
+      if (msg.stats) m.stats = msg.stats;
+      if (!m.thinking?.trim()) delete m.thinking;
+      if (!m.steps?.length) delete m.steps;
+      const main = state.chat.messages[s.index];
+      // titolo automatico dopo la prima risposta
+      if (!s.alt && s.index === 1 && !state.chat.autoTitle && m.content && !msg.error) {
+        state.chat.autoTitle = true;
+        send("make_title", { id: state.chat.id, model: m.model, user: state.chat.messages[0].content, assistant: m.content });
+      }
+      state.streaming = null;
+      setSending(false);
+      if (conv.on && conv.rid === s.rid) {
+        conv.rid = null;
+        if (msg.error || msg.stopped || !convFeed(m.content, true)) send("conv_listen");
+        if (msg.error) toast("Errore: " + msg.error, 5000);
+      }
+      const stick = nearBottom();
+      fillMessage(s.el, main, false);
+      if (stick) scrollBottom();
+      // una risposta con un'app HTML la apre subito nel pannello accanto, come gli artifact
+      if (!msg.error && !msg.stopped) {
+        const blk = [...s.el.querySelectorAll('.bubble .codeblock[data-kind="html"]')].filter((b) => !b.closest(".thinking, .doc-preview")).pop();
+        if (blk && $(":scope > pre > code", blk).textContent.length > 400) openArtifact(blk);
+      }
+      if (msg.stats?.prompt_eval_count) state.chat.ctx_used = msg.stats.prompt_eval_count + (msg.stats.eval_count || 0);
+      const pct = updateCtx(true);
+      saveChat();
+      // il compito è finito: se la memoria ha passato la soglia, si compatta adesso (mai a metà di una risposta)
+      if (!s.alt && pct >= COMPACT_AT && state.settings.compact_auto !== false) compactChat(false);
+      break;
+    }
+    case "imagegen": {
+      const t = $("#images-toggle");
+      t.disabled = !msg.ok;
+      t.closest("label").classList.toggle("off", !msg.ok);
+      if (!msg.ok) t.closest("label").title = "Generazione immagini non disponibile: " + msg.text;
+      break;
+    }
+    case "tool_progress": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      const st = target(s).steps.at(-1);
+      if (st) { st.progress = [msg.step, msg.total]; scheduleStreamRender(); }
+      break;
+    }
+    case "tool_start": case "tool_out": case "tool_end": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      const m = target(s);
+      if (msg.kind === "tool_start") {
+        const step = { code_src: msg.code, output: "", tool: msg.tool || "python" };
+        if (msg.options) { step.options = msg.options; step.multiple = !!msg.multiple; }
+        if (msg.plan) step.plan = msg.plan.map((p) => ({ ...p, status: "todo" }));
+        for (const k of ["title", "fn", "doc"]) if (msg[k]) step[k] = msg[k];
+        if (msg.plan_kind) step.kind = msg.plan_kind;
+        if (msg.fs) Object.assign(step, { fs: msg.fs, preview: msg.preview, approve: msg.approve, new_file: msg.new_file });
+        m.steps.push(step);
+        if (step.tool === "ask") showAsk(s.rid, step);
+        if (step.approve) showApprove(s.rid, step);
+        m.content += `\n\nKXTOOL${m.steps.length - 1}KX\n\n`;
+      } else {
+        const st = m.steps.at(-1);
+        if (!st) return;
+        if (msg.kind === "tool_out") st.output += msg.text;
+        else {
+          st.code = msg.code; st.images = msg.images;
+          if (msg.results) st.results = msg.results;
+          if (msg.presence?.length) st.presence = msg.presence;
+          if (msg.via) st.via = msg.via;
+          if (msg.image) st.image = msg.image;
+          if (msg.error) st.error = msg.error;
+          if (msg.answer !== undefined) { st.answer = msg.answer; hideAsk(); }
+          if (st.tool === "fs") {
+            if (msg.output !== undefined) st.output = msg.output;
+            for (const k of ["denied", "approved", "path", "before", "workdir"]) if (msg[k] !== undefined) st[k] = msg[k];
+            if (st.approve) hideApprove();
+          }
+          delete st.progress;
+        }
+      }
+      scheduleStreamRender();
+      break;
+    }
+    case "workdir": setWorkdir(msg.path); break;
+    case "pdf_study": openPdf(msg); break;
+    case "pdf_study_page": pdfPageArrived(msg); break;
+    case "pdf_study_text": if (msg.path === pdf.path) { pdf.texts[msg.page] = msg.text; } break;
+    case "plan_progress": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      const st = target(s).steps.findLast((x) => x.tool === "plan");
+      const item = st?.plan?.[msg.index];
+      if (item) { Object.assign(item, { status: msg.status, error: msg.error, secs: msg.secs }); scheduleStreamRender(); }
+      break;
+    }
+    case "research_progress": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      const st = target(s).steps.at(-1);
+      if (st?.tool === "research") { st.research = msg.state; scheduleStreamRender(); }
+      break;
+    }
+    case "pdf_images": {
+      msg.images.forEach((data, i) => state.attachments.push({ name: `${msg.name} p.${i + 1}`, mime: "image/jpeg", data }));
+      renderAttachments();
+      toast(`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (gemma le legge)`, 6000);
+      break;
+    }
+    case "pdf_text": {
+      if (msg.error) { toast(`${msg.name}: ${msg.error}`, 5000); break; }
+      if (msg.doc && msg.text !== undefined) {
+        // sta nel messaggio; se insieme agli altri allegati diventa troppo, all'invio passa alla lettura a parti
+        state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, doc: msg.doc });
+        renderAttachments();
+        toast(`${msg.name}: testo estratto (~${Math.round(msg.text.length / 3.5)} token)`);
+        break;
+      }
+      if (msg.doc) {
+        // troppo grande per stare intero nel messaggio: gemma lo leggerà a parti quando invii
+        state.attachments.push({ name: msg.name, mime: "text/plain", doc: msg.doc });
+        renderAttachments();
+        toast(`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria di gemma: lo leggerà a parti quando invii`, 7000);
+        break;
+      }
+      state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text });
+      renderAttachments();
+      const tokens = Math.round(msg.text.length / 3.5);
+      const ctx = state.settings.num_ctx || 16384;
+      if (tokens > ctx * 0.6) toast(`${msg.name}: ~${tokens} token, troppo per il contesto (${ctx}). Aumentalo nelle Impostazioni.`, 7000);
+      else toast(`${msg.name}: testo estratto (~${tokens} token)`);
+      break;
+    }
+    case "run_out": {
+      const box = document.getElementById("run-" + msg.runid);
+      if (!box) return;
+      const pre = $("pre", box);
+      const span = document.createElement("span");
+      if (msg.stream === "err") span.className = "err";
+      span.textContent = msg.text;
+      pre.appendChild(span);
+      pre.scrollTop = pre.scrollHeight;
+      break;
+    }
+    case "run_end": {
+      const box = document.getElementById("run-" + msg.runid);
+      if (!box) return;
+      $(".status", box).textContent = msg.code === 0 ? "✓ completato" : `terminato (codice ${msg.code})`;
+      $("[data-ract=stop]", box)?.remove();
+      $("form.stdin", box)?.remove();
+      if (msg.code !== 0) {
+        const fix = document.createElement("button");
+        fix.dataset.ract = "fix";
+        fix.textContent = "🔧 Correggi";
+        $(".head", box).insertBefore(fix, $("[data-ract=close]", box));
+      }
+      for (const img of msg.images || []) {
+        const i = document.createElement("img");
+        i.src = img.src; i.alt = img.name; i.title = img.name;
+        box.appendChild(i);
+      }
+      if (!$("pre", box).textContent && !(msg.images || []).length) $("pre", box).textContent = "(nessun output)";
+      break;
+    }
+    case "notes_status":
+      $("#notes-status").textContent = "Appunti: " + msg.text;
+      $("#notes-reindex").disabled = !!msg.building;
+      break;
+    case "print_done":
+      document.title = "Chat Locale";
+      break;
+    case "dictation": onDictation(msg); break;
+    case "memories": state.memories = msg.memories; renderMemories(); break;
+    case "title":
+      if (state.chat?.id === msg.id) { state.chat.title = msg.title; $("#chat-title").textContent = msg.title; saveChat(); }
+      break;
+    case "search_results":
+      if (msg.q === $("#chat-search").value.trim()) renderSearchResults(msg.results);
+      break;
+    case "voices_info": renderVoices(msg); break;
+    case "voice_download": voiceDownload(msg); break;
+    case "conv": convState(msg); break;
+    case "conv_text": convText(msg); break;
+    case "conv_said": convSaid(); break;
+    case "conv_barge": convBarge(); break;
+    case "speak_end":
+      if (speaking) { const old = speaking; speaking = null; refreshMeta(old); }
+      if (msg.error) toast(msg.error);
+      break;
+    case "toast": toast(msg.text); break;
+    case "error": toast("Errore: " + msg.text, 5000); break;
+  }
+};
+
+/* ------------------------------------------------------------------ */
+/* Azioni utente                                                        */
+/* ------------------------------------------------------------------ */
+
+function copyText(text) {
+  const done = () => toast("Copiato");
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const t = document.createElement("textarea");
+  t.value = text; document.body.appendChild(t); t.select();
+  document.execCommand("copy"); t.remove(); done();
+}
+
+const EXT = { python: "py", py: "py", bash: "sh", sh: "sh", shell: "sh", javascript: "js", js: "js", html: "html",
+  svg: "svg", mermaid: "mmd", json: "json", c: "c", cpp: "cpp", rust: "rs", latex: "tex", tex: "tex", markdown: "md",
+  md: "md", matlab: "m", octave: "m", julia: "jl", r: "R", fortran: "f90", java: "java", go: "go", typescript: "ts",
+  ts: "ts", lua: "lua", ruby: "rb", sql: "sql", yaml: "yaml", css: "css", haskell: "hs", scala: "scala", kotlin: "kt",
+  "c++": "cpp", cc: "cpp", cxx: "cpp", csharp: "cs", swift: "swift", php: "php", verilog: "v", vhdl: "vhd" };
+
+messagesEl.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button");
+  if (!btn) return;
+  if (btn.classList.contains("sugg")) { const i = $("#input"); i.value = btn.dataset.text; i.focus(); i.dispatchEvent(new Event("input")); return; }
+  if (btn.dataset.img === "save") { send("save_image", { path: btn.dataset.path }); return; }
+  if (btn.dataset.fsundo !== undefined) { fsUndo(btn); return; }
+  if (btn.dataset.pdfgo) {
+    if (pdf.path === btn.dataset.path) setPdfPage(+btn.dataset.pdfgo);
+    else if (btn.dataset.path) { pdf.goto = +btn.dataset.pdfgo; send("pdf_study_load", { path: btn.dataset.path }); }
+    return;
+  }
+  // pulsanti dei blocchi di codice
+  const block = btn.closest(".codeblock");
+  if (block && btn.dataset.ver === "reset") { resetBlock(block); return; }
+  if (block && btn.dataset.ver) { setVersion(block, btn.dataset.ver); return; }
+  if (block && btn.dataset.act) {
+    const code = $(":scope > pre > code", block).textContent;
+    const lang = block.dataset.lang;
+    switch (btn.dataset.act) {
+      case "copy": copyText(code); break;
+      case "save": send("save_file", { name: `codice.${EXT[lang] || "txt"}`, data: code }); break;
+      case "toggle": block.classList.toggle("collapsed"); break;
+      case "preview": {
+        let prev = $(".preview", block);
+        if (prev) { prev.remove(); break; }
+        prev = document.createElement("div");
+        prev.className = "preview";
+        if (DOC_LANGS.has(lang)) {
+          prev.classList.add("doc-preview");
+          prev.innerHTML = lang === "latex" || lang === "tex" ? latexToHtml(code) : renderMarkdown(code);
+          $(":scope > pre", block).after(prev);  // sotto al codice: anche nella vista affiancata
+          break;
+        }
+        const f = document.createElement("iframe");
+        f.sandbox = "allow-scripts"; // isolato: niente accesso all'app
+        f.srcdoc = code;
+        prev.appendChild(f);
+        block.insertBefore(prev, $(":scope > pre", block));
+        break;
+      }
+      case "run": runBlock(block, lang, code); break;
+      case "panel": openArtifact(block); break;
+      case "edit": toggleEdit(block, btn); break;
+    }
+    return;
+  }
+  // pulsanti sotto i messaggi
+  const msgEl = btn.closest(".msg");
+  if (!msgEl || !btn.dataset.mact || !state.chat) return;
+  const i = +msgEl.dataset.index;
+  const m = state.chat.messages[i];
+  switch (btn.dataset.mact) {
+    case "copy": copyText(m.role === "assistant" ? expandSteps(m) : m.content); break;
+    case "delete":
+      if (state.streaming) return;
+      state.chat.messages.splice(i, 1);
+      if (state.chat.compact && i < state.chat.compact.upto) state.chat.compact.upto--;
+      if (state.chat.compact?.head && i < state.chat.compact.head) state.chat.compact.head--;
+      saveChat(); renderChat(); break;
+    case "speak": speak(m, msgEl); break;
+    case "compare":
+      if (state.streaming) return;
+      startCompare(i); break;
+    case "drop-alt": delete m.alt; fillMessage(msgEl, m, false); saveChat(); break;
+    case "use-alt": {
+      const a = m.alt;
+      delete m.alt;
+      Object.assign(m, { content: a.content, thinking: a.thinking, steps: a.steps, model: a.model, stats: a.stats, error: a.error });
+      fillMessage(msgEl, m, false); saveChat(); break;
+    }
+    case "regen":
+      if (state.streaming) return;
+      state.chat.messages.splice(i);
+      renderChat(); startAssistant(); break;
+    case "edit":
+      if (state.streaming) return;
+      $("#input").value = m.content.replace(DOC_LINE_RE, "");
+      state.attachments = [...(m.attachments || []), ...(m.docs || []).map((d) => ({ name: d.name, mime: "text/plain", doc: d }))];
+      state.chat.messages.splice(i);
+      renderAttachments(); renderChat(); autoGrow(); saveChat();
+      $("#input").focus(); break;
+  }
+});
+
+/* ---------- modifica del codice direttamente nel riquadro ---------- */
+const FENCE_RE = /(^|\n)([ \t]*)(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)\n\2\3[ \t]*(?=\n|$)/g;
+function docPreview(block, text) {
+  const prev = $(".doc-preview", block), lang = block.dataset.lang;
+  if (prev) prev.innerHTML = lang === "latex" || lang === "tex" ? latexToHtml(text) : renderMarkdown(text);
+}
+function toggleEdit(block, btn) {
+  /* Mentre scrivi, il codice resta colorato: sopra al codice evidenziato c'è una casella di testo
+     trasparente (si vede solo il cursore) e a ogni tasto il colore viene ricalcolato. */
+  const code = $(":scope > pre > code", block), pre = $(":scope > pre", block), lang = block.dataset.lang;
+  let ta = $("textarea.code-edit", block);
+  if (ta) {
+    const text = ta.value.replace(/\n$/, "");
+    ta.remove();
+    block.classList.remove("editing");
+    btn.textContent = "✎ Modifica";
+    if (block.dataset.orig) block._mod = text;
+    code.innerHTML = hl(text, lang);
+    docPreview(block, text);
+    artifactSync(block, text);
+    saveBlock(block, text);
+    return;
+  }
+  // si modifica sempre la versione modificata (l'originale resta com'è)
+  if (block.dataset.ver && block.dataset.ver !== "mod") setVersion(block, "mod");
+  block.classList.remove("collapsed");
+  block.classList.add("editing");
+  btn.textContent = "✓ Fatto";
+  ta = document.createElement("textarea");
+  ta.className = "code-edit";
+  ta.spellcheck = false;
+  ta.autocapitalize = "off";
+  ta.value = code.textContent;
+  pre.appendChild(ta);
+  const fit = () => {
+    ta.style.height = "0px";
+    ta.style.width = "0px";
+    ta.style.height = Math.max(pre.scrollHeight, ta.scrollHeight) + "px";
+    ta.style.width = Math.max(pre.scrollWidth, ta.scrollWidth) + "px";
+  };
+  ta.addEventListener("input", () => {
+    // riga vuota finale: senza, l'ultima riga nuova non avrebbe altezza nel codice evidenziato
+    code.innerHTML = hl(ta.value, lang) + (ta.value.endsWith("\n") ? " " : "");
+    fit();
+    // anteprima Markdown/LaTeX aperta: si aggiorna mentre scrivi
+    clearTimeout(block._prevT);
+    block._prevT = setTimeout(() => docPreview(block, ta.value), 250);
+  });
+  fit();
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(0, 0);
+}
+function saveBlock(block, text) {
+  const msgEl = block.closest(".msg");
+  if (!msgEl || !state.chat || block.closest(".thinking, .compare, .doc-preview")) return;
+  const m = state.chat.messages[+msgEl.dataset.index];
+  if (!m) return;
+  const blocks = [...msgEl.querySelectorAll(".bubble .codeblock")].filter((b) => !b.closest(".thinking, .doc-preview"));
+  const n = blocks.indexOf(block);
+  if ((m.content.match(FENCE_RE) || []).length !== blocks.length) {
+    toast("Modifica attiva solo per ora: questo blocco non si può salvare nella chat");
+    return;
+  }
+  let k = -1, changed = false;
+  m.content = m.content.replace(FENCE_RE, (all, pre, ind, fence, info, body) => {
+    if (++k !== n) return all;
+    const ded = body.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n");
+    changed = ded !== text;
+    // la prima volta che il blocco viene modificato si tiene la versione originale
+    if (changed) { m.codeOrig ??= {}; m.codeOrig[n] ??= ded; }
+    const indented = text.split("\n").map((l) => (l ? ind + l : l)).join("\n");
+    return `${pre}${ind}${fence}${info}\n${indented}\n${ind}${fence}`;
+  });
+  if (changed) {
+    m.edited = true; saveChat();
+    toast("Codice modificato e salvato. L'originale resta: scegli la vista nella barra del riquadro");
+    decorateVersions($(".bubble", msgEl), m);
+  }
+}
+
+/* Blocchi modificati: pulsanti per vedere la versione modificata, l'originale o le due affiancate */
+const hl = (text, lang) => hljs.getLanguage(lang) ? hljs.highlight(text, { language: lang, ignoreIllegals: true }).value : esc(text);
+function markLines(html, text, other) {
+  // evidenzia le righe che non compaiono nell'altra versione
+  const others = new Set(other.split("\n").map((l) => l.trim()));
+  const lines = html.split("\n");
+  return text.split("\n").map((l, i) => others.has(l.trim()) ? lines[i] ?? "" : `<span class="diff-line">${lines[i] ?? ""}</span>`).join("\n");
+}
+function decorateVersions(bubble, m) {
+  if (!m.codeOrig || !bubble) return;
+  const blocks = [...bubble.querySelectorAll(".codeblock")].filter((b) => !b.closest(".thinking, .compare, .doc-preview"));
+  blocks.forEach((block, n) => {
+    const orig = m.codeOrig[n];
+    if (orig === undefined) return;
+    block.dataset.orig = "1";
+    block._orig = orig;
+    block._mod ??= $(":scope > pre > code", block).textContent;
+    $(".ver", block)?.remove();
+    const seg = document.createElement("span");
+    seg.className = "ver";
+    seg.innerHTML = `<button data-ver="mod" class="on">Modificata</button><button data-ver="orig">Originale</button><button data-ver="side">Affiancate</button>` +
+      `<button data-ver="reset" class="reset" title="Elimina la versione modificata e torna a quella originale">↺ Ripristina</button>`;
+    $(".bar .lang", block).after(seg);
+    setVersion(block, "mod");
+  });
+}
+async function resetBlock(block) {
+  const msgEl = block.closest(".msg");
+  const m = msgEl && state.chat?.messages[+msgEl.dataset.index];
+  if (!m?.codeOrig || !(await ask("Eliminare la versione modificata e tornare al codice originale?", { ok: "Ripristina", danger: true }))) return;
+  if ($("textarea.code-edit", block)) $("[data-act=edit]", block).click();
+  const blocks = [...$(".bubble", msgEl).querySelectorAll(".codeblock")].filter((b) => !b.closest(".thinking, .compare, .doc-preview"));
+  const n = blocks.indexOf(block), orig = m.codeOrig[n];
+  if (orig === undefined) return;
+  let k = -1;
+  m.content = m.content.replace(FENCE_RE, (all, pre, ind, fence, info) => {
+    if (++k !== n) return all;
+    return `${pre}${ind}${fence}${info}\n${orig.split("\n").map((l) => (l ? ind + l : l)).join("\n")}\n${ind}${fence}`;
+  });
+  delete m.codeOrig[n];
+  if (!Object.keys(m.codeOrig).length) delete m.codeOrig;
+  saveChat();
+  fillMessage(msgEl, m, false);
+  toast("Tornato al codice originale");
+}
+function setVersion(block, ver) {
+  const lang = block.dataset.lang, code = $(":scope > pre > code", block);
+  if ($("textarea.code-edit", block)) $("[data-act=edit]", block).click();  // chiude una modifica in corso
+  const mod = block._mod, orig = block._orig;
+  $(".orig-pane", block)?.remove();
+  delete $(":scope > pre", block).dataset.title;
+  block.classList.toggle("side", ver === "side");
+  for (const b of block.querySelectorAll(".ver button:not(.reset)")) b.classList.toggle("on", b.dataset.ver === ver);
+  block.dataset.ver = ver;
+  docPreview(block, ver === "orig" ? orig : mod);
+  if (ver === "orig") { code.innerHTML = hl(orig, lang); return; }
+  code.innerHTML = ver === "side" ? markLines(hl(mod, lang), mod, orig) : hl(mod, lang);
+  if (ver === "side") {
+    const pane = document.createElement("div");
+    pane.className = "orig-pane";
+    pane.innerHTML = `<div class="pane-title">Originale</div><pre><code class="hljs">${markLines(hl(orig, lang), orig, mod)}</code></pre>`;
+    $(":scope > pre", block).before(pane);
+    $(":scope > pre", block).dataset.title = "Modificata";
+  }
+}
+messagesEl.addEventListener("keydown", (e) => {
+  const ta = e.target.closest?.("textarea.code-edit");
+  if (!ta) return;
+  e.stopPropagation();
+  const block = ta.closest(".codeblock");
+  if (e.key === "Tab") {
+    e.preventDefault();
+    ta.setRangeText("    ", ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input"));
+  } else if (e.key === "Escape") { e.preventDefault(); $("[data-act=edit]", block).click(); }
+  else if (e.key === "Enter" && e.ctrlKey) {
+    e.preventDefault();
+    $("[data-act=edit]", block).click();
+    $("[data-act=run]", block)?.click();
+  } else if (e.key === "Enter") {
+    // a capo mantenendo il rientro della riga corrente
+    e.preventDefault();
+    const start = ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+    const indent = ta.value.slice(start).match(/^[ \t]*/)[0];
+    ta.setRangeText("\n" + indent, ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input"));
+  }
+});
+
+function runBlock(block, lang, code) {
+  let box = block.querySelector(":scope > .run-out");
+  if (box) box.remove();
+  const runid = uid();
+  box = document.createElement("div");
+  box.className = "run-out";
+  box.id = "run-" + runid;
+  box.innerHTML = `<div class="head"><span class="status">in esecuzione…</span><button data-ract="stop">■ Ferma</button><button data-ract="close">✕</button></div><pre></pre>` +
+    `<form class="stdin"><span class="prompt">⌨</span><input placeholder="Input per il programma: scrivi e premi Invio" autocomplete="off" spellcheck="false">` +
+    `<button type="button" data-ract="eof" title="Chiude l'input (come Ctrl+D): per i programmi che leggono fino alla fine">Fine input</button></form>`;
+  const form = $("form.stdin", box), inp = $("input", form);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = inp.value + "\n";
+    send("run_stdin", { runid, text });
+    const span = document.createElement("span");
+    span.className = "in";
+    span.textContent = text;
+    $("pre", box).appendChild(span);
+    inp.value = "";
+  });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "d" && e.ctrlKey) { e.preventDefault(); send("run_stdin", { runid, eof: true }); form.remove(); }
+    e.stopPropagation();
+  });
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.ract === "stop") send("run_stop", { runid });
+    if (b.dataset.ract === "eof") { send("run_stdin", { runid, eof: true }); form.remove(); }
+    if (b.dataset.ract === "close") { send("run_stop", { runid }); box.remove(); }
+    if (b.dataset.ract === "fix") {
+      if (state.streaming) return toast("Aspetta la fine della risposta");
+      let out = $("pre", box).textContent;
+      if (out.length > 4000) out = out.slice(0, 1000) + "\n...\n" + out.slice(-2800);
+      sendMessage(`Questo codice ha dato un errore. Trova la causa, spiegala in breve e dammi il codice corretto completo.\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\nOutput:\n\`\`\`\n${out}\n\`\`\``);
+    }
+  });
+  block.appendChild(box);
+  setTimeout(() => inp.focus({ preventScroll: true }), 50);
+  send("run", { runid, lang, code });
+}
+
+/* lista chat */
+/* ---------- lista chat, con categorie ---------- */
+state.groups = [];
+function saveGroups() { send("groups_save", { groups: state.groups }); }
+function moveChat(id, group) {
+  if (state.chat?.id === id) state.chat.group = group;
+  send("chat_group", { id, group });
+}
+async function newGroup(thenMove) {
+  const name = await ask("Nome della nuova categoria:", { ok: "Crea", input: "" });
+  if (!name) return;
+  const g = { id: uid(), name, collapsed: false };
+  state.groups.push(g);
+  saveGroups();
+  if (thenMove) moveChat(thenMove, g.id);
+}
+function chatItem(c) {
+  const it = document.createElement("div");
+  it.className = "chat-item" + (state.chat?.id === c.id ? " active" : "");
+  it.draggable = true;
+  it.innerHTML = `<span title="${esc(c.title)}">${esc(c.title || "Chat")}</span>` +
+    `<button data-ci="move" title="Sposta in una categoria">📁</button><button data-ci="del" title="Sposta nel cestino">🗑</button>`;
+  it.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/chat-id", c.id); e.dataTransfer.effectAllowed = "move"; });
+  it.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b?.dataset.ci === "del") {
+      ask(`Spostare "${c.title || "Chat"}" nel cestino?`, { ok: "🗑 Elimina", danger: true }).then((y) => {
+        if (!y) return;
+        send("delete_chat", { id: c.id });
+        if (state.chat?.id === c.id) newChat();
+      });
+      return;
+    }
+    if (b?.dataset.ci === "move") return groupMenu(b, c);
+    if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+    send("load_chat", { id: c.id });
+  });
+  return it;
+}
+function groupMenu(anchor, c) {
+  document.querySelector(".group-menu")?.remove();
+  const menu = document.createElement("div");
+  menu.className = "group-menu";
+  const items = [["", "Nessuna categoria"], ...state.groups.map((g) => [g.id, g.name])];
+  menu.innerHTML = items.map(([id, name]) =>
+    `<button data-g="${esc(id)}" class="${(c.group || "") === id ? "on" : ""}">${id ? "📁 " : ""}${esc(name)}</button>`).join("") +
+    `<button data-g="__new">＋ Nuova categoria…</button>`;
+  const r = anchor.getBoundingClientRect();
+  menu.style.left = Math.min(r.left, innerWidth - 230) + "px";
+  menu.style.top = Math.min(r.bottom + 4, innerHeight - 40 - 34 * (items.length + 1)) + "px";
+  document.body.appendChild(menu);
+  menu.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    menu.remove();
+    if (b.dataset.g === "__new") newGroup(c.id);
+    else moveChat(c.id, b.dataset.g);
+  });
+  setTimeout(() => document.addEventListener("click", function close(e) {
+    if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener("click", close); }
+  }), 0);
+}
+function dropTarget(el, group) {
+  el.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/chat-id")) { e.preventDefault(); el.classList.add("drop"); } });
+  el.addEventListener("dragleave", () => el.classList.remove("drop"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); el.classList.remove("drop");
+    const id = e.dataTransfer.getData("text/chat-id");
+    if (id) moveChat(id, group);
+  });
+}
+function renderChatList() {
+  const q = $("#chat-search").value.trim().toLowerCase();
+  const list = $("#chat-list");
+  list.innerHTML = "";
+  const visible = state.chats.filter((c) => !q || c.title.toLowerCase().includes(q));
+  const ids = new Set(state.groups.map((g) => g.id));
+  for (const g of state.groups) {
+    const chats = visible.filter((c) => c.group === g.id);
+    if (q && !chats.length) continue;
+    const sec = document.createElement("div");
+    sec.className = "group" + (g.collapsed && !q ? " collapsed" : "");
+    sec.innerHTML = `<div class="group-head"><span class="chev">▾</span><span class="gname" title="${esc(g.name)}">${esc(g.name)}</span>` +
+      `<span class="count">${chats.length}</span>` +
+      `<button data-ga="new" title="Nuova chat in questa categoria">＋</button><button data-ga="ren" title="Rinomina">✎</button>` +
+      `<button data-ga="del" title="Elimina la categoria (le chat restano)">🗑</button></div><div class="group-body"></div>`;
+    const head = $(".group-head", sec), body = $(".group-body", sec);
+    chats.forEach((c) => body.appendChild(chatItem(c)));
+    if (!chats.length) body.innerHTML = `<div class="group-empty muted">Trascina qui le chat</div>`;
+    head.addEventListener("click", (e) => {
+      const a = e.target.closest("button")?.dataset.ga;
+      if (a === "new") { newChat(); state.chat.group = g.id; toast(`Nuova chat in «${g.name}»`); return; }
+      if (a === "ren") {
+        ask("Nuovo nome della categoria:", { ok: "Rinomina", input: g.name }).then((n) => { if (n) { g.name = n; saveGroups(); } });
+        return;
+      }
+      if (a === "del") {
+        ask(`Eliminare la categoria «${g.name}»? Le sue ${chats.length} chat restano, senza categoria.`, { ok: "Elimina", danger: true }).then((y) => {
+          if (y) { state.groups = state.groups.filter((x) => x !== g); saveGroups(); }
+        });
+        return;
+      }
+      g.collapsed = !g.collapsed; saveGroups(); sec.classList.toggle("collapsed", g.collapsed);
+    });
+    dropTarget(sec, g.id);
+    list.appendChild(sec);
+  }
+  const loose = visible.filter((c) => !c.group || !ids.has(c.group));
+  const sec = document.createElement("div");
+  sec.className = "group loose";
+  if (state.groups.length) sec.innerHTML = `<div class="group-head plain"><span class="gname">Chat</span></div>`;
+  loose.forEach((c) => sec.appendChild(chatItem(c)));
+  dropTarget(sec, "");
+  list.appendChild(sec);
+  if (!q) {
+    const add = document.createElement("button");
+    add.className = "new-group";
+    add.textContent = "＋ Nuova categoria";
+    add.onclick = () => newGroup();
+    list.insertBefore(add, list.firstChild);
+  }
+}
+
+/* allegati */
+const DOC_LINE_RE = /\n\n📄 \*\*[^\n]*\*\* — documento grande \(\d+ pagine\): letto a parti/g;
+function renderAttachments() {
+  const box = $("#attachments");
+  box.innerHTML = "";
+  state.attachments.forEach((a, i) => {
+    const chip = document.createElement("div");
+    chip.className = "chip";
+    chip.innerHTML = (a.mime?.startsWith("image/") ? `<img src="data:${a.mime};base64,${a.data}">` : "📄 ") +
+      `<span>${esc(a.name)}</span>` + (a.doc && a.text === undefined ? `<small class="muted" title="Più grande della memoria di gemma: verrà letto a parti">${a.doc.pages} pag. · a parti</small>` : "") +
+      `<button title="Rimuovi">✕</button>`;
+    $("button", chip).onclick = () => { state.attachments.splice(i, 1); renderAttachments(); };
+    box.appendChild(chip);
+  });
+}
+
+function addFiles(files) {
+  for (const f of files) {
+    const r = new FileReader();
+    if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+      if (f.size > 60_000_000) { toast(`${f.name}: PDF troppo grande`); continue; }
+      r.onload = () => { send("pdf_text", { name: f.name, data: r.result.split(",")[1] }); toast(`Leggo ${f.name}…`); };
+      r.readAsDataURL(f);
+    } else if (f.type.startsWith("image/")) {
+      r.onload = () => {
+        state.attachments.push({ name: f.name, mime: f.type, data: r.result.split(",")[1] });
+        renderAttachments();
+      };
+      r.readAsDataURL(f);
+    } else {
+      if (f.size > 2_000_000) { toast(`${f.name}: troppo grande (max 2 MB di testo)`); continue; }
+      r.onload = () => {
+        // un testo più grande della memoria di gemma diventa un documento letto a parti
+        if (r.result.length / 3.5 > (Number(state.settings.num_ctx) || 16384) * 0.45) send("doc_store", { name: f.name, text: r.result });
+        else { state.attachments.push({ name: f.name, mime: "text/plain", text: r.result }); renderAttachments(); }
+      };
+      r.readAsText(f);
+    }
+  }
+}
+
+/* composer */
+function autoGrow() {
+  const t = $("#input");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, innerHeight * 0.4) + "px";
+}
+
+$("#input").addEventListener("input", autoGrow);
+$("#input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+});
+$("#input").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+$("#send").addEventListener("click", () => {
+  if (state.streaming) send("stop", { rid: state.streaming.rid });
+  else sendMessage();
+});
+$("#attach").addEventListener("click", () => $("#file-input").click());
+$("#file-input").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+
+$("#new-chat").addEventListener("click", newChat);
+/* ---------- agenti con un ruolo: profili predefiniti (MODES) + quelli creati o modificati (settings.agents) ---------- */
+const all$ = (sel) => [...document.querySelectorAll(sel)];
+function allAgents() {
+  const out = {};
+  const custom = state.settings?.agents || {};
+  for (const [k, v] of Object.entries(MODES)) out[k] = { ...v, ...(custom[k] || {}), builtin: true };
+  for (const [k, v] of Object.entries(custom)) if (!MODES[k]) out[k] = { ...v };
+  return out;
+}
+const agentProfile = (k) => allAgents()[k || "generale"] || allAgents().generale;
+function fillModeSelect() {
+  const cur = state.chat?.mode || state.settings?.mode || "generale";
+  $("#mode-select").innerHTML = Object.entries(allAgents()).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join("") +
+    `<option value="__manage">⚙ Gestisci agenti…</option>`;
+  $("#mode-select").value = allAgents()[cur] ? cur : "generale";
+}
+function applyAgentTools(a) {
+  if (!a?.tools) return;
+  for (const [id, on] of Object.entries(a.tools)) {
+    const t = document.getElementById(id);
+    if (!t || t.disabled || t.checked === !!on) continue;
+    t.checked = !!on;
+    t.dispatchEvent(new Event("change"));
+  }
+}
+fillModeSelect();
+$("#mode-select").addEventListener("change", (e) => {
+  if (e.target.value === "__manage") { e.target.value = state.chat?.mode || "generale"; openAgents(); return; }
+  if (state.chat) { state.chat.mode = e.target.value; saveChat(); }
+  send("save_settings", { settings: { mode: e.target.value }, quiet: true });
+  const a = agentProfile(e.target.value);
+  applyAgentTools(a);
+  toast(`Agente: ${a.name}`);
+});
+
+let agEditing = null;  // chiave dell'agente aperto nel dialogo
+function openAgents(key) {
+  agEditing = key || state.chat?.mode || "generale";
+  renderAgentsDlg();
+  $("#agents-dlg").showModal();
+}
+function renderAgentsDlg() {
+  const all = allAgents();
+  if (agEditing !== "__new" && !all[agEditing]) agEditing = "generale";
+  $("#ag-items").innerHTML = Object.entries(all).map(([k, v]) =>
+    `<button type="button" data-ag="${k}" class="${k === agEditing ? "on" : ""}">${esc(v.name)}${v.builtin ? "" : ' <small class="muted">(tuo)</small>'}</button>`).join("") +
+    (agEditing === "__new" ? `<button type="button" class="on">Nuovo agente</button>` : "");
+  const a = agEditing === "__new" ? { name: "", prompt: "" } : all[agEditing];
+  $("#ag-name").value = a.name || "";
+  $("#ag-prompt").value = (a.prompt || "").trim();
+  $("#ag-settools").checked = !!a.tools;
+  for (const c of all$("#ag-tools input")) c.checked = a.tools ? !!a.tools[c.dataset.t] : !!document.getElementById(c.dataset.t)?.checked;
+  $("#ag-tools").classList.toggle("off", !a.tools);
+  const edited = a.builtin && !!state.settings.agents?.[agEditing];
+  $("#ag-delete").textContent = a.builtin ? "Ripristina originale" : "Elimina";
+  $("#ag-delete").hidden = agEditing === "__new" || (a.builtin && !edited);
+}
+$("#ag-items").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ag]");
+  if (b) { agEditing = b.dataset.ag; renderAgentsDlg(); }
+});
+$("#ag-new").addEventListener("click", () => { agEditing = "__new"; renderAgentsDlg(); $("#ag-name").focus(); });
+$("#ag-settools").addEventListener("change", (e) => $("#ag-tools").classList.toggle("off", !e.target.checked));
+function saveAgents(agents) {
+  state.settings.agents = agents;
+  send("save_settings", { settings: { agents }, quiet: true });
+  fillModeSelect();
+}
+$("#ag-save").addEventListener("click", () => {
+  const name = $("#ag-name").value.trim();
+  if (!name) { toast("Dai un nome all'agente"); $("#ag-name").focus(); return; }
+  const agents = { ...(state.settings.agents || {}) };
+  const key = agEditing === "__new" ? "ag_" + uid().slice(0, 8) : agEditing;
+  const tools = $("#ag-settools").checked ? Object.fromEntries(all$("#ag-tools input").map((c) => [c.dataset.t, c.checked])) : null;
+  agents[key] = { name, prompt: "\n" + $("#ag-prompt").value.trim(), tools };
+  saveAgents(agents);
+  agEditing = key;
+  renderAgentsDlg();
+  toast(`Agente salvato: ${name}`);
+});
+$("#ag-delete").addEventListener("click", async () => {
+  const a = allAgents()[agEditing];
+  if (!a) return;
+  if (!(await ask(a.builtin ? `Rimettere "${MODES[agEditing].name}" com'era all'inizio?` : `Eliminare l'agente "${a.name}"?`, { ok: a.builtin ? "Ripristina" : "Elimina", danger: true }))) return;
+  const agents = { ...(state.settings.agents || {}) };
+  delete agents[agEditing];
+  saveAgents(agents);
+  if (!a.builtin) {
+    if (state.chat?.mode === agEditing) { state.chat.mode = "generale"; saveChat(); fillModeSelect(); }
+    agEditing = "generale";
+  }
+  renderAgentsDlg();
+});
+$("#think-toggle").addEventListener("change", (e) => send("save_settings", { settings: { think: e.target.checked } }));
+$("#notes-toggle").addEventListener("change", (e) => send("save_settings", { settings: { notes_tool: e.target.checked } }));
+$("#notes-reindex").addEventListener("click", () => send("notes_reindex"));
+// modelli scaricati da Alpaca mentre l'app è aperta: lista aggiornata quando torni sulla finestra
+let lastModels = 0;
+window.addEventListener("focus", () => { if (Date.now() - lastModels > 5000) { lastModels = Date.now(); send("models"); } });
+$("#export-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#export-menu").hidden = !$("#export-menu").hidden; });
+document.addEventListener("click", () => { $("#export-menu").hidden = true; });
+$("#export-menu").addEventListener("click", (e) => {
+  const kind = e.target.dataset.exp;
+  if (!kind || !state.chat?.messages.length) return toast("Chat vuota");
+  const name = (state.chat.title || "chat").replace(/[\\/:*?"<>|]+/g, "").slice(0, 50).trim() || "chat";
+  if (kind === "md") send("save_file", { name: name + ".md", data: chatMarkdown() });
+  if (kind === "pdf") {
+    // tutte le sezioni aperte e titolo in cima, poi stampa su PDF
+    messagesEl.querySelectorAll("details").forEach((d) => (d.open = true));
+    let t = $(".print-title", messagesEl);
+    if (!t) { t = document.createElement("div"); t.className = "print-title"; messagesEl.prepend(t); }
+    t.textContent = state.chat.title;
+    send("export_pdf", { name: name + ".pdf" });
+  }
+});
+
+function chatMarkdown() {
+  const lines = [`# ${state.chat.title || "Chat"}`, ""];
+  for (const m of state.chat.messages) {
+    lines.push(m.role === "user" ? "## 🧑 Tu" : `## 🤖 ${m.model || "assistente"}`, "");
+    lines.push(m.role === "assistant" ? expandSteps(m, true) : m.content, "");
+  }
+  return lines.join("\n");
+}
+
+/* memoria usata: stima dal testo, oppure il dato esatto del modello dopo una risposta */
+let ctxWarned = null;
+function updateCtx(maybeWarn) {
+  const el = $("#ctx");
+  if (!state.chat?.messages.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const limit = Number(state.settings.num_ctx) || 16384;
+  const est = Math.round(apiMessages(state.chat.messages.length).reduce((n, m) => n + m.content.length, 0) / 3.5) + 400;
+  const used = Math.max(est, state.chat.ctx_used || 0);
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  $(".fill", el).style.width = pct + "%";
+  $(".label", el).textContent = `${pct}%`;
+  el.title = `~${used.toLocaleString("it")} di ${limit.toLocaleString("it")} token di contesto`;
+  el.classList.toggle("warn", pct >= 70 && pct < 90);
+  el.classList.toggle("full", pct >= 90);
+  if (compactInfo()) el.title += `\n📝 Compattata: i primi ${compactInfo().upto} messaggi sono un riassunto`;
+  el.title += "\nClic: compatta ora";
+  if (state.compacting?.chat === state.chat.id) $(".label", el).textContent = "📝…";
+  if (maybeWarn && pct >= 80 && ctxWarned !== state.chat.id && state.settings.compact_auto === false) {
+    ctxWarned = state.chat.id;
+    toast("La chat sta riempiendo la memoria: gemma inizierà a dimenticare l'inizio. Compattala (clic sulla barretta) o apri una nuova chat.", 8000);
+  }
+  return pct;
+}
+
+/* ---------- 📝 compattazione della chat ----------
+   Quando la memoria passa l'80%, appena finisce la risposta in corso (anche un lavoro lungo dell'agente):
+   - gli ultimi messaggi restano interi (circa un quarto della memoria, almeno l'ultimo scambio);
+   - quelli prima diventano un riassunto di lavoro strutturato, scritto da gemma; se c'era già un riassunto
+     viene aggiornato solo con i messaggi nuovi (a pezzi se sono tanti);
+   - in chat resta tutto visibile, con un segno nel punto del taglio. */
+const COMPACT_AT = 80;
+function compactInfo() {
+  const c = state.chat?.compact;
+  if (!c) return null;
+  if (c.upto > state.chat.messages.length) { delete state.chat.compact; return null; }  // messaggi rigenerati o tolti
+  return c;
+}
+function compactText(m) {
+  // il messaggio come testo per chi riassume: gli strumenti con argomenti e risultato accorciato
+  if (m.role === "user") {
+    const extra = [m.attachments?.length ? `[${m.attachments.length} immagini allegate]` : "", m.pdf ? `[guardava la pagina ${m.pdf.page} del PDF «${m.pdf.name}»]` : ""].filter(Boolean).join(" ");
+    return (extra ? extra + "\n" : "") + m.content;
+  }
+  return assistantApi(m).map((x) => {
+    if (x.role === "tool") return `[risultato dello strumento]\n${x.content.length > 1500 ? x.content.slice(0, 700) + "\n…\n" + x.content.slice(-600) : x.content}`;
+    const calls = (x.tool_calls || []).map((t) => `[usa ${t.function.name}: ${JSON.stringify(t.function.arguments).slice(0, 1500)}]`).join("\n");
+    return [x.content, calls].filter(Boolean).join("\n");
+  }).join("\n");
+}
+function compactChat(manual) {
+  const chat = state.chat;
+  if (!chat || state.compacting) return;
+  if (state.streaming) return toast("Compatto alla fine della risposta");
+  const limit = Number(state.settings.num_ctx) || 16384;
+  const msgs = chat.messages, prev = compactInfo();
+  // i primissimi messaggi (la tua richiesta iniziale e la prima risposta) non si riassumono mai
+  const head = prev?.head ?? (msgs[1]?.role === "assistant" ? 2 : 1);
+  const start = prev ? prev.upto : head;
+  // da dove tenere i messaggi interi: dalla fine indietro fino a ~25% della memoria, partendo da un messaggio tuo
+  let tokens = 0, cut = msgs.length;
+  for (let i = msgs.length - 1; i > start; i--) {
+    tokens += compactText(msgs[i]).length / 3.5;
+    if (tokens > limit * 0.25 && msgs.length - i >= 2) break;
+    if (msgs[i].role === "user") cut = i;
+  }
+  if (cut >= msgs.length) cut = msgs.map((m) => m.role).lastIndexOf("user");  // tieni almeno l'ultimo scambio
+  if (cut <= start) {
+    if (manual) toast("Niente da compattare: la chat è già al minimo (ultimo scambio + riassunto)", 4000);
+    return;
+  }
+  const items = msgs.slice(start, cut).filter((m) => m.content || m.role === "user").map((m) => ({ role: m.role, text: compactText(m) }));
+  state.compacting = { chat: chat.id, cid: uid(), upto: cut, prevUpto: start, head };
+  const context = msgs.slice(0, head).map((m) => (m.role === "user" ? "UTENTE: " : "ASSISTENTE: ") + compactText(m).slice(0, 3000)).join("\n\n");
+  send("compact", { cid: state.compacting.cid, model: chat.model, previous: prev?.summary || "", items, context });
+  placeCompactMark();
+  updateCtx();
+  toast(manual ? "Compatto la chat…" : "Memoria all'80%: compatto la chat (i messaggi restano tutti visibili)…", 4000);
+}
+function compactDone(msg) {
+  const c = state.compacting;
+  if (!c || c.cid !== msg.cid) return;
+  state.compacting = null;
+  const compact = { upto: c.upto, head: c.head, summary: msg.summary, time: Date.now() };
+  if (msg.error) { toast("Compattazione non riuscita: " + msg.error, 6000); }
+  else if (state.chat?.id === c.chat) {
+    const before = updateCtx();
+    compact.count = (state.chat.compact?.count || 0) + 1;
+    state.chat.compact = compact;
+    state.chat.ctx_used = 0;   // il dato del modello era per la chat intera: si riparte dalla stima
+    const after = updateCtx();
+    saveChat();
+    toast(`📝 Chat compattata: memoria ${before}% → ${after}%`, 4000);
+  } else {
+    // sei passato a un'altra chat: il riassunto si aggiunge al suo file, senza toccare i messaggi
+    send("chat_set_compact", { id: c.chat, compact });
+  }
+  if (state.chat?.id === c.chat) placeCompactMark();
+}
+function placeCompactMark() {
+  document.querySelectorAll(".compact-mark").forEach((e) => e.remove());
+  const chat = state.chat;
+  const busy = state.compacting?.chat === chat?.id ? state.compacting : null;
+  const cp = compactInfo();
+  const upto = busy ? busy.upto : cp?.upto;
+  if (!upto) return;
+  const at = messagesEl.querySelector(`.msg[data-index="${upto}"]`);
+  if (!at) return;
+  const d = document.createElement("div");
+  d.className = "compact-mark";
+  d.innerHTML = busy ? `<div class="cm-line"><span>📝 Riassumo i messaggi sopra… ${busy.step ? `(${busy.step}/${busy.total})` : ""}</span></div>`
+    : `<details><summary class="cm-line"><span>📝 Conversazione compattata qui: gemma vede intera la tua richiesta iniziale, ` +
+      `i messaggi ${(cp.head || 0) + 1}–${upto} come riassunto, da qui in giù tutto intero</span></summary>` +
+      `<div class="md cm-body">${renderMarkdown(cp.summary)}</div>` +
+      `<div class="cm-acts"><button type="button" data-cm="undo" title="gemma tornerà a ricevere i messaggi originali (se ci stanno)">Annulla compattazione</button></div></details>`;
+  at.before(d);
+  d.querySelector("[data-cm=undo]")?.addEventListener("click", () => {
+    delete state.chat.compact; state.chat.ctx_used = 0; saveChat(); placeCompactMark(); updateCtx();
+    toast("Compattazione annullata");
+  });
+}
+// conferme e domande piccole, vicino al pulsante cliccato (niente finestre che coprono tutto)
+let askAnchor = null;
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#ask-pop")) askAnchor = e.target.closest?.("button, .chat-item, [data-ci]") || e.target; }, true);
+function ask(text, { ok = "OK", danger = false, input = null } = {}) {
+  $("#ask-pop")?._done(null);
+  return new Promise((resolve) => {
+    const pop = document.createElement("div");
+    pop.id = "ask-pop";
+    pop.innerHTML = `<div class="ask-text">${esc(text).replace(/\n/g, "<br>")}</div>` +
+      (input !== null ? `<input type="text" class="ask-input">` : "") +
+      `<div class="ctx-pop-btns"><button type="button" data-ap="no">Annulla</button>` +
+      `<button type="button" class="primary${danger ? " danger" : ""}" data-ap="ok">${esc(ok)}</button></div>`;
+    const inp = $(".ask-input", pop);
+    if (inp) inp.value = input;
+    const done = (v) => { pop.remove(); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", key, true); resolve(v); };
+    pop._done = done;
+    const val = () => (inp ? inp.value.trim() || null : true);
+    const outside = (e) => { if (!pop.contains(e.target)) done(inp ? null : false); };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(inp ? null : false); }
+      else if (e.key === "Enter" && (inp ? document.activeElement === inp : true)) { e.preventDefault(); e.stopPropagation(); done(val()); }
+    };
+    pop.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("[data-ap]");
+      if (b) done(b.dataset.ap === "ok" ? val() : (inp ? null : false));
+    });
+    document.body.appendChild(pop);
+    let a = askAnchor && document.body.contains(askAnchor) && askAnchor.getBoundingClientRect();
+    if (a && !a.width && askAnchor.parentElement) a = askAnchor.parentElement.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let x = innerWidth / 2 - w / 2, y = innerHeight / 3 - h / 2;
+    if (a && a.width) {
+      x = Math.min(Math.max(8, a.left + a.width / 2 - w / 2), innerWidth - w - 8);
+      y = a.bottom + 6 + h > innerHeight - 8 ? a.top - h - 6 : a.bottom + 6;
+      y = Math.max(8, y);
+    }
+    pop.style.left = x + "px"; pop.style.top = y + "px";
+    setTimeout(() => { document.addEventListener("pointerdown", outside, true); document.addEventListener("keydown", key, true); (inp || $("[data-ap=ok]", pop)).focus(); inp?.select(); }, 0);
+  });
+}
+// clic sulla barretta: un piccolo riquadro sotto, non una finestra che copre tutto
+$("#ctx").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!state.chat?.messages.length) return;
+  let pop = $("#ctx-pop");
+  if (pop) { pop.remove(); return; }
+  const cp = compactInfo();
+  pop = document.createElement("div");
+  pop.id = "ctx-pop";
+  pop.innerHTML = `<div><b>Memoria della chat</b></div><div class="muted small">${esc($("#ctx").title.split("\n")[0])}` +
+    (cp ? `<br>Già compattata una volta: i messaggi ${(cp.head || 0) + 1}–${cp.upto} sono un riassunto.` : "") + `</div>` +
+    `<div class="muted small">Compattare: la tua richiesta iniziale e gli ultimi messaggi restano interi, quelli in mezzo diventano un riassunto per gemma. In chat vedi sempre tutto.</div>` +
+    `<div class="ctx-pop-btns"><button type="button" data-cp="no">Annulla</button><button type="button" class="primary" data-cp="go"${state.compacting || state.streaming ? " disabled" : ""}>📝 Compatta ora</button></div>`;
+  document.body.appendChild(pop);
+  const r = $("#ctx").getBoundingClientRect();
+  pop.style.top = r.bottom + 6 + "px";
+  pop.style.right = Math.max(8, innerWidth - r.right) + "px";
+  pop.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const b = ev.target.closest("[data-cp]");
+    if (!b) return;
+    pop.remove();
+    if (b.dataset.cp === "go") compactChat(true);
+  });
+});
+document.addEventListener("click", () => $("#ctx-pop")?.remove());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#ctx-pop")?.remove(); });
+$("#tools-toggle").addEventListener("change", (e) => send("save_settings", { settings: { tools: e.target.checked } }));
+$("#images-toggle").addEventListener("change", (e) => send("save_settings", { settings: { images_tool: e.target.checked } }));
+$("#web-toggle").addEventListener("change", (e) => send("save_settings", { settings: { web_tool: e.target.checked } }));
+$("#ask-toggle").addEventListener("change", (e) => send("save_settings", { settings: { ask_tool: e.target.checked } }));
+$("#plan-toggle").addEventListener("change", (e) => send("save_settings", { settings: { plan_tool: e.target.checked } }));
+/* segnaposto corto quando la casella è stretta, così non va a capo tagliato */
+new ResizeObserver(() => renderResearchBtn()).observe($("#input"));
+/* ---------- ⚙ Gestisci modelli: elenco, scarica, elimina, motore senza Alpaca (models_mgr.py) ---------- */
+const isEmbed = (m) => /embed|nomic-bert|bge-|minilm/i.test(m);
+const gb = (b) => (b / 1e9).toFixed(b > 1e10 ? 0 : 1) + " GB";
+const pulling = {};  // nome -> {status, done, total}
+let mdInfo = null;
+function openModels() {
+  $("#models-dlg").showModal();
+  if (!mdInfo) $("#md-list").innerHTML = `<p class="muted">Carico…</p>`;
+  send("models_info");
+  if (!msearch.done) modelSearch();
+}
+
+/* ricerca tra i modelli aperti (libreria di Ollama + GGUF su Hugging Face) */
+const msearch = { seq: 0, q: "", src: "all", page: 1, results: [], more: false, open: {}, variants: {}, vram: 0, done: false };
+const CAP_LABEL = { vision: "vede immagini", tools: "strumenti", thinking: "ragiona", embedding: "ricerca appunti", audio: "audio", cloud: "solo cloud" };
+const FIT = { gpu: ["🟢", "sta tutto nella scheda video"], split: ["🟡", "in parte sul processore: più lento"], no: ["🔴", "troppo grande per questo PC"] };
+const fmtN = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1e3 ? Math.round(n / 1e3) + " k" : String(n || 0);
+let msTimer;
+function modelSearch(page = 1) {
+  msearch.done = true;
+  msearch.q = $("#md-q").value.trim();
+  msearch.page = page;
+  if (page === 1) $("#md-results").innerHTML = `<p class="muted">Cerco…</p>`;
+  send("model_search", { q: msearch.q, source: msearch.src, page, seq: ++msearch.seq });
+}
+$("#md-q").addEventListener("input", () => { clearTimeout(msTimer); msTimer = setTimeout(() => modelSearch(), 450); });
+$("#md-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(msTimer); modelSearch(); } });
+$("#md-src").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-src]");
+  if (!b) return;
+  msearch.src = b.dataset.src;
+  for (const x of $("#md-src").children) x.classList.toggle("on", x === b);
+  modelSearch();
+});
+function modelSearchResults(msg) {
+  if (msg.seq !== msearch.seq) return;
+  msearch.vram = msg.vram;
+  const res = msg.results.filter((r) => !r.caps.includes("cloud") || r.sizes.length);
+  // Ollama prima (pronti all'uso), poi Hugging Face; dentro, per download
+  if (msg.page === 1) msearch.results = res.sort((a, b) => (a.source === b.source ? b.downloads - a.downloads : a.source === "ollama" ? -1 : 1));
+  else msearch.results.push(...res);
+  msearch.more = msg.more;
+  $("#md-fitnote").textContent = (msg.vram ? `Scheda video da ${Math.round(msg.vram)} GB, ${Math.round(msg.ram)} GB di RAM. ` : "") +
+    "Apri un modello per vederne le versioni: 🟢 sta tutto nella scheda video (veloce) · 🟡 in parte sul processore (più lento) · 🔴 troppo grande.";
+  renderModelResults(msg.errors);
+}
+function renderModelResults(errors = []) {
+  const installed = new Set((mdInfo?.models || []).map((m) => m.name));
+  const box = $("#md-results");
+  if (!msearch.results.length) {
+    box.innerHTML = `<p class="muted">${errors.length ? "Ricerca non riuscita: " + esc(errors.join("; ")) : "Nessun modello trovato."}</p>`;
+    return;
+  }
+  box.innerHTML = msearch.results.map((r, i) => {
+    const key = r.source + ":" + r.name, open = msearch.open[key];
+    const caps = r.caps.map((c) => `<span class="pill cap">${esc(CAP_LABEL[c] || c)}</span>`).join("");
+    const sizes = r.sizes.map((s) => `<span class="pill size">${esc(s)}</span>`).join("");
+    let vhtml = "";
+    if (open) {
+      const v = msearch.variants[key];
+      if (!v) vhtml = `<div class="muted small md-vars">Carico le versioni…</div>`;
+      else if (v.error) vhtml = `<div class="danger-text small md-vars">${esc(v.error)}</div>`;
+      else if (!v.list.length) vhtml = `<div class="muted small md-vars">Nessuna versione scaricabile (forse è solo nel cloud o ha più file).</div>`;
+      else {
+        // consigliata: la più grande (migliore) che sta tutta nella scheda video, escluse quelle non compresse
+        const ok = v.list.filter((x) => x.fit === "gpu" && !/(bf16|fp16|f16|f32)/i.test(x.name) && !x.name.endsWith(":latest"));
+        const best = ok.sort((a, b) => b.size - a.size)[0]?.name ||
+          v.list.filter((x) => x.fit === "split" && !/(bf16|fp16|f16|f32)/i.test(x.name) && !x.name.endsWith(":latest")).sort((a, b) => a.size - b.size)[0]?.name;
+        // modelli "a esperti" (es. 30b-a3b): anche divisi con il processore restano abbastanza veloci
+        const moe = v.list.some((x) => /[-_:]a\d+(\.\d+)?b\b/i.test(x.name)) || /-a\d+b/i.test(r.name);
+        vhtml = `<div class="md-vars">` + v.list.map((x) => {
+          const have = installed.has(x.name) || installed.has(x.name + ":latest");
+          const f = x.fit === "split" && moe ? ["🟡", "in parte sul processore: è un modello a esperti, resta abbastanza veloce"] : FIT[x.fit] || ["", ""];
+          return `<div class="md-var${x.name === best ? " best" : ""}"><span class="fit" title="${f[1]}">${f[0]}</span>` +
+            `<span class="vname">${esc(r.source === "hf" ? x.quant : x.name.split(":")[1] || x.name)}${x.name === best ? ' <span class="pill ok">consigliata</span>' : ""}</span>` +
+            `<span class="muted small">${x.size ? x.size.toFixed(1) + " GB" : ""}${x.usage && x.usage !== x.size ? " · ~" + x.usage.toFixed(1) + " GB in memoria" : ""}${x.ctx ? " · contesto " + esc(x.ctx) : ""}</span>` +
+            (have ? `<span class="pill ok">c'è già</span>` : `<button type="button" data-md="pull" data-name="${esc(x.name)}" data-fit="${x.fit}">Scarica</button>`) + `</div>`;
+        }).join("") + `</div>`;
+      }
+    }
+    return `<div class="md-res${open ? " open" : ""}"><button type="button" class="md-res-head" data-md="variants" data-i="${i}">` +
+      `<span class="md-res-name"><b>${esc(r.name)}</b> <span class="pill src-${r.source}">${r.source === "hf" ? "Hugging Face" : "Ollama"}</span>${caps}${sizes}</span>` +
+      `<span class="muted small md-res-desc">${esc(r.desc)}</span>` +
+      `<span class="muted small">⤓ ${fmtN(r.downloads)}${r.updated ? " · " + esc(r.updated) : ""} ${open ? "▴" : "▾"}</span></button>${vhtml}</div>`;
+  }).join("") + (msearch.more ? `<button type="button" class="md-moreres" data-md="morere">Altri risultati</button>` : "") +
+    (errors.length ? `<p class="muted small">Non raggiungibile: ${esc(errors.join("; "))}</p>` : "");
+}
+function modelVariants(msg) {
+  const key = msg.source + ":" + msg.name;
+  msearch.variants[key] = msg.error ? { error: msg.error } : { list: msg.variants };
+  renderModelResults();
+}
+function renderModelsDlg(info) {
+  if (info) mdInfo = info;
+  info = mdInfo;
+  if (!info) return;
+  if (info.error) { $("#md-list").innerHTML = `<p class="muted">Motore non raggiungibile: ${esc(info.error)}</p>`; return; }
+  const g = info.gpu;
+  $("#md-engine").innerHTML =
+    `<div><b>Motore</b> Ollama ${esc(info.version || "?")} ${info.standalone ? '<span class="pill ok">indipendente</span>' : '<span class="pill">usa i file di Alpaca</span>'}` +
+    `<div class="muted small">${esc(shortPath(info.engine_bin))}<br>modelli in ${esc(shortPath(info.models_dir))}</div></div>` +
+    (g ? `<div class="vram"><b>Scheda video</b> ${esc(g.name.replace("NVIDIA GeForce ", ""))}<div class="vbar"><div style="width:${Math.round(100 * g.used / g.total)}%"></div></div>` +
+      `<span class="muted small">${(g.used / 1024).toFixed(1)} di ${(g.total / 1024).toFixed(1)} GB usati</span></div>` : "") +
+    `<div class="md-eng-btns">` + (info.standalone ? "" : `<button type="button" data-md="standalone" class="primary" title="Copia il motore e sposta i modelli in ~/.local/share/chat-locale: dopo Alpaca non serve più">Rendi indipendente da Alpaca</button>`) +
+    `<button type="button" data-md="check">Cerca aggiornamenti del motore</button><button type="button" data-md="refresh">↻</button></div>`;
+  const installed = new Set(info.models.map((m) => m.name));
+  $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row${m.loaded ? " loaded" : ""}">` +
+    `<div class="md-name"><b>${esc(m.name)}</b>${m.name === state.settings.model ? ' <span class="pill">predefinito</span>' : ""}${m.embedding || isEmbed(m.name) ? ' <span class="pill">per la ricerca negli appunti</span>' : ""}` +
+    `<div class="muted small">${[m.params, m.quant, gb(m.size), m.loaded ? `in memoria: ${gb(m.vram)} sulla GPU` : ""].filter(Boolean).map(esc).join(" · ")}</div></div>` +
+    (m.loaded ? `<button type="button" data-md="unload" data-name="${esc(m.name)}" title="Libera la memoria della scheda video">Scarica dalla memoria</button>` : "") +
+    `<button type="button" data-md="delete" data-name="${esc(m.name)}" class="danger-text">Elimina</button></div>`).join("") ||
+    `<p class="muted">Nessun modello: scaricane uno qui sotto.</p>`;
+  $("#md-sugg").innerHTML = info.suggested.map((x) => `<button type="button" class="md-s" data-md="pull" data-name="${esc(x.name)}"${installed.has(x.name) || installed.has(x.name + ":latest") ? " disabled" : ""}>` +
+    `<b>${esc(x.name)}</b><span class="muted small">${esc(x.desc)} · ${esc(x.size)}</span>${installed.has(x.name) || installed.has(x.name + ":latest") ? '<span class="pill ok">c\'è già</span>' : ""}</button>`).join("");
+  renderPulls();
+}
+function renderPulls() {
+  let box = $("#md-pulls");
+  if (!box) { $("#md-list").insertAdjacentHTML("afterend", `<div id="md-pulls"></div>`); box = $("#md-pulls"); }
+  box.innerHTML = Object.entries(pulling).map(([n, p]) => {
+    const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
+    return `<div class="md-row pull"><div class="md-name"><b>${esc(n)}</b><div class="muted small">${esc(p.status)}${p.total ? ` · ${gb(p.done)} / ${gb(p.total)}` : ""}</div>` +
+      `<div class="vbar"><div style="width:${pct}%"></div></div></div><button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button></div>`;
+  }).join("");
+}
+function modelPullProgress(msg) {
+  if (msg.finished) { delete pulling[msg.name]; toast(`${msg.name}: ${msg.status}`, 4000); }
+  else pulling[msg.name] = { status: msg.status, done: msg.done, total: msg.total };
+  renderPulls();
+}
+function engineJob(msg) {
+  const box = $("#md-job");
+  box.hidden = false;
+  const pct = msg.total ? Math.round(100 * msg.done_bytes / msg.total) : null;
+  box.innerHTML = `<span class="${msg.error ? "danger-text" : ""}">${esc(msg.text)}</span>` + (pct !== null && !msg.done ? `<div class="vbar"><div style="width:${pct}%"></div></div><button type="button" data-md="jobstop">Annulla</button>` : "");
+  if (msg.done) toast(msg.text, 6000);
+}
+$("#models-dlg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-md]");
+  if (!b) return;
+  const name = b.dataset.name;
+  switch (b.dataset.md) {
+    case "refresh": send("models_info"); break;
+    case "unload": send("model_unload", { name }); break;
+    case "delete":
+      ask(`Eliminare definitivamente ${name} dal PC?\nPer riaverlo andrà riscaricato.`, { ok: "Elimina", danger: true }).then((y) => y && send("model_delete", { name }));
+      break;
+    case "pull":
+      if (b.dataset.fit === "no") ask(`${name} è più grande della memoria di questo PC: probabilmente non partirà o sarà lentissimo. Scaricarlo lo stesso?`, { ok: "Scarica" }).then((y) => y && startPull(name));
+      else startPull(name);
+      break;
+    case "variants": {
+      const r = msearch.results[+b.dataset.i], key = r.source + ":" + r.name;
+      msearch.open[key] = !msearch.open[key];
+      if (msearch.open[key] && !msearch.variants[key]) send("model_variants", { name: r.name, source: r.source });
+      renderModelResults();
+      break;
+    }
+    case "morere": modelSearch(msearch.page + 1); break;
+    case "pullstop": send("model_pull_stop", { name }); break;
+    case "check": send("engine_check"); toast("Controllo l'ultima versione di Ollama…"); break;
+    case "jobstop": send("engine_job_stop"); break;
+    case "standalone":
+      ask("Rendere Chat Locale indipendente da Alpaca?\n\n• Il motore Ollama viene copiato in ~/.local/share/chat-locale/ollama (istantaneo, non occupa spazio in più).\n• I modelli vengono spostati in ~/.local/share/chat-locale/models e al loro posto resta un collegamento, così Alpaca continua a vederli.\n\nDopo potrai disinstallare Alpaca senza perdere i modelli.", { ok: "Procedi" }).then((y) => y && send("engine_standalone"));
+      break;
+  }
+});
+function startPull(name) {
+  name = (name || "").trim();
+  if (!name) return;
+  pulling[name] = { status: "inizio…", done: 0, total: 0 };
+  renderPulls();
+  send("model_pull", { name });
+}
+$("#md-pull-btn").addEventListener("click", () => { startPull($("#md-pull-name").value); $("#md-pull-name").value = ""; });
+$("#md-pull-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#md-pull-btn").click(); } });
+
+/* ---------- 📖 Guida: istruzioni ed esempi (contenuto in guide.js) ---------- */
+function renderGuide(filter = "") {
+  const q = filter.trim().toLowerCase();
+  const items = GUIDE.filter((g) => !q || (g.title + g.text + g.ex.map((e) => e.p).join(" ")).toLowerCase().includes(q));
+  $("#guide-toc").innerHTML = items.map((g) => `<a href="#g-${g.id}" data-gid="${g.id}"><span>${g.icon}</span>${esc(g.title)}</a>`).join("");
+  $("#guide-content").innerHTML = items.map((g) => `<article id="g-${g.id}" class="md"><h3>${g.icon} ${esc(g.title)}</h3>${renderMarkdown(g.text.trim())}` +
+    (g.ex.length ? `<div class="g-ex"><div class="g-ex-title">Esempi da provare</div>` + g.ex.map((e, i) =>
+      `<button class="g-try" data-gid="${g.id}" data-i="${i}"><span class="g-p">${esc(e.p)}</span><span class="g-go">Prova ➤</span></button>`).join("") + `</div>` : "") +
+    `</article>`).join("") || `<p class="muted">Niente nella guida per «${esc(filter)}».</p>`;
+}
+function openGuide() {
+  renderGuide($("#guide-search").value);
+  $("#guide").hidden = false;
+  $("#guide-search").focus({ preventScroll: true });
+}
+function closeGuide() { $("#guide").hidden = true; }
+$("#open-guide").addEventListener("click", () => ($("#guide").hidden ? openGuide() : closeGuide()));
+$("#guide-close").addEventListener("click", closeGuide);
+$("#guide-search").addEventListener("input", (e) => renderGuide(e.target.value));
+$("#guide-toc").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-gid]");
+  if (!a) return;
+  e.preventDefault();
+  document.getElementById("g-" + a.dataset.gid)?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("#guide-content").addEventListener("click", (e) => {
+  const b = e.target.closest(".g-try");
+  if (!b) return;
+  const ex = GUIDE.find((g) => g.id === b.dataset.gid).ex[+b.dataset.i];
+  // apre una chat nuova con gli interruttori e l'agente giusti, e mette l'esempio nella casella (lo invii tu)
+  if (state.chat?.messages.length) newChat();
+  if (ex.agent && allAgents()[ex.agent]) { $("#mode-select").value = ex.agent; $("#mode-select").dispatchEvent(new Event("change")); }
+  for (const id of ex.on || []) {
+    const t = document.getElementById(id);
+    if (t && !t.checked && !t.disabled) { t.checked = true; t.dispatchEvent(new Event("change")); }
+  }
+  closeGuide();
+  const input = $("#input");
+  input.value = ex.p;
+  input.dispatchEvent(new Event("input"));
+  input.focus();
+  toast("Esempio pronto: premi Invio per mandarlo");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#guide").hidden) { e.preventDefault(); e.stopPropagation(); closeGuide(); }
+}, true);
+
+/* ---------- modalità agente: gemma lavora sui file di una cartella ---------- */
+const FS_LABEL = {
+  list_files: ["Elenco file", "📁"], read_file: ["Letto", "📄"], search_files: ["Cercato nei file", "🔎"],
+  write_file: ["Scritto", "📝"], edit_file: ["Modificato", "✏️"], run_command: ["Comando", "⌨️"],
+};
+const agentOn = () => $("#agent-toggle").checked && !!state.chat?.workdir;
+const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
+function diffHtml(text) {
+  return esc(text || "").split("\n").map((l) =>
+    /^(\+\+\+|---)/.test(l) ? `<span class="d-file">${l}</span>` : l.startsWith("@@") ? `<span class="d-hunk">${l}</span>`
+      : l.startsWith("+") ? `<span class="d-add">${l}</span>` : l.startsWith("-") ? `<span class="d-del">${l}</span>` : l).join("\n");
+}
+function fsStepHtml(st, idx) {
+  const [label, icon] = FS_LABEL[st.fs] || [st.fs, "🛠"];
+  const running = st.code === undefined;
+  const status = st.denied ? "rifiutato" : st.undone ? "annullato" : running ? (st.approve ? "aspetta la tua conferma…" : "…")
+    : st.error ? "errore: " + esc(st.error) : st.fs === "run_command" ? (st.code === 0 ? "✓" : `✗ codice ${st.code}`) : "✓";
+  const isEdit = st.fs === "write_file" || st.fs === "edit_file";
+  let body = "";
+  if (st.fs === "run_command") {
+    body = `<pre><code class="hljs">${hljs.highlight(st.code_src || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>` +
+      (st.output ? `<pre class="tool-out">${esc(st.output)}</pre>` : "");
+  } else if (isEdit && st.preview) {
+    body = st.new_file ? `<pre class="tool-out">${esc(st.preview)}</pre>` : `<pre class="diff">${diffHtml(st.preview)}</pre>`;
+  } else if (st.output) {
+    body = `<pre class="tool-out">${esc(st.output)}</pre>`;
+  }
+  const undo = isEdit && !running && !st.error && !st.denied && !st.undone && st.before !== false && st.workdir
+    ? `<button class="fs-undo" data-fsundo="${idx}" title="Rimetti il file com'era prima di questa modifica">↺ Annulla</button>` : "";
+  const name = st.fs === "run_command" ? `<code>${esc((st.code_src || "").split("\n")[0].slice(0, 90))}</code>` : `<b>${esc(st.code_src)}</b>`;
+  return `<div class="tool-step fs-step${st.denied || st.undone ? " off" : ""}"><details${running && st.fs === "run_command" ? " open" : ""}>` +
+    `<summary>${icon} ${label} ${name} <span class="muted">${status}</span>${undo}</summary>${body}</details></div>`;
+}
+async function fsUndo(btn) {
+  const msgEl = btn.closest(".msg");
+  const m = state.chat?.messages[+msgEl?.dataset.index];
+  if (!m) return;
+  const st = m.steps[+btn.dataset.fsundo];
+  if (!st || st.tool !== "fs") return;
+  const what = st.before === null ? `eliminare ${st.path} (il file l'aveva creato gemma; va nel cestino)` : `rimettere ${st.path} com'era prima di questa modifica`;
+  if (!(await ask(`Vuoi ${what}?\nLe modifiche fatte dopo a questo file andrebbero perse.`, { ok: "Annulla la modifica", danger: true }))) return;
+  send("agent_undo", { workdir: st.workdir, path: st.path, before: st.before });
+  st.undone = true;
+  saveChat();
+  fillMessage(msgEl, m, false);
+}
+function pickWorkdir() { send("pick_folder", { start: state.chat?.workdir || state.settings.last_workdir || "" }); }
+function setWorkdir(path) {
+  if (!state.chat) newChat();
+  state.chat.workdir = path;
+  state.chat.autoApprove = {};
+  state.settings.last_workdir = path;
+  send("save_settings", { settings: { last_workdir: path }, quiet: true });
+  if (state.chat.messages.length) saveChat();
+  if (!$("#agent-toggle").checked) { $("#agent-toggle").checked = true; send("save_settings", { settings: { agent_tool: true }, quiet: true }); }
+  renderWorkdir();
+  toast(`L'agente lavora in ${shortPath(path)}`);
+}
+function renderWorkdir() {
+  const bar = $("#workdir-bar");
+  if (!$("#agent-toggle").checked) { bar.hidden = true; return; }
+  const wd = state.chat?.workdir;
+  const auto = state.chat?.autoApprove || {};
+  const perms = [auto.edit && "modifiche", auto.run && "comandi"].filter(Boolean);
+  bar.innerHTML = `<span class="wd-ico">🤖</span>` + (wd
+    ? `<span>Agente nella cartella</span> <b title="${esc(wd)}">${esc(shortPath(wd))}</b>` +
+      (perms.length ? `<span class="muted">· consentiti senza chiedere: ${perms.join(" e ")}</span><button data-wd="reset" title="Torna a chiedere conferma ogni volta">chiedi sempre</button>` : "")
+    : `<span>Scegli la cartella su cui deve lavorare l'agente</span>`) +
+    `<button data-wd="pick">📂 ${wd ? "Cambia" : "Scegli cartella"}</button>`;
+  bar.hidden = false;
+}
+$("#workdir-bar").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.wd === "pick") pickWorkdir();
+  if (b.dataset.wd === "reset" && state.chat) { state.chat.autoApprove = {}; saveChat(); renderWorkdir(); }
+});
+$("#agent-toggle").addEventListener("change", (e) => {
+  send("save_settings", { settings: { agent_tool: e.target.checked }, quiet: true });
+  if (e.target.checked && state.chat && !state.chat.workdir) {
+    if (state.settings.last_workdir) state.chat.workdir = state.settings.last_workdir;
+    else pickWorkdir();
+  }
+  renderWorkdir();
+});
+
+/* conferma prima di modificare file o lanciare comandi */
+let approveState = null;
+function showApprove(rid, step) {
+  approveState = { rid, step };
+  const box = $("#approve-panel");
+  const run = step.approve === "run";
+  const title = run ? "gemma vuole eseguire questo comando" : step.new_file ? `gemma vuole creare <b>${esc(step.code_src)}</b>` : `gemma vuole modificare <b>${esc(step.code_src)}</b>`;
+  const body = run ? `<pre><code class="hljs">${hljs.highlight(step.preview || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>`
+    : step.new_file ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
+  box.innerHTML = `<div class="ask-head"><span class="ask-title">${run ? "⌨️" : "✏️"} ${title} <small class="muted">in ${esc(shortPath(state.chat?.workdir))}</small></span></div>` +
+    `<div class="ap-body">${body}</div>` +
+    `<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
+    `<button type="button" data-ap="always">Consenti sempre in questa chat (${run ? "comandi" : "modifiche"})</button>` +
+    `<form class="ap-no"><input placeholder="Rifiuta e spiega cosa preferisci (facoltativo)…" autocomplete="off"><button type="submit" data-ap="no">Rifiuta</button></form></div>`;
+  box.hidden = false;
+  setTimeout(() => $("[data-ap=yes]", box).focus({ preventScroll: true }), 30);
+  scrollBottom();
+}
+function hideApprove() { approveState = null; const b = $("#approve-panel"); b.hidden = true; b.innerHTML = ""; }
+function answerApprove(choice, reason = "") {
+  if (!approveState) return;
+  if (choice === "always" && state.chat) {
+    state.chat.autoApprove = { ...(state.chat.autoApprove || {}), [approveState.step.approve]: true };
+    renderWorkdir();
+  }
+  send("agent_answer", { rid: approveState.rid, choice, reason });
+  hideApprove();
+}
+$("#approve-panel").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-ap]");
+  if (!b || b.type === "submit") return;
+  answerApprove(b.dataset.ap);
+});
+$("#approve-panel").addEventListener("submit", (e) => {
+  e.preventDefault();
+  answerApprove("no", $(".ap-no input", e.currentTarget).value.trim());
+});
+document.addEventListener("keydown", (e) => {
+  if (!approveState) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); answerApprove("no"); }
+}, true);
+
+/* ---------- domande di gemma (ask_user): finestrella sopra la barra della chat ---------- */
+let askState = null;  // { rid, step, chosen: Set }
+/* testo semplice con le formule $...$ disegnate da KaTeX */
+const mathText = (t) => String(t).split(/(\$[^$\n]+\$)/g).map((p) =>
+  p.length > 2 && p.startsWith("$") && p.endsWith("$") ? renderMath(p.slice(1, -1), false) : esc(p)).join("");
+function showAsk(rid, step) {
+  const box = $("#ask-panel");
+  askState = { rid, step, chosen: new Set() };
+  const opts = (step.options || []).map((o, i) =>
+    `<button type="button" class="ask-opt" data-i="${i}"><span class="n">${i + 1}</span><span class="t">${mathText(o)}</span></button>`).join("");
+  box.innerHTML = `<div class="ask-head"><span class="ask-title">${mathText(step.code_src)}</span>` +
+    `<button type="button" class="ask-close" title="Chiudi senza rispondere (Esc)">✕</button></div>` +
+    `<div class="ask-opts">${opts}</div>` +
+    `<form class="ask-other"><input placeholder="Altro… scrivi una risposta tua e premi Invio" autocomplete="off">` +
+    (step.multiple ? `<button type="button" class="primary ask-confirm">Conferma</button>` : "") + `</form>` +
+    (step.multiple ? `<div class="ask-hint muted">Puoi sceglierne più di una</div>` : `<div class="ask-hint muted">Tasti 1–${(step.options || []).length} per scegliere</div>`);
+  box.hidden = false;
+  setTimeout(() => $("input", box).focus({ preventScroll: true }), 30);
+  scrollBottom();
+}
+function hideAsk() { askState = null; const b = $("#ask-panel"); b.hidden = true; b.innerHTML = ""; }
+function answerAsk(text) {
+  if (!askState) return;
+  send("ask_answer", { rid: askState.rid, answer: text });
+  hideAsk();
+}
+$("#ask-panel").addEventListener("click", (e) => {
+  if (!askState) return;
+  const opt = e.target.closest(".ask-opt");
+  if (opt) {
+    const label = askState.step.options[+opt.dataset.i];
+    if (!askState.step.multiple) return answerAsk(label);
+    opt.classList.toggle("on");
+    askState.chosen.has(label) ? askState.chosen.delete(label) : askState.chosen.add(label);
+    return;
+  }
+  if (e.target.closest(".ask-close")) return answerAsk("(L'utente ha chiuso la domanda senza rispondere: procedi con la scelta più ragionevole e dillo.)");
+  if (e.target.closest(".ask-confirm")) {
+    const other = $(".ask-other input", e.currentTarget).value.trim();
+    const all = [...askState.chosen, ...(other ? [other] : [])];
+    if (all.length) answerAsk(all.join("; "));
+  }
+});
+$("#ask-panel").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!askState) return;
+  const v = $(".ask-other input", e.currentTarget).value.trim();
+  const all = askState.step.multiple ? [...askState.chosen, ...(v ? [v] : [])] : (v ? [v] : []);
+  if (all.length) answerAsk(all.join("; "));
+});
+document.addEventListener("keydown", (e) => {
+  if (!askState) return;
+  if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); $(".ask-close").click(); return; }
+  const t = e.target;
+  const typing = (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && (!t.closest("#ask-panel") || t.value);
+  if (!typing && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) {
+    const b = $(`.ask-opt[data-i="${+e.key - 1}"]`);
+    if (b) { e.preventDefault(); b.click(); }
+  }
+}, true);
+
+function imagesOn() { const t = $("#images-toggle"); return t.checked && !t.disabled; }
+let searchTimer;
+$("#chat-search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = $("#chat-search").value.trim();
+  if (q.length < 2) return renderChatList();
+  searchTimer = setTimeout(() => send("search_chats", { q }), 200);
+});
+
+function renderSearchResults(results) {
+  const list = $("#chat-list");
+  list.innerHTML = results.length ? "" : `<div class="muted" style="padding:8px">Nessuna chat contiene questo testo</div>`;
+  for (const c of results) {
+    const it = document.createElement("div");
+    it.className = "chat-item result" + (state.chat?.id === c.id ? " active" : "");
+    it.innerHTML = `<div><span>${esc(c.title || "Chat")}</span><small>${esc(c.snippet)}</small></div>`;
+    it.addEventListener("click", () => {
+      if (state.streaming) return toast("Aspetta la fine della risposta o fermala");
+      send("load_chat", { id: c.id });
+    });
+    list.appendChild(it);
+  }
+}
+
+/* lettura ad alta voce */
+let speaking = null;
+function plainText(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll(".codeblock, .tool-step, details, .katex-mathml, .run-out").forEach((x) => x.remove());
+  c.querySelectorAll(".katex").forEach((x) => x.replaceWith(" formula "));
+  return c.innerText.replace(/\s+/g, " ").trim();
+}
+function refreshMeta(m) {
+  const i = state.chat?.messages.indexOf(m);
+  const el = i >= 0 ? messagesEl.querySelector(`.msg[data-index="${i}"]`) : null;
+  const b = el?.querySelector('[data-mact="speak"]');
+  if (b) b.textContent = speaking === m ? "■ Ferma" : "🔊 Leggi";
+}
+function speak(m, el) {
+  if (speaking === m) { send("speak_stop"); speaking = null; refreshMeta(m); return; }
+  const old = speaking;
+  speaking = m;
+  if (old) refreshMeta(old);
+  send("speak", { text: plainText($(".bubble", el)) });
+  refreshMeta(m);
+}
+
+/* memoria permanente (Impostazioni) */
+function renderMemories() {
+  const box = $("#mem-list");
+  if (!box) return;
+  box.innerHTML = state.memories.length ? "" : `<div class="muted">Nessun ricordo. Scrivi in chat "ricorda che…" oppure aggiungilo qui.</div>`;
+  for (const m of state.memories) {
+    const row = document.createElement("div");
+    row.className = "mem";
+    row.innerHTML = `<span>${esc(m.text)}</span><button type="button" title="Dimentica">✕</button>`;
+    $("button", row).onclick = () => send("delete_memory", { id: m.id });
+    box.appendChild(row);
+  }
+}
+$("#mem-add").addEventListener("click", () => {
+  const v = $("#mem-input").value.trim();
+  if (v) { send("add_memory", { text: v }); $("#mem-input").value = ""; }
+});
+$("#toggle-sidebar").addEventListener("click", () => document.body.classList.toggle("no-sidebar"));
+$("#model-select").addEventListener("change", (e) => {
+  if (e.target.value === "__models") { e.target.value = state.chat?.model || state.settings.model; openModels(); return; }
+  if (state.chat) state.chat.model = e.target.value;
+  state.settings.model = e.target.value;
+  send("save_settings", { settings: { model: e.target.value } });
+});
+
+/* la finestra non deve mai scorrere tutta insieme (scorrono solo chat e barra laterale):
+   se succede (focus, scrollIntoView, ridimensionamento) si torna subito in cima */
+addEventListener("scroll", () => { if (scrollX || scrollY) scrollTo(0, 0); });
+document.body.addEventListener("scroll", () => { if (document.body.scrollTop) document.body.scrollTop = 0; });
+
+/* Zoom come in un'app: Ctrl + rotellina, Ctrl + +/−, pizzico sul touchpad ingrandiscono solo la chat;
+   barra laterale e barra in alto restano uguali. Ctrl + 0 torna al 100%. Il livello resta salvato. */
+let zoomSaveT = null, pinchBase = 1;
+function setChatZoom(z, save = true, show = true) {
+  z = Math.min(2.5, Math.max(0.6, Math.round(z * 100) / 100));
+  if (z !== chatZoom() || !messagesEl.style.zoom) {
+    // il punto della chat che stai leggendo resta al suo posto
+    const room = messagesEl.scrollHeight - messagesEl.clientHeight;
+    const ratio = room > 0 ? messagesEl.scrollTop / room : 1;
+    messagesEl.style.zoom = z;
+    messagesEl.scrollTop = ratio * (messagesEl.scrollHeight - messagesEl.clientHeight);
+    if (state.settings) state.settings.chat_zoom = z;
+    if (show) toast(`Testo della chat: ${Math.round(z * 100)}%`, 1200);
+  }
+  if (save) {
+    clearTimeout(zoomSaveT);
+    zoomSaveT = setTimeout(() => send("save_settings", { settings: { chat_zoom: z }, quiet: true }), 500);
+  }
+}
+const chatZoom = () => parseFloat(messagesEl.style.zoom) || 1;
+addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();  // niente zoom di tutta la pagina
+  setChatZoom(chatZoom() * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+}, { passive: false, capture: true });
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") setChatZoom(chatZoom() * 1.1);
+  else if (e.key === "-" || e.code === "NumpadSubtract") setChatZoom(chatZoom() / 1.1);
+  else if (e.key === "0" || e.code === "Numpad0") setChatZoom(1);
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+// pizzico sul touchpad: lo intercetta la finestra (chat_locale.py) e lo manda qui
+window.pinchZoom = (phase, scale) => {
+  if (phase === "begin") pinchBase = chatZoom();
+  else setChatZoom(pinchBase * scale, phase === "end", true);
+};
+
+/* impostazioni */
+const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
+  "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
+  "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
+  "piper_voice:s-piper_voice"].map((p) => p.split(":"));
+$("#open-settings").addEventListener("click", () => {
+  for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
+  $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
+  $("#s-system").placeholder = DEFAULT_SYSTEM;
+  send("voices_info");
+  ttsLabels();
+  $("#settings").showModal();
+});
+$("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
+$("#s-share").addEventListener("click", () => {
+  $("#s-share").disabled = true;
+  $("#share-status").textContent = "Preparo l'archivio…";
+  send("share_app");
+});
+let sharePath = "";
+function shareApp(msg) {
+  const st = $("#share-status");
+  if (!msg.done) { st.textContent = `Preparo l'archivio… ${msg.pct}%`; return; }
+  $("#s-share").disabled = false;
+  if (msg.error) { st.textContent = "Non riuscito: " + msg.error; return; }
+  sharePath = msg.path;
+  st.innerHTML = `Pronto: <b>${esc(msg.path.split("/").pop())}</b> (${(msg.size / 1e6).toFixed(0)} MB) in ${esc(shortPath(msg.path.replace(/\/[^/]*$/, "")))}. ` +
+    `Chi lo riceve lo estrae e lancia <code>./installa.sh</code>. <a href="#" id="share-reveal">Mostra il file</a>`;
+  $("#share-reveal").addEventListener("click", (e) => { e.preventDefault(); send("share_reveal", { path: sharePath }); });
+  toast("Archivio pronto in " + shortPath(msg.path), 5000);
+}
+$("#s-save").addEventListener("click", () => {
+  const s = {};
+  for (const [k, id] of FIELDS) {
+    const v = document.getElementById(id).value;
+    s[k] = ["temperature", "num_ctx", "run_timeout", "tts_rate", "tts_pitch"].includes(k) ? Number(v) : v;
+  }
+  s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  const reindex = JSON.stringify(s.notes_folders) !== JSON.stringify(state.settings.notes_folders || []);
+  Object.assign(state.settings, s);
+  send("save_settings", { settings: s });
+  if (reindex) send("notes_reindex");
+});
+
+/* voce che legge: velocità, tono, timbro (si provano con ▶ Ascolta prima di salvare) */
+function ttsLabels() {
+  $("#o-tts_rate").textContent = $("#s-tts_rate").value + " parole/min";
+  const p = Number($("#s-tts_pitch").value);
+  $("#o-tts_pitch").textContent = p < 35 ? `${p} (grave)` : p > 65 ? `${p} (acuto)` : `${p} (medio)`;
+}
+$("#s-tts_rate").addEventListener("input", ttsLabels);
+/* voci Piper: elenco, stato, download */
+const voices = { list: [], installed: [], available: false, dl: null };
+function renderVoices(msg) {
+  if (msg) Object.assign(voices, { list: msg.voices, installed: msg.installed, available: msg.available });
+  const sel = $("#s-piper_voice");
+  const want = sel.value || state.settings.piper_voice || "it_IT-paola-medium";
+  sel.innerHTML = voices.list.map((v) => `<option value="${v.name}"${v.name === want ? " selected" : ""}>${esc(v.desc)}${voices.installed.includes(v.name) ? "" : " (da scaricare)"}</option>`).join("");
+  pipersStatus();
+}
+function pipersStatus() {
+  const piper = $("#s-tts_engine").value === "piper";
+  document.querySelectorAll("#settings .piper-only").forEach((e) => (e.hidden = !piper));
+  document.querySelectorAll("#settings .espeak-only").forEach((e) => (e.hidden = piper));
+  const name = $("#s-piper_voice").value, ok = voices.installed.includes(name);
+  const st = $("#piper-status"), dl = $("#piper-dl");
+  if (!voices.available) { st.textContent = "Ambiente della voce non installato (vedi README): uso espeak"; dl.hidden = true; return; }
+  if (voices.dl?.name === name) { st.textContent = `Scarico… ${voices.dl.pct}%`; dl.hidden = true; return; }
+  st.textContent = ok ? "✓ voce installata" : "Questa voce va scaricata (circa 60 MB, una volta sola)";
+  dl.hidden = ok;
+}
+$("#s-tts_engine").addEventListener("change", pipersStatus);
+$("#s-piper_voice").addEventListener("change", pipersStatus);
+$("#piper-dl").addEventListener("click", () => {
+  voices.dl = { name: $("#s-piper_voice").value, pct: 0 };
+  send("voice_download", { name: voices.dl.name });
+  pipersStatus();
+});
+function voiceDownload(msg) {
+  if (msg.finished) {
+    voices.dl = null;
+    toast(msg.error ? "Download della voce fallito: " + msg.error : "Voce scaricata", msg.error ? 6000 : 2500);
+  } else voices.dl = { name: msg.name, pct: Math.round((100 * msg.done) / msg.total) };
+  pipersStatus();
+}
+$("#s-tts_pitch").addEventListener("input", ttsLabels);
+$("#tts-test").addEventListener("click", () => {
+  if (speaking) { const old = speaking; speaking = null; refreshMeta(old); }
+  const piper = $("#s-tts_engine").value === "piper";
+  send("speak", { lang: "it", text: piper ? "Ciao! Questa è la voce che leggerà le risposte e con cui parleremo in conversazione."
+    : "Ciao! Questa è la voce che leggerà le risposte. Puoi cambiarne velocità, tono e timbro.",
+    tts_rate: Number($("#s-tts_rate").value), tts_pitch: Number($("#s-tts_pitch").value), tts_variant: $("#s-tts_variant").value,
+    tts_engine: $("#s-tts_engine").value, piper_voice: $("#s-piper_voice").value });
+});
+$("#tts-reset").addEventListener("click", () => {
+  $("#s-tts_rate").value = 165; $("#s-tts_pitch").value = 50; $("#s-tts_variant").value = ""; ttsLabels();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key === "n") { e.preventDefault(); newChat(); }
+  if (e.key === "Escape" && state.streaming) send("stop", { rid: state.streaming.rid });
+});
+
+/* ---------- 🎙 conversazione a voce a mani libere (voice.py) ---------- */
+const VOICE_HINT = `
+- Siete in conversazione A VOCE: l'utente parla al microfono e la tua risposta viene letta ad alta voce.
+  Rispondi breve e parlato (2-5 frasi), niente elenchi, tabelle, codice, formule o emoji, a meno che l'utente non li chieda esplicitamente.
+  Il testo dell'utente è una trascrizione automatica: se una parola sembra sbagliata, interpreta il senso.`;
+const conv = { on: false, rid: null, said: 0, lang: "it" };
+const CONV_LABEL = { ascolto: "Ti ascolto…", parli: "Stai parlando…", trascrivo: "Trascrivo…", pensa: "gemma pensa…", parlo: "gemma parla" };
+// testo da leggere: senza blocchi di codice, formule, segni Markdown e passi degli strumenti
+function speakable(raw, final) {
+  let t = raw.replace(/KXTOOL\d+KX/g, " ");
+  const fences = t.split("```");
+  if (fences.length % 2 === 0 && !final) fences.pop(); // blocco di codice ancora aperto: si aspetta
+  t = fences.filter((_, i) => i % 2 === 0).join(" (codice nella chat) ");
+  return t.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`/g, "").replace(/[*_#>|~]+/g, "").replace(/^\s*[-+]\s+/gm, "").replace(/[ \t]+/g, " ");
+}
+// manda a voce le frasi complete non ancora dette; final: anche l'ultimo pezzo. Ritorna true se ha mandato qualcosa
+function convFeed(raw, final) {
+  const t = speakable(raw, final);
+  let rest = t.slice(conv.said);
+  if (!final) {
+    let cut = -1;
+    for (const mm of rest.matchAll(/[.!?;:](?=\s)|\n/g)) cut = mm.index;
+    if (cut < 25) return false;   // frasi troppo corte si uniscono alla successiva
+    rest = rest.slice(0, cut + 1);
+  }
+  conv.said += rest.length;
+  if (!rest.trim()) return false;
+  send("conv_say", { text: rest.trim(), lang: conv.lang });
+  return true;
+}
+function startConv() {
+  if (conv.on) return endConv();
+  if (state.streaming) return toast("Aspetta che finisca la risposta");
+  conv.on = true;
+  $("#conv-btn").classList.add("on");
+  $("#conv-bar").hidden = false;
+  setConvLabel("ascolto", "Preparo la voce…");
+  send("conv_start");
+}
+function endConv() {
+  conv.on = false; conv.rid = null;
+  $("#conv-btn").classList.remove("on");
+  $("#conv-bar").hidden = true;
+  send("conv_stop");
+}
+function setConvLabel(st, text) {
+  $("#conv-bar").dataset.state = st;
+  $("#conv-state").textContent = text || CONV_LABEL[st] || st;
+}
+function convState(msg) {
+  if (msg.state === "errore") { toast("Conversazione: " + msg.error, 7000); if (conv.on) endConv(); return; }
+  if (msg.state === "spento" || !conv.on) return;
+  setConvLabel(msg.state);
+}
+function convText(msg) {
+  if (!conv.on) return;
+  if (state.streaming) send("stop", { rid: state.streaming.rid });
+  conv.lang = msg.lang === "en" ? "en" : "it";
+  setConvLabel("pensa");
+  const go = () => {
+    if (state.streaming) return setTimeout(go, 100);
+    sendMessage(msg.text);
+    if (state.streaming) { conv.rid = state.streaming.rid; conv.said = 0; }
+    else send("conv_listen");
+  };
+  go();
+}
+function convSaid() {
+  if (!conv.on) return;
+  if (conv.rid && state.streaming?.rid === conv.rid) setConvLabel("pensa");
+  else send("conv_listen");
+}
+function convBarge() {
+  // hai parlato sopra gemma: si ferma subito, la tua frase diventa la prossima domanda
+  if (state.streaming && state.streaming.rid === conv.rid) send("stop", { rid: conv.rid });
+  conv.rid = null;
+  setConvLabel("parli");
+}
+$("#conv-btn").addEventListener("click", startConv);
+$("#conv-end").addEventListener("click", endConv);
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && (e.key === "m" || e.key === "M")) { e.preventDefault(); e.stopPropagation(); startConv(); }
+}, true);
+
+/* dettatura */
+const mic = { state: "idle", t0: 0, timer: null };
+function setMic(st) {
+  mic.state = st;
+  const b = $("#mic");
+  b.classList.toggle("recording", st === "recording");
+  b.classList.toggle("busy", st === "transcribing");
+  clearInterval(mic.timer);
+  if (st === "recording") {
+    mic.t0 = Date.now();
+    const tick = () => { const s = Math.floor((Date.now() - mic.t0) / 1000); b.textContent = `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    tick(); mic.timer = setInterval(tick, 500);
+  } else b.innerHTML = st === "transcribing" ? ICON.dots : ICON.mic;
+}
+function toggleMic() {
+  if (mic.state === "idle") { send("dictate_start"); setMic("starting"); }
+  else if (mic.state === "recording") send("dictate_stop");
+}
+function onDictation(msg) {
+  if (msg.recording) return setMic("recording");
+  if (msg.transcribing) return setMic("transcribing");
+  setMic("idle");
+  if (msg.error) return toast("Dettatura: " + msg.error, 6000);
+  if (msg.cancelled) return toast("Dettatura annullata");
+  const text = (msg.text || "").trim();
+  if (!text) return toast("Non ho sentito niente");
+  const input = $("#input");
+  const sep = input.value && !/\s$/.test(input.value) ? " " : "";
+  input.value += sep + text;
+  autoGrow();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+$("#mic").addEventListener("click", toggleMic);
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && !e.shiftKey && (e.key === "m" || e.key === "M")) { e.preventDefault(); toggleMic(); }
+  if (e.key === "Escape" && mic.state === "recording") { e.stopPropagation(); send("dictate_cancel"); }
+}, true);
+
+let toastTimer;
+function toast(text, ms = 2200) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+send("init");

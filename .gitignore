@@ -1,0 +1,16 @@
+# dati personali: chat, ricordi, impostazioni con le chiavi, documenti letti
+data/
+# modelli e programmi scaricati (li prende installa.sh)
+imagegen/models/
+imagegen/bin/
+# configurazione locale con la chiave segreta (il modello è settings.example.yml)
+searxng/settings.yml
+# lanciatore con i percorsi di questo PC (lo crea installa.sh)
+it.omenspace.ChatLocale.desktop
+# immagini fatte con chat e appunti personali
+docs-screenshot-*.png
+logo-anteprima.png
+__pycache__/
+*.pyc
+*.part
+*.log

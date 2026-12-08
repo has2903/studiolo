@@ -1,0 +1,146 @@
+"""La pipeline dei documenti e dei piani con un modello finto: ordine dei passi, materiale passato, casi limite."""
+import unittest
+
+from fakes import C, FakeModel, make, run_chat, text_of
+
+SYS = {"role": "system", "content": "sys"}
+
+
+def user(text, docs=()):
+    return {"role": "user", "content": text + "".join(
+        f"\n\n📄 **{d['name']}** — documento grande ({d['pages']} pagine): letto a parti" for d in docs)}
+
+
+class BigDocTest(unittest.TestCase):
+    def test_single_big_doc_read_in_parts_then_answer(self):
+        h, ev, m = make(ctx=8192)
+        d = h.docs.store("libro.pdf", ["parola " * 600] * 40)
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("Riassumi", [d])],
+                                "docs": [{**d, "fresh": True}]})
+        self.assertNotIn("error", done)
+        starts = [p for k, p in ev if k == "tool_start"]
+        self.assertEqual(starts[0]["plan_kind"], "doc")
+        n = len(starts[0]["plan"])
+        self.assertGreater(n, 1)
+        self.assertEqual(len(h.docs.load(d["id"])["map"]), n)
+        self.assertEqual(text_of(ev, "R"), "risposta finale")
+        # la domanda arriva agli assistenti di lettura, senza la riga dell'allegato
+        reads = [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"] if rid.startswith("R:w")]
+        self.assertTrue(all("Riassumi" in u and "documento grande" not in u.split("RICHIESTA DELL'UTENTE:")[1] for u in reads))
+
+    def test_followup_uses_map_and_autosearch(self):
+        h, ev, m = make(ctx=8192, model=FakeModel(ricerche=["perplexity"], nomi=["GPTQ", "AWQ"]))
+        a = h.docs.store("gptq.pdf", ["intro", "GPTQ perplexity 4-bit", "end"])
+        b = h.docs.store("awq.pdf", ["intro AWQ", "AWQ perplexity wins", "end"])
+        h.docs.save(a["id"], card="## Citazione breve\nFrantar 2022\n## Per la richiesta\nNON DEVE COMPARIRE")
+        run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("q1"), {"role": "assistant", "content": "a1"}, user("Chi usa 4 bit?")],
+                         "docs": [{**a, "fresh": False}, {**b, "fresh": False}]})
+        body_sys = [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"]]
+        self.assertTrue(body_sys)
+        doc_step = [p for k, p in ev if k == "tool_end" and p.get("presence")]
+        self.assertTrue(doc_step, "la ricerca automatica deve dire dove compaiono i nomi")
+        self.assertTrue(any("gptq.pdf" in x for x in doc_step[0]["presence"]))
+
+    def test_doc_tools(self):
+        h, ev, m = make()
+        a = h.docs.store("gptq.pdf", ["intro", "GPTQ perplexity 4-bit", "end"])
+        b = h.docs.store("gptq-v2.pdf", ["altro", "x", "y"])
+        st = {"stop": False, "doc_objs": [h.docs.load(a["id"]), h.docs.load(b["id"])]}
+        r = h._doc_tool("R", "read_document_pages", {"pages": "2"}, st, None)
+        self.assertIn("Indica quale documento", r["content"])
+        r = h._doc_tool("R", "read_document_pages", {"pages": "2", "document": "gptq.pdf"}, st, None)
+        self.assertIn("GPTQ perplexity", r["content"])        # nome esatto prima del nome parziale
+        r = h._doc_tool("R", "read_document_pages", {"pages": "99", "document": "gptq.pdf"}, st, None)
+        self.assertIn("Pagine non valide", r["content"])
+        r = h._doc_tool("R", "search_document", {"query": "perplexity"}, st, None)
+        self.assertIn("«gptq.pdf», pag. 2", r["content"])
+
+
+class PapersTest(unittest.TestCase):
+    def test_two_papers_cards_overview_and_answer(self):
+        h, ev, m = make(ctx=8192)
+        a = h.docs.store("gptq.pdf", ["GPTQ quantization " * 40] * 6)
+        b = h.docs.store("awq.pdf", ["AWQ activation aware " * 40] * 30)      # lungo: letto a parti
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "tools": ["plan"],
+                                "messages": [SYS, user("Confronta i metodi", [a, b])],
+                                "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
+        self.assertNotIn("error", done)
+        start = next(p for k, p in ev if k == "tool_start")
+        self.assertEqual(start["plan_kind"], "papers")
+        self.assertEqual(len(start["plan"]), 3)
+        ov = text_of(ev, "R:w2")
+        self.assertIn("| 1 | Autoregpt 2023 | m / x |", ov)       # citazione dalla scheda, "|" non rompe la tabella
+        self.assertIn("Tabella di confronto", ov)
+        self.assertIn("pag. 3", ov)
+        self.assertNotIn("1:3", ov)
+        self.assertIn("pag.", ov)
+        self.assertTrue(h.docs.load(a["id"]).get("card"))
+        self.assertTrue(h.docs.load(b["id"]).get("map"))
+        # la scheda del paper lungo riceve anche la prima pagina (titolo e autori)
+        card_req = [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"] if "Compila la SCHEDA" in u and "awq" in u]
+        self.assertIn("INIZIO DEL DOCUMENTO", card_req[0])
+        self.assertEqual(text_of(ev, "R"), "risposta finale")
+
+    def test_question_on_docs_does_not_plan_but_report_does(self):
+        for wants_report, expect_plan in ((False, False), (True, True)):
+            fm = FakeModel(impegnativo=wants_report, plan={"goal": "report", "tipo": "documento", "steps": [
+                {"title": "Introduzione", "brief": "b", "sezione": True}, {"title": "Risultati", "brief": "b", "sezione": True}]})
+            h, ev, m = make(ctx=8192, model=fm)
+            a = h.docs.store("a.pdf", ["alpha " * 50] * 3)
+            b = h.docs.store("b.pdf", ["beta " * 50] * 3)
+            q = "Scrivimi un report di rassegna su questi documenti con categorie, numeri e conclusioni, citando sempre le pagine"
+            run_chat(h, ev, {"rid": "R", "model": "m", "tools": ["plan"], "messages": [SYS, user(q, [a, b])],
+                             "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
+            plans = [p for k, p in ev if k == "tool_start" and p.get("tool") == "plan" and not p.get("plan_kind")]
+            self.assertEqual(bool(plans), expect_plan)
+            # il classificatore sa che i documenti sono già letti
+            cls = [u for c in m.calls if c[0] == "once" and "impegnativo" in c[1] for u in [c[2]]]
+            self.assertIn("documenti allegati già letti", cls[0])
+            if expect_plan:
+                worker = [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"] if "IL TUO PASSO" in u][0]
+                self.assertIn("MATERIALE DAI DOCUMENTI ALLEGATI", worker)
+                doc = text_of(ev, "R")
+                self.assertTrue(doc.startswith("# Titolo"))
+                self.assertIn("## Introduzione", doc)
+
+
+class DocumentPlanTest(unittest.TestCase):
+    def test_review_fixes_only_flagged_sections_and_keeps_order(self):
+        review = {"titolo": "Report", "problemi": [{"sezione": 2, "problema": "termine diverso", "correzione": "usa x"},
+                                                   {"sezione": 7, "problema": "fuori indice", "correzione": "ignora"}]}
+        fm = FakeModel(impegnativo=True, review=review, plan={"goal": "report", "tipo": "documento", "steps": [
+            {"title": "Ricerca", "brief": "b", "sezione": False}, {"title": "Intro", "brief": "b", "sezione": True},
+            {"title": "Metodo", "brief": "b", "sezione": True}, {"title": "Fine", "brief": "b", "sezione": True}]})
+        h, ev, m = make(ctx=8192, model=fm)
+        q = "Scrivimi un report tecnico lungo con introduzione, metodo e conclusioni sul filtro di Kalman, almeno duemila parole"
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "tools": ["plan"], "messages": [SYS, user(q)]})
+        self.assertNotIn("error", done)
+        start = next(p for k, p in ev if k == "tool_start")
+        self.assertEqual([s["title"] for s in start["plan"]][-2:], ["Controllo di coerenza", "Correzioni e montaggio"])
+        doc = text_of(ev, "R")
+        self.assertNotIn("## Ricerca", doc)                         # i passi preparatori non finiscono nel testo
+        self.assertLess(doc.index("## Intro"), doc.index("## Metodo"))
+        self.assertIn("Testo della sezione Metodo. (corretta)", doc)
+        self.assertNotIn("Testo della sezione Intro. (corretta)", doc)
+        self.assertNotIn("risposta finale", doc)                    # niente riscrittura del documento
+
+
+class StopTest(unittest.TestCase):
+    def test_stop_during_papers(self):
+        h, ev, m = make(ctx=8192)
+        a = h.docs.store("a.pdf", ["alpha " * 50] * 3)
+        b = h.docs.store("b.pdf", ["beta " * 50] * 3)
+        orig = m.stream
+
+        def stopping(hh, rid, body, st):
+            st["stop"] = True
+            return orig(hh, rid, body, st)
+        m.stream = stopping
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("Confronta", [a, b])],
+                                "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
+        self.assertTrue(done.get("stopped"))
+        self.assertEqual(next(p for k, p in ev if k == "tool_end")["code"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

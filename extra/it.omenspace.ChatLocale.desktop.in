@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Chat Locale
+Comment=Chat con modelli locali: Markdown, LaTeX, SVG, codice eseguibile
+Exec=/usr/bin/python3 CARTELLA/chat_locale.py
+Icon=CARTELLA/icon.svg
+Terminal=false
+Categories=Utility;
+Keywords=AI;LLM;Ollama;chat;gemma;
+StartupNotify=true
+StartupWMClass=it.omenspace.ChatLocale

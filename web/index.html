@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Chat Locale</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="vendor/hljs/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="vendor/hljs/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/hljs/highlight.min.js"></script>
+<script src="vendor/hljs/languages.min.js"></script>
+<script src="guide.js"></script>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand"><img src="../icon.svg" alt=""><span>Chat Locale</span></div>
+  <button id="new-chat" class="primary"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Nuova chat</span></button>
+  <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="chat-search" type="search" placeholder="Cerca nelle chat"></div>
+  <nav id="chat-list"></nav>
+  <div class="side-foot"><div id="engine-status" class="muted">Avvio del motore…</div>
+  <button id="open-guide" class="guide-btn" title="Istruzioni ed esempi per ogni funzione"><span class="gi">📖</span><span>Guida</span></button>
+  <button id="open-settings" title="Impostazioni"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Impostazioni</span></button></div>
+</aside>
+
+<aside id="pdfpane" hidden>
+  <div class="pdf-head">
+    <span id="pdf-name" class="art-title"></span>
+    <button data-pdf="prev" title="Pagina precedente">‹</button>
+    <span class="pdf-pg"><input id="pdf-page" type="number" min="1"> / <span id="pdf-total"></span></span>
+    <button data-pdf="next" title="Pagina successiva">›</button>
+    <button data-pdf="zout" title="Rimpicciolisci">−</button><button data-pdf="zin" title="Ingrandisci">+</button>
+    <button data-pdf="text" title="Mostra il testo della pagina (selezionabile, da copiare)">Testo</button>
+    <button data-pdf="close" title="Chiudi il PDF">✕</button>
+  </div>
+  <div id="pdf-pages"></div>
+  <div class="art-resize pdf-resize" title="Trascina per allargare o stringere"></div>
+</aside>
+
+<main>
+  <header>
+    <button id="toggle-sidebar" class="icon-btn" title="Mostra/nascondi barra laterale"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <select id="mode-select" title="Agente: un ruolo con le sue istruzioni e i suoi strumenti"></select>
+    <span class="sep"></span>
+    <label class="switch" title="Gemma può eseguire Python da sola (isolato, senza rete) per calcoli e verifiche">
+      <input type="checkbox" id="tools-toggle" checked><span class="ico" aria-hidden="true">🐍</span><span class="lbl">Python</span>
+    </label>
+    <label class="switch" title="Gemma può cercare nei tuoi appunti (cartelle scelte nelle Impostazioni)">
+      <input type="checkbox" id="notes-toggle" checked><span class="ico" aria-hidden="true">📚</span><span class="lbl">Appunti</span>
+    </label>
+    <label class="switch" title="Gemma può generare immagini sulla GPU (Z-Image Turbo, ~20 s per immagine)">
+      <input type="checkbox" id="images-toggle" checked><span class="ico" aria-hidden="true">🎨</span><span class="lbl">Immagini</span>
+    </label>
+    <label class="switch" title="Gemma può cercare su internet (DuckDuckGo) e leggere pagine web. Spento: tutto resta sul PC">
+      <input type="checkbox" id="web-toggle"><span class="ico" aria-hidden="true">🌐</span><span class="lbl">Internet</span>
+    </label>
+    <label class="switch" title="Gemma può farti domande con opzioni cliccabili, quando serve o quando glielo chiedi">
+      <input type="checkbox" id="ask-toggle" checked><span class="ico" aria-hidden="true">❓</span><span class="lbl">Domande</span>
+    </label>
+    <label class="switch" title="Compiti impegnativi: gemma li divide in un piano e svolge ogni passo con un assistente nuovo (contesto pulito), poi ti dà il risultato. Lo vedi avanzare passo per passo">
+      <input type="checkbox" id="plan-toggle" checked><span class="ico" aria-hidden="true">📋</span><span class="lbl">Piano</span>
+    </label>
+    <label class="switch" title="Modalità agente: gemma lavora sui file di una cartella (legge, modifica, esegue comandi), chiedendoti conferma prima di cambiare qualcosa">
+      <input type="checkbox" id="agent-toggle"><span class="ico" aria-hidden="true">🤖</span><span class="lbl">Agente</span>
+    </label>
+    <span id="chat-title" class="muted"></span>
+    <div id="ctx" title="Memoria della chat usata (contesto del modello)"><div class="bar"><div class="fill"></div></div><span class="label"></span></div>
+    <div class="export">
+      <button id="export-btn" title="Esporta la chat"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span class="txt">Esporta</span></button>
+      <div id="export-menu" hidden>
+        <button data-exp="md">Markdown (.md)</button>
+        <button data-exp="pdf">PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="guide" hidden>
+    <div class="guide-head"><h2>📖 Guida</h2><input id="guide-search" type="search" placeholder="Cerca nella guida…"><button id="guide-close" title="Torna alla chat (Esc)">✕ Chiudi</button></div>
+    <div class="guide-body"><nav id="guide-toc"></nav><div id="guide-content"></div></div>
+  </section>
+  <section id="messages">
+  </section>
+
+  <footer>
+    <div id="ask-panel" hidden></div>
+    <div id="approve-panel" hidden></div>
+    <div id="workdir-bar" hidden></div>
+    <div id="pdf-bar" hidden></div>
+    <div id="conv-bar" hidden><span class="conv-dot"></span><span id="conv-state">Ti ascolto…</span>
+      <small class="muted" id="conv-hint">parla quando vuoi; mentre gemma parla puoi interromperla parlando</small>
+      <button type="button" id="conv-end">■ Termina</button></div>
+    <div id="attachments"></div>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Scrivi un messaggio… (Invio per inviare, Maiusc+Invio per andare a capo)"></textarea>
+      <div class="composer-bar"><div class="cb-left">
+      <button id="attach" class="icon-btn" title="Allega immagini, PDF o file di testo"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
+      <input type="file" id="file-input" multiple hidden>
+      <button id="pdf-btn" class="icon-btn" title="Studia un PDF: aprilo accanto alla chat e fai domande sulla pagina che stai guardando">📄</button>
+      <button id="research-btn" class="icon-btn" title="Ricerca approfondita: il prossimo messaggio diventa una ricerca sul web con rapporto e fonti (2-4 minuti)">🔬</button>
+      <button id="conv-btn" class="icon-btn" title="Conversazione a voce a mani libere: parli, gemma risponde a voce, tu rispondi… (Ctrl+Maiusc+M)">🎙</button>
+      <button id="mic" class="icon-btn" title="Dettatura: clic per parlare, clic di nuovo per finire (Ctrl+M). Esc annulla."><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      </div><div class="cb-right">
+      <label class="switch think" title="Ragionamento esteso (thinking), se il modello lo supporta">
+        <input type="checkbox" id="think-toggle"><span class="ico" aria-hidden="true">💡</span><span class="lbl">Ragiona</span>
+      </label>
+      <select id="model-select" title="Modello (in fondo all'elenco: ⚙ Gestisci modelli…)"></select>
+      <button id="send" class="primary icon-btn" title="Invia"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div>
+    </div>
+  </footer>
+</main>
+
+<aside id="artifact" hidden>
+  <div class="art-resize" title="Trascina per allargare o stringere"></div>
+  <div class="art-head">
+    <span id="art-title" class="art-title"></span>
+    <div class="seg"><button data-art="view" class="on">Anteprima</button><button data-art="code">Codice</button></div>
+    <button data-art="reload" title="Riavvia">↻</button>
+    <button data-art="wide" title="Allarga / riduci">⇔</button>
+    <button data-art="save" title="Salva come file .html (si apre nel browser)">Salva</button>
+    <button data-art="close" title="Chiudi il pannello">✕</button>
+  </div>
+  <div class="art-body"><iframe id="art-frame" sandbox="allow-scripts allow-modals allow-pointer-lock"></iframe><pre id="art-code" hidden><code class="hljs"></code></pre></div>
+</aside>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Impostazioni</h2>
+    <div class="set-models"><div><b>Modelli e motore</b><div class="muted small">Scarica, cerca, elimina modelli; motore Ollama e aggiornamenti</div></div>
+      <button type="button" id="s-open-models">⚙ Gestisci modelli…</button></div>
+    <div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Prepara un archivio da mandare a qualcuno: solo il programma e l'installatore, senza le tue chat, i ricordi, le impostazioni e le chiavi. Va in Scaricati.</div></div>
+      <button type="button" id="s-share">⤴ Condividi</button></div>
+    <label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
+      <textarea id="s-system" rows="6"></textarea></label>
+    <div class="grid">
+      <label>Temperatura <input id="s-temperature" type="number" step="0.05" min="0" max="2"></label>
+      <label>Contesto (token) <input id="s-num_ctx" type="number" step="1024" min="2048"></label>
+      <label>Tieni il modello in memoria <input id="s-keep_alive" placeholder="5m, 30m, 0"></label>
+      <label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label>
+    </div>
+    <div class="mem-box"><b>Memoria</b> <small class="muted">(cose che gemma sa di te in tutte le chat)</small>
+      <div id="mem-list"></div>
+      <div class="mem-add"><input id="mem-input" placeholder="Es.: studio Ingegneria al PoliMi"><button type="button" id="mem-add">Aggiungi</button></div>
+    </div>
+    <label>Lingua della dettatura
+      <select id="s-dictation_lang"><option value="auto">Automatica (italiano o inglese)</option><option value="it">Italiano</option><option value="en">Inglese</option></select></label>
+    <div class="tts-box"><b>Voce che legge</b> <small class="muted">(🔊 Leggi e 🎙 conversazione)</small>
+      <label>Motore
+        <select id="s-tts_engine"><option value="piper">Piper: voce naturale</option><option value="espeak">espeak: voce robotica, leggerissima</option></select></label>
+      <label class="piper-only">Voce
+        <select id="s-piper_voice"></select></label>
+      <div class="piper-only tts-row"><span id="piper-status" class="muted"></span><button type="button" id="piper-dl">Scarica voce</button></div>
+      <label>Velocità <output id="o-tts_rate"></output> <input id="s-tts_rate" type="range" min="80" max="400" step="5"></label>
+      <label class="espeak-only">Tono <output id="o-tts_pitch"></output> <input id="s-tts_pitch" type="range" min="0" max="99"></label>
+      <label class="espeak-only">Timbro
+        <select id="s-tts_variant">
+          <option value="">Standard</option>
+          <optgroup label="Voci maschili"><option value="m1">Uomo 1</option><option value="m2">Uomo 2</option><option value="m3">Uomo 3</option><option value="m4">Uomo 4</option><option value="m7">Uomo grave</option><option value="Andrea">Andrea</option><option value="antonio">Antonio</option><option value="Marco">Marco</option><option value="Mario">Mario</option><option value="sandro">Sandro</option><option value="grandpa">Anziano</option></optgroup>
+          <optgroup label="Voci femminili"><option value="f1">Donna 1</option><option value="f2">Donna 2</option><option value="f3">Donna 3</option><option value="f4">Donna 4</option><option value="f5">Donna 5</option><option value="Alicia">Alicia</option><option value="linda">Linda</option><option value="grandma">Anziana</option></optgroup>
+          <optgroup label="Altro"><option value="klatt">Klatt (più morbida)</option><option value="whisper">Sussurro</option><option value="whisperf">Sussurro femminile</option><option value="robosoft">Robot</option></optgroup>
+        </select></label>
+      <div class="tts-row"><button type="button" id="tts-test">▶ Ascolta</button><button type="button" id="tts-reset">Valori iniziali</button></div>
+    </div>
+    <label>Interprete Python per ▶ <input id="s-python"></label>
+    <label>Cartelle degli appunti <small class="muted">(una per riga; PDF, Word, PowerPoint, Markdown, testo, codice, notebook)</small>
+      <textarea id="s-notes" rows="3"></textarea></label>
+    <div class="notes-row"><span id="notes-status" class="muted">—</span><button type="button" id="notes-reindex">Aggiorna indice</button></div>
+    <label>Indirizzo Ollama <input id="s-host"></label>
+    <label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
+      <input id="s-web_key" type="password" autocomplete="off"></label>
+    <menu>
+      <button value="cancel">Annulla</button>
+      <button id="s-save" value="save" class="primary">Salva</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="models-dlg">
+  <form method="dialog">
+    <h2>Modelli e motore</h2>
+    <div id="md-engine" class="md-engine"></div>
+    <div id="md-job" class="md-job" hidden></div>
+    <h3 class="md-h">Modelli sul PC</h3>
+    <div id="md-list" class="md-list"></div>
+    <h3 class="md-h">Trova e scarica un modello</h3>
+    <div class="md-search"><input id="md-q" type="search" placeholder="Cerca tra i modelli aperti: es. qwen, coder, llama, mistral, embedding…" autocomplete="off">
+      <div class="seg" id="md-src"><button type="button" data-src="all" class="on">Tutti</button><button type="button" data-src="ollama">Ollama</button><button type="button" data-src="hf" title="Modelli GGUF su Hugging Face">Hugging Face</button></div></div>
+    <p class="muted md-note" id="md-fitnote">Apri un modello per vederne le versioni: 🟢 sta tutto nella scheda video (veloce) · 🟡 in parte sul processore (più lento) · 🔴 troppo grande.</p>
+    <div id="md-results" class="md-results"></div>
+    <details class="md-more"><summary>Consigliati e nome esatto</summary>
+      <div id="md-sugg" class="md-sugg"></div>
+      <div class="md-pull"><input id="md-pull-name" placeholder="Nome esatto, es. qwen3:14b oppure hf.co/utente/modello:Q4_K_M" autocomplete="off"><button type="button" id="md-pull-btn" class="primary">Scarica</button></div>
+    </details>
+    <menu><button value="close">Chiudi</button></menu>
+  </form>
+</dialog>
+
+<dialog id="agents-dlg">
+  <form method="dialog">
+    <h2>Agenti</h2>
+    <p class="muted dlg-sub">Ogni agente è un ruolo: istruzioni sue e, se vuoi, gli strumenti che accende quando lo scegli.</p>
+    <div class="ag-wrap">
+      <div class="ag-list"><div id="ag-items"></div><button type="button" id="ag-new">＋ Nuovo agente</button></div>
+      <div class="ag-form">
+        <label>Nome <input id="ag-name" maxlength="40" placeholder="Es.: Tutor di Fisica"></label>
+        <label>Istruzioni <small class="muted">(come deve comportarsi: tono, metodo, cosa fare sempre o mai)</small>
+          <textarea id="ag-prompt" rows="9" placeholder="Es.: Spiega come a uno studente del primo anno, con esempi numerici, e alla fine proponi un esercizio."></textarea></label>
+        <label class="row-check"><input type="checkbox" id="ag-settools"> Quando lo scelgo, imposta questi strumenti</label>
+        <div class="ag-tools" id="ag-tools">
+          <label class="row-check"><input type="checkbox" data-t="tools-toggle"> 🐍 Python</label>
+          <label class="row-check"><input type="checkbox" data-t="notes-toggle"> 📚 Appunti</label>
+          <label class="row-check"><input type="checkbox" data-t="images-toggle"> 🎨 Immagini</label>
+          <label class="row-check"><input type="checkbox" data-t="web-toggle"> 🌐 Internet</label>
+          <label class="row-check"><input type="checkbox" data-t="ask-toggle"> ❓ Domande</label>
+          <label class="row-check"><input type="checkbox" data-t="agent-toggle"> 🤖 Agente sui file</label>
+          <label class="row-check"><input type="checkbox" data-t="think-toggle"> 💡 Ragiona</label>
+        </div>
+        <div class="ag-btns"><button type="button" id="ag-delete">Elimina</button><button type="button" id="ag-save" class="primary">Salva agente</button></div>
+      </div>
+    </div>
+    <menu><button value="close">Chiudi</button></menu>
+  </form>
+</dialog>
+
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

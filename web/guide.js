@@ -1,0 +1,195 @@
+/* Guida dentro l'app: una scheda per funzione, con istruzioni brevi ed esempi da provare con un clic.
+   Ogni esempio: { p: testo da scrivere, on: interruttori da accendere, agent: agente da scegliere }.
+   Si apre da "📖 Guida" nella barra laterale. */
+const GUIDE = [
+  { id: "start", icon: "👋", title: "Primi passi", text: `
+Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). gemma risponde mentre scrive; **■** la ferma.
+- Sotto la casella, a destra, scegli il **modello** (in fondo all'elenco *⚙ Gestisci modelli…*) e **💡 Ragiona**;
+  a sinistra ci sono 📎 allegati, 📄 PDF, 🔬 ricerca, 🎙 conversazione e 🎤 dettatura.
+- In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).
+- Gli **interruttori** in alto dicono cosa gemma può usare da sola: 🐍 Python, 📚 Appunti, 🎨 Immagini, 🌐 Internet, ❓ Domande, 🤖 Agente.
+- **Ctrl+N** apre una chat nuova; le chat sono nella barra laterale e si possono cercare e raggruppare.
+- Tutto gira sul tuo PC: nulla esce, tranne quando accendi 🌐 Internet.`,
+    ex: [{ p: "Ciao! Cosa sai fare? Rispondi con un elenco breve." }] },
+
+  { id: "math", icon: "∑", title: "Formule, tabelle e diagrammi", text: `
+gemma scrive le formule in LaTeX e l'app le disegna (\`$x^2$\` nel testo, \`$$...$$\` a parte). Anche tabelle,
+diagrammi **Mermaid** (flussi, sequenze, mappe) e disegni **SVG** vengono mostrati già pronti; il pulsante "Codice"
+mostra il sorgente.`,
+    ex: [{ p: "Scrivi la formula della trasformata di Fourier e spiega ogni simbolo." },
+      { p: "Fammi un diagramma Mermaid del ciclo di vita di un processo nel sistema operativo." },
+      { p: "Tabella di confronto tra metodo di Eulero, Runge-Kutta 4 e Verlet: ordine, stabilità, costo." }] },
+
+  { id: "code", icon: "✎", title: "Codice: modificare e confrontare", text: `
+Ogni blocco di codice ha **✎ Modifica**: scrivi dentro il riquadro (resta colorato). Tab = 4 spazi, Ctrl+Invio chiude
+ed esegue, Esc chiude. Alla prima modifica l'originale resta: **Modificata / Originale / Affiancate** (le righe cambiate
+sono evidenziate) e **↺ Ripristina**. Vale per ogni linguaggio: Python, C/C++, MATLAB, LaTeX, Markdown…
+Markdown e LaTeX hanno anche **Anteprima**, che si aggiorna mentre scrivi.`,
+    ex: [{ p: "Scrivimi un programma C++ che simula la caduta di un corpo con attrito, con g e massa come costanti in cima." },
+      { p: "Scrivi un breve documento LaTeX con titolo, una sezione e l'equazione di Schrödinger." }] },
+
+  { id: "run", icon: "▶", title: "Eseguire il codice", text: `
+**▶ Esegui** sui blocchi Python, bash, JavaScript, **C e C++**: l'output arriva in diretta e ■ lo ferma.
+- Grafici matplotlib (\`plt.show()\`) e immagini salvate compaiono sotto.
+- Se il programma legge da tastiera (\`cin\`, \`input()\`), sotto l'output c'è la casella ⌨.
+- C/C++ con finestra (SFML, SDL2, raylib, OpenGL): le librerie si collegano da sole.
+- Se va in errore, **🔧 Correggi** lo rimanda a gemma con il messaggio d'errore.`,
+    ex: [{ p: "Programma C++ che chiede due numeri all'utente e stampa il massimo comun divisore." },
+      { p: "Codice Python che disegna sin(x) e cos(x) tra 0 e 2π con matplotlib." }] },
+
+  { id: "python", icon: "🐍", title: "Python di gemma (calcoli)", text: `
+Con **🐍 Python** acceso gemma esegue codice da sola per fare i conti invece di farli a mente: algebra lineare,
+integrali numerici, statistiche, grafici. Gira isolato, senza rete e senza poter modificare i tuoi file. Ogni
+esecuzione è in un riquadro che puoi aprire.`,
+    ex: [{ p: "Calcola autovalori e autovettori della matrice [[2,1],[1,3]] e verifica il risultato.", on: ["tools-toggle"] },
+      { p: "Integra numericamente e^(-x^2) tra 0 e 3 e confronta con il valore esatto.", on: ["tools-toggle"] }] },
+
+  { id: "notes", icon: "📚", title: "Appunti", text: `
+Con **📚 Appunti** gemma cerca nei tuoi documenti (PDF, Word, PowerPoint, Markdown, codice) nelle cartelle scelte nelle
+**Impostazioni**, e cita file e **pagina**. La ricerca è doppia: per **parole** e per **significato** (embeddinggemma),
+quindi trova un brano anche se usa parole diverse dalla domanda ("smorzamento" ↔ "attrito viscoso").
+L'agente *Studio dagli appunti* cerca sempre lì prima di rispondere.`,
+    ex: [{ p: "Cosa dicono i miei appunti sulla trasformata di Laplace?", on: ["notes-toggle"] },
+      { p: "Dove nei miei appunti si parla di come un sistema perde energia nel tempo?", on: ["notes-toggle"] }] },
+
+  { id: "pdfstudy", icon: "📄", title: "Studiare un PDF", text: `
+**📄** accanto alla casella apre un PDF **a sinistra della chat**. Scorri le pagine: la domanda che scrivi riguarda la
+pagina che stai guardando (testo + immagine della pagina, così gemma vede anche formule e figure). Nella barra sopra
+la casella scegli se allegare la pagina; il chip 📄 sul tuo messaggio riporta a quella pagina.`,
+    ex: [{ p: "Spiegami questa pagina passo per passo, come a lezione." },
+      { p: "Fammi 3 domande d'esame su questa pagina, senza soluzioni." }] },
+
+  { id: "research", icon: "🔬", title: "Ricerca approfondita", text: `
+Premi **🔬** e scrivi la domanda: gemma fa un piano di 4-6 ricerche, legge fino a 10 pagine, prende appunti, cerca
+quello che manca e scrive un **rapporto con fonti numerate** [1], [2]… In 2-4 minuti. Vedi i passi mentre lavora.`,
+    ex: [{ p: "Stato dell'arte 2026 dei solutori numerici per equazioni differenziali stiff: metodi, librerie, confronto." }] },
+
+  { id: "panel", icon: "⧉", title: "App e simulazioni nel pannello", text: `
+Chiedi un'app, un gioco, una simulazione o un grafico interattivo: gemma scrive un file HTML e l'app lo apre
+**in un pannello accanto alla chat**, pronto da usare. **Codice** mostra il sorgente; se lo modifichi con ✎ il pannello
+si aggiorna; **Salva** lo salva come .html (si apre in qualsiasi browser). Ogni blocco HTML o SVG ha **⧉ Pannello**.`,
+    ex: [{ p: "Fammi una simulazione interattiva di un pendolo smorzato con cursori per lunghezza, smorzamento e angolo iniziale." },
+      { p: "Crea un quiz cliccabile di 5 domande sulle derivate, con punteggio finale." }] },
+
+  { id: "images", icon: "🎨", title: "Immagini", text: `
+Con **🎨 Immagini** gemma genera immagini sulla scheda video (circa 20 secondi). Puoi chiedere formato orizzontale o
+verticale; sotto l'immagine ci sono Salva e Apri. Le immagini allegate con 📎 invece gemma le **guarda** e le descrive.`,
+    ex: [{ p: "Genera un'immagine di un laboratorio di robotica futuristico, stile illustrazione, formato orizzontale.", on: ["images-toggle"] }] },
+
+  { id: "web", icon: "🌐", title: "Internet", text: `
+Con **🌐 Internet** gemma cerca sul web (Tavily, poi SearXNG sul PC, poi DuckDuckGo) e legge le pagine, citando le fonti.
+Spento, nulla esce dal PC.`,
+    ex: [{ p: "Qual è l'ultima versione di Fedora uscita e cosa porta di nuovo?", on: ["web-toggle"] }] },
+
+  { id: "ask", icon: "❓", title: "Domande con opzioni", text: `
+Con **❓ Domande** gemma può farti domande con opzioni cliccabili sopra la casella (tasti 1–5 per scegliere, o scrivi
+una risposta tua). Lo fa quando la risposta cambia il risultato, o quando le chiedi di interrogarti.`,
+    ex: [{ p: "Interrogami con 3 domande a scelta multipla sulle derivate, una alla volta.", on: ["ask-toggle"] }] },
+
+  { id: "agents", icon: "🎭", title: "Agenti (ruoli)", text: `
+Il menu accanto al modello sceglie l'**agente**: un ruolo con istruzioni sue (Tutor, Programmatore, Traduttore…) che
+può anche accendere da solo gli strumenti giusti. **⚙ Gestisci agenti…** (ultima voce) crea agenti tuoi o modifica
+quelli esistenti. Ogni chat ricorda il suo agente.`,
+    ex: [{ p: "Spiegami il teorema di Gauss per il campo elettrico.", agent: "tutor" }] },
+
+  { id: "agentmode", icon: "🤖", title: "Modalità agente sui file", text: `
+Con **🤖 Agente** gemma lavora su una **cartella** che scegli (📂 sopra la casella): esplora il progetto, modifica i
+file, compila e prova finché funziona. Leggere è libero; **prima di modificare un file o lanciare un comando ti chiede
+conferma** mostrando la modifica in verde/rosso. "Consenti sempre in questa chat" evita di chiedere ogni volta,
+**↺ Annulla** rimette un file com'era. Fuori dalla cartella non può toccare nulla.`,
+    ex: [{ p: "Guarda il progetto in questa cartella e dimmi in 5 righe cosa fa e come si avvia.", on: ["agent-toggle"] },
+      { p: "Crea un file prova.cpp che stampa i numeri primi fino a 100, compilalo ed eseguilo.", on: ["agent-toggle"] }] },
+
+  { id: "memory", icon: "🧠", title: "Memoria", text: `
+gemma ricorda fatti stabili su di te in tutte le chat (corso di studi, preferenze, progetti). Puoi dirle "ricorda
+che…", oppure gestirli in **Impostazioni → Memoria**.`,
+    ex: [{ p: "Ricorda che studio Ingegneria e preferisco spiegazioni con esempi numerici." }] },
+
+  { id: "msg", icon: "⇄", title: "Sotto ogni messaggio", text: `
+- **Copia**, **Rigenera** (nuova risposta), **⇄ Confronta** (la stessa domanda a un altro modello, affiancata).
+- **🔊 Leggi** legge la risposta ad alta voce (Piper, voce naturale, oppure espeak): voce e velocità in Impostazioni → *Voce che legge*.
+- Sui tuoi messaggi: **Modifica** e rimanda.`, ex: [] },
+
+  { id: "voice", icon: "🎤", title: "Dettatura", text: `
+🎤 accanto alla casella (o **Ctrl+M**): parli, clic di nuovo, e il testo viene scritto, in italiano o inglese
+(Whisper large-v3-turbo, sul PC, circa 2 s). Esc annulla.`, ex: [] },
+
+  { id: "conv", icon: "🎙", title: "Conversazione a voce", text: `
+**🎙** (o **Ctrl+Maiusc+M**) e parli senza toccare nulla: l'app capisce da sola quando hai finito, gemma risponde
+**a voce** (Piper, voce naturale) mentre scrive, poi ti riascolta. Puoi **interromperla parlando**. In questa
+modalità gemma risponde breve e parlato; la chat resta scritta come sempre. **■ Termina** nella barra blu.
+Consiglio: con le casse alte usa le cuffie, così la sua voce non viene scambiata per la tua.
+La voce si sceglie in Impostazioni → *Voce che legge* (Paola, Riccardo, voci inglesi; si scaricano lì).`,
+    ex: [{ p: "Facciamo un ripasso a voce di termodinamica: fammi una domanda alla volta e correggimi." }] },
+
+  { id: "models", icon: "⬇", title: "Modelli e motore", text: `
+Nel menu dei modelli, **⚙ Gestisci modelli…**: vedi i modelli installati (spazio, quale è in memoria video),
+li elimini, liberi la memoria video. **Trova e scarica** cerca tra tutti i modelli aperti, nella libreria di Ollama
+e su **Hugging Face** (GGUF): apri un risultato e vedi le versioni con peso e memoria che serve. 🟢 sta tutto nella
+scheda video, 🟡 in parte sul processore (più lento), 🔴 troppo grande. La versione **consigliata** è la migliore che
+sta nella tua scheda; **Scarica** con un clic, con barra di avanzamento. **Rendi indipendente da Alpaca** copia il motore e sposta i modelli nella cartella dell'app:
+poi Alpaca si può disinstallare. **Controlla aggiornamenti** scarica l'ultima versione di Ollama da GitHub.`, ex: [] },
+
+  { id: "files", icon: "📎", title: "Allegati", text: `
+📎, trascina o incolla: **immagini** (gemma le guarda), **PDF** (testo, o pagine come immagini se è scansionato),
+file di testo e codice.`, ex: [] },
+
+  { id: "chats", icon: "🗂", title: "Chat, categorie ed esportazione", text: `
+Nella barra laterale: cerca nelle chat, **＋ Nuova categoria**, trascina una chat in una categoria o usa 📁. 🗑 manda
+una chat nel cestino. **⤓ Esporta** in alto salva la chat in Markdown o PDF, con formule e immagini.`, ex: [] },
+
+  { id: "keys", icon: "⌨", title: "Scorciatoie e zoom", text: `
+| Tasti | Effetto |
+|---|---|
+| Invio / Maiusc+Invio | invia / a capo |
+| Ctrl+N | nuova chat |
+| Ctrl+M | dettatura |
+| Ctrl+Maiusc+M | conversazione a voce |
+| Esc | ferma la risposta |
+| Ctrl + rotellina, Ctrl + +/− | ingrandisce solo la chat |
+| Ctrl+0 | zoom al 100% |`, ex: [] },
+
+  { id: "bigdoc", icon: "📄", title: "PDF grandi e più paper insieme", text: `
+Allega pure un PDF o un file di testo più grande della memoria di gemma (un libro, un manuale, una tesi): l'app se ne accorge
+subito (sul chip compare «N pag. · a parti») e, quando invii la domanda, gemma lo **legge a parti**: un assistente nuovo
+per ogni gruppo di pagine prende appunti su cosa contiene e su cosa serve per la tua domanda, poi gemma risponde
+**citando le pagine**. Nel riquadro 📄 vedi le parti avanzare.
+
+Gli appunti restano come **mappa del documento**: alle domande successive gemma non rilegge tutto, cerca nel documento
+e rilegge solo le pagine che servono. Un manuale di 314 pagine si legge in circa 8 minuti; poi le risposte sono normali.
+
+**Più paper insieme (📚):** allega più PDF nello stesso messaggio. Se insieme non stanno nella memoria, ogni documento lo
+legge un assistente a parte e compila una **scheda** uguale per tutti (metodo, dati, risultati con i numeri, limiti, con le
+pagine); poi gemma li **classifica** in categorie, fa una **tabella di confronto** e segna dove concordano o sono in
+contrasto. Chiedi anche un **report**: viene scritto a sezioni con le citazioni e controllato alla fine.`,
+    ex: [] },
+
+  { id: "plan", icon: "📋", title: "Compiti impegnativi (piano)", text: `
+Con **📋 Piano** acceso (in alto), quando chiedi un lavoro con più parti (uno studio, una relazione, un progetto di
+codice, un'analisi in più fasi) gemma prima **scrive un piano** di 2-8 passi, poi **svolge ogni passo con un assistente
+nuovo** che ha il contesto pulito, gli stessi strumenti e istruzioni dettagliate (più i risultati dei passi prima), e alla
+fine ti scrive **la risposta completa**. Tutto in automatico: nel riquadro vedi i passi avanzare (○ da fare, ✱ in corso,
+✓ fatto) e aprendo un passo leggi cosa ha fatto. ■ ferma tutto. Le domande semplici ricevono la solita risposta diretta.
+
+**Testi lunghi (report, relazioni, tesine):** ogni passo scrive una sezione; poi un **revisore** legge tutto e cerca
+contraddizioni, ripetizioni, termini o simboli diversi tra le sezioni, salti e richieste mancanti; le sezioni con problemi
+vengono corrette e il documento viene montato e mostrato intero.`,
+    ex: [{ p: "Fammi uno studio completo sul pendolo semplice smorzato: (1) equazione del moto e soluzione per piccole oscillazioni, (2) periodo e tempo di dimezzamento con Python per L=1.2 m e b=0.15 1/s, (3) confronto tra lineare e non lineare per 60 gradi, (4) conclusioni.", on: ["plan-toggle", "tools-toggle"] }] },
+
+  { id: "compact", icon: "📝", title: "Memoria della chat e compattazione", text: `
+La barretta in alto a destra mostra quanta **memoria della chat** (contesto) è usata. Quando passa l'**80%**, appena
+finisce la risposta in corso (anche un lungo lavoro dell'agente: mai a metà), gemma **compatta**: i messaggi vecchi
+in mezzo diventano un riassunto di lavoro (obiettivo, dati, decisioni, codice, formule, stato, tue preferenze), mentre
+la tua **richiesta iniziale** e gli **ultimi messaggi** restano interi. **In chat vedi tutto come prima**: una riga "📝 Conversazione compattata qui" segna il punto, e cliccandola
+leggi il riassunto o lo annulli. Clic sulla barretta = **compatta ora**. Se scrivi mentre compatta, il messaggio parte da solo
+appena ha finito (10-30 secondi).`, ex: [] },
+
+  { id: "share", icon: "⤴", title: "Condividere l'app", text: `
+Impostazioni → **⤴ Condividi** prepara in Scaricati un archivio (circa 50 MB) con solo il programma e l'installatore:
+**niente chat, ricordi, impostazioni o chiavi**. Chi lo riceve (serve Linux, Fedora o Ubuntu recente) lo estrae e lancia
+\`./installa.sh\`: installa tutto, sceglie il modello giusto per la sua scheda video e mette Chat Locale nel menu.`, ex: [] },
+
+  { id: "settings", icon: "⚙", title: "Impostazioni", text: `
+Prompt di sistema, temperatura, lunghezza del contesto, cartelle degli appunti, voce che legge, lingua della
+dettatura, chiave per la ricerca web, timeout del codice, indirizzo del motore.`, ex: [] },
+];

@@ -1,0 +1,17 @@
+# SearXNG per Chat Locale: solo su questo PC (127.0.0.1:8888), risultati anche in JSON per l'app.
+use_default_settings: true
+general:
+  instance_name: "Chat Locale"
+search:
+  safe_search: 0
+  default_lang: "auto"
+  formats:
+    - html
+    - json
+server:
+  secret_key: "CAMBIAMI"  # metti una chiave casuale: openssl rand -hex 32
+  limiter: false
+  image_proxy: false
+  public_instance: false
+ui:
+  default_locale: "it"
