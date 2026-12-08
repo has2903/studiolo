@@ -27,7 +27,7 @@ elif command -v apt-get >/dev/null; then
   sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 poppler-utils bubblewrap \
     espeak-ng tesseract-ocr tesseract-ocr-ita pipewire-bin curl tar zstd bzip2 g++ python3-numpy python3-matplotlib
 else
-  echo "   Distribuzione non riconosciuta: installa a mano i pacchetti elencati nel README (parte 5)."
+  echo "   Distribuzione non riconosciuta: installa a mano i pacchetti elencati in README.it.md (parte 5)."
 fi
 ok "pacchetti"
 
