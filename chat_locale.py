@@ -444,7 +444,7 @@ class Window(Adw.ApplicationWindow):
 
         def work():
             ok, text = self.engine.ensure()
-            self.send("engine", ok=ok, text=text)
+            self.send("engine", ok=ok, text=self._engine_text(text))
             if ok:
                 self.do_models({})
         threading.Thread(target=work, daemon=True).start()
@@ -554,7 +554,7 @@ class Window(Adw.ApplicationWindow):
         self.engine.stop()
         self.engine.stop_foreign()
         ok, text = self.engine.ensure()
-        self.send("engine", ok=ok, text=text)
+        self.send("engine", ok=ok, text=self._engine_text(text))
         if ok:
             self.do_models({})
 
@@ -634,7 +634,7 @@ class Window(Adw.ApplicationWindow):
 
     def do_engine_standalone(self, msg):
         def log(t, *_):
-            self.send("engine_job", text=t)
+            self.send("engine_job", text=self._engine_text(t))
 
         def work():
             try:
@@ -644,7 +644,7 @@ class Window(Adw.ApplicationWindow):
                 self._restart_engine(log)
                 self.send("engine_job", text=self.ui("Fatto: Chat Locale ora usa il suo motore e i suoi modelli, senza Alpaca."), done=True)
             except Exception as e:
-                self.send("engine_job", text=f"Non riuscito: {e}", done=True, error=True)
+                self.send("engine_job", text=self._engine_text(f"Non riuscito: {e}"), done=True, error=True)
             self.do_models_info({})
         threading.Thread(target=work, daemon=True).start()
 
@@ -663,7 +663,7 @@ class Window(Adw.ApplicationWindow):
         self.engine_job_stop = False
 
         def log(t, done=0, total=0):
-            self.send("engine_job", text=t, done_bytes=done, total=total)
+            self.send("engine_job", text=self._engine_text(t), done_bytes=done, total=total)
 
         def work():
             try:
@@ -676,7 +676,7 @@ class Window(Adw.ApplicationWindow):
                 self._restart_engine(log)
                 self.send("engine_job", text=self.ui("Motore aggiornato a Ollama {tag}.", tag=tag), done=True)
             except Exception as e:
-                self.send("engine_job", text=self.ui("Aggiornamento non riuscito: {e}", e=e), done=True, error=True)
+                self.send("engine_job", text=self._engine_text(self.ui("Aggiornamento non riuscito: {e}", e=e)), done=True, error=True)
             self.do_models_info({})
         threading.Thread(target=work, daemon=True).start()
 
@@ -2329,6 +2329,27 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
     @staticmethod
     def _head_re(name):
         return "(?:" + "|".join(re.escape(x) for x in (name, Window.HEADS_EN.get(name, name))) + ")"
+
+    ENGINE_EN = [(" (già attivo)", " (already running)"), (" avviato", " started"), (" · Alpaca chiusa", " · Alpaca closed"),
+                 ("Motore Ollama non trovato:", "Ollama engine not found:"),
+                 ("Ollama si è chiuso subito: vedi data/ollama.log", "Ollama exited right away: see data/ollama.log"),
+                 ("Riavvio il motore…", "Restarting the engine…"),
+                 ("motore di partenza non trovato: usa \"Aggiorna motore\" per scaricarlo",
+                  "starting engine not found: use \"Update engine\" to download it"),
+                 ("Copio il motore nella cartella dell'app…", "Copying the engine into the app folder…"),
+                 ("La cartella dei modelli dell'app esiste già: la uso così com'è.", "The app's model folder already exists: using it as is."),
+                 ("Sposto i modelli nella cartella dell'app…", "Moving the models into the app folder…"),
+                 ("Scarico il motore…", "Downloading the engine…"), ("Estraggo…", "Extracting…"), ("annullato", "cancelled"),
+                 ("archivio inatteso: manca bin/ollama", "unexpected archive: bin/ollama is missing"),
+                 ("nessun pacchetto Linux nell'ultima versione", "no Linux package in the latest release"),
+                 ("Non riuscito: ", "Failed: ")]
+
+    def _engine_text(self, text):
+        """Lo stato del motore (scritto da Engine, che non conosce la lingua) nella lingua dell'interfaccia."""
+        if self.settings.get("ui_lang") == "en":
+            for it, en in self.ENGINE_EN:
+                text = text.replace(it, en)
+        return text
 
     LANG_NOTE = "\n\nWrite your output in English, unless the user's request is clearly in another language. Keep any required section headings exactly as given. Write page citations as (p. N), not (pag. N)."
 

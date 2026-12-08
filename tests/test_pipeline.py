@@ -164,6 +164,13 @@ class EnglishTest(unittest.TestCase):
         h.settings["ui_lang"] = "it"
         self.assertEqual(h.ui("Studio di {n} documenti", n=3), "Studio di 3 documenti")
 
+    def test_engine_status_in_english(self):
+        h, _, _ = make()
+        h.settings["ui_lang"] = "en"
+        self.assertEqual(h._engine_text("Ollama 0.13.1 (già attivo) · Alpaca chiusa"), "Ollama 0.13.1 (already running) · Alpaca closed")
+        h.settings["ui_lang"] = "it"
+        self.assertEqual(h._engine_text("Ollama 0.13.1 avviato"), "Ollama 0.13.1 avviato")
+
     def test_english_cards_and_overview(self):
         class EnglishCards(FakeModel):
             def stream(self, h, rid, body, st):
