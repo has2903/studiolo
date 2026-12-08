@@ -1,11 +1,14 @@
 [Desktop Entry]
 Type=Application
 Name=Studiolo
-Comment=Chat con modelli locali: Markdown, LaTeX, SVG, codice eseguibile
+GenericName=Local AI chat
+GenericName[it]=Chat con IA locale
+Comment=Private AI study room: chat with local LLMs, read and compare your PDFs, offline
+Comment[it]=Studiolo privato: chat con IA locale, lettura e confronto di PDF, senza internet
 Exec=/usr/bin/python3 CARTELLA/studiolo.py
 Icon=CARTELLA/icon.svg
 Terminal=false
-Categories=Utility;
-Keywords=AI;LLM;Ollama;chat;gemma;
+Categories=Office;Education;Utility;
+Keywords=AI;LLM;Ollama;chat;gemma;PDF;paper;offline;local;private;assistant;
 StartupNotify=true
 StartupWMClass=io.github.has2903.Studiolo
