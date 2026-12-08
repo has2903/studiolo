@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # macOS Intel per le prove della logica: le macchine Apple silicon di GitHub sono spesso esaurite
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -34,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -66,7 +67,7 @@ jobs:
         run: hdiutil create -volname Studiolo -srcfolder dist/Studiolo.app -ov -format UDZO Studiolo-macos.dmg
       - uses: actions/upload-artifact@v7
         with:
-          name: Studiolo-${{ runner.os }}
+          name: Studiolo-${{ matrix.os }}
           path: |
             Studiolo-windows.zip
             Studiolo-macos.dmg
