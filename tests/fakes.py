@@ -30,6 +30,7 @@ class FakeModel:
         self.calls = []
         self.impegnativo, self.plan_json, self.ricerche, self.nomi = impegnativo, plan, list(ricerche), list(nomi)
         self.review = review or {"titolo": "Titolo", "problemi": []}
+        self.premesse = {"documenti": []}
 
     def stream(self, h, rid, body, st):
         u = body["messages"][-1]["content"]
@@ -58,6 +59,8 @@ class FakeModel:
             return json.dumps({"ricerche": self.ricerche})
         if '"nomi"' in s:
             return json.dumps({"nomi": self.nomi})
+        if "coerente" in s:
+            return json.dumps(self.premesse)
         if "categorie" in s:
             return json.dumps({"categorie": [{"nome": "Quantizzazione", "descrizione": "pochi bit"}],
                                "documenti": [{"n": 1, "citazione": "a", "metodo": "m | x", "dati": "C4", "risultato": "ok",

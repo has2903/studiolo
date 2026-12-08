@@ -162,3 +162,31 @@ class EnglishTest(unittest.TestCase):
         self.assertTrue(cards and all("Write your output in English" in u for u in cards))
         h.settings["ui_lang"] = "it"
         self.assertEqual(h.ui("Studio di {n} documenti", n=3), "Studio di 3 documenti")
+
+
+class PremiseTest(unittest.TestCase):
+    def _ask(self, premesse):
+        fm = FakeModel(ricerche=["events"], nomi=[])
+        fm.premesse = {"documenti": premesse}
+        h, ev, m = make(ctx=8192, model=fm)
+        a = h.docs.store("kambale.pdf", ["event camera pseudo-frames", "x"])
+        b = h.docs.store("lunghi.pdf", ["EuroSAT RGB images", "SNN"])
+        h.docs.save(a["id"], card="## Citazione breve\nKambale 2022\n## Dati e setup\nevent camera")
+        h.docs.save(b["id"], card="## Citazione breve\nLunghi 2023\n## Dati e setup\nEuroSAT RGB (pag. 6)")
+        run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("q1"), {"role": "assistant", "content": "a1"},
+                                                                 user("Quale dei due sfrutta meglio il sensore a eventi?")],
+                         "docs": [{**a, "fresh": False}, {**b, "fresh": False}]})
+        return [u for kind, rid, u in [c for c in m.calls if c[0] == "stream"]][-1], m
+
+    def test_wrong_premise_is_flagged_last(self):
+        u, m = self._ask([{"documento": "lunghi.pdf", "secondo_la_scheda": "EuroSAT", "la_domanda_presume": "usa il sensore",
+                           "coerente": False, "correzione": "Lunghi usa immagini EuroSAT, non un sensore a eventi (pag. 6)."}])
+        self.assertTrue(any(c[0] == "once" and "coerente" in c[1] and "EuroSAT RGB" in c[2] for c in m.calls))
+        self.assertIn("PREMESSA SBAGLIATA", u)
+        self.assertIn("non un sensore a eventi", u)
+        self.assertGreater(u.rindex("PREMESSA SBAGLIATA"), u.rindex("Sono estratti brevi"))
+
+    def test_consistent_premises_add_nothing(self):
+        u, _ = self._ask([{"documento": "kambale.pdf", "secondo_la_scheda": "event camera", "la_domanda_presume": "usa il sensore",
+                           "coerente": True, "correzione": ""}])
+        self.assertNotIn("PREMESSA SBAGLIATA", u)

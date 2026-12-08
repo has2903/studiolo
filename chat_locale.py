@@ -1792,7 +1792,11 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
                 ". Per i dettagli usa search_document (" + ("senza document cerca in tutti" if many else "ricerca per parole") +
                 ") e read_document_pages, e cita il documento e le pagine (pag. N). Quando la domanda riguarda più "
                 "documenti, confrontali esplicitamente. Schede e mappe sono riassunti e non contengono tutto: prima di "
-                "dire che qualcosa NON c'è o che compare in un solo documento, verificalo con search_document.\n\n" +
+                "dire che qualcosa NON c'è o che compare in un solo documento, verificalo con search_document. "
+                "Controlla anche le PREMESSE della domanda: se dà per scontato qualcosa che i documenti non dicono o "
+                "contraddicono (un metodo, un tipo di dati, un risultato attribuito al documento sbagliato), dillo subito "
+                "e correggilo prima di rispondere, invece di ragionare su una premessa falsa. Le pagine da citare sono "
+                "quelle del PDF indicate negli estratti (pag. N), non i numeri stampati sulla pagina.\n\n" +
                 "\n\n".join(blocks))
         if msgs and msgs[0].get("role") == "system":
             msgs[0] = {**msgs[0], "content": msgs[0].get("content", "") + note}
@@ -1881,11 +1885,50 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         if len(docs_) > 1 and shared:
             text += ("\n\nALTRI NOMI PROPRI E SIGLE PRESENTI IN PIÙ DOCUMENTI (elenco automatico, comprende anche autori citati):\n" +
                      "; ".join(f"{w} ({', '.join(label.get(x, x) for x in seen[w])})" for w in shared[:120]))
+        premise = self._premise_check(body["model"], st, question, docs_, text) if len(docs_) > 1 and not st["stop"] else ""
         text += "\n\nSono estratti brevi: per il testo completo usa read_document_pages. Cita documento e pagina."
+        text += premise     # in fondo, dove il modello lo legge per ultimo
         call = {"function": {"name": "search_document", "arguments": {"query": " · ".join(qs)}}}
         body["messages"].append({"role": "assistant", "content": "", "tool_calls": [call]})
         body["messages"].append({"role": "tool", "tool_name": "search_document", "content": text})
         st["docs_read"] = True
+
+    PREMISE_SCHEMA = {"type": "object", "required": ["documenti"], "properties": {"documenti": {
+        "type": "array", "maxItems": 8, "items": {"type": "object",
+                                                  "required": ["documento", "secondo_la_scheda", "la_domanda_presume", "coerente", "correzione"],
+                                                  "properties": {"documento": {"type": "string"},
+                                                                 "secondo_la_scheda": {"type": "string"},
+                                                                 "la_domanda_presume": {"type": "string"},
+                                                                 "coerente": {"type": "boolean"},
+                                                                 "correzione": {"type": "string"}}}}}}
+
+    def _premise_check(self, model, st, question, docs_, extracts):
+        """Le domande di confronto spesso danno per scontato qualcosa su un documento ("X sfrutta il sensore a eventi").
+        Il modello tende a ragionarci sopra anche se è falso. Qui, documento per documento, si mette accanto ciò che dice
+        la scheda (dati, metodo) e ciò che la domanda presume, e si segnalano solo le contraddizioni."""
+        fields = ("Citazione breve", "Tipo", "Obiettivo", "Metodo", "Dati e setup")
+        cards = "\n\n".join(f"«{d['name']}»:\n" + "\n".join(f"{f}: {self._card_field(d.get('card', ''), f)[:500]}" for f in fields)
+                             for d in docs_ if d.get("card"))
+        if not cards:
+            return ""
+        try:
+            res = json.loads(self._llm_once(model, [{"role": "user", "content":
+                f"DOMANDA DELL'UTENTE:\n{question[:2000]}\n\nSCHEDE DEI DOCUMENTI:\n{cards}\n\n"
+                "Per ogni documento che la domanda nomina o a cui si riferisce: scrivi in breve su quali dati lavora e che "
+                "metodo usa SECONDO LA SCHEDA; poi cosa la domanda PRESUME su quel documento, anche implicitamente (per "
+                "esempio: chiedere quale di due lavori sfrutta meglio un sensore presume che entrambi elaborino i dati di "
+                "quel sensore). coerente=false solo se la scheda contraddice o non sostiene quella presunzione; le cose che la "
+                "domanda chiede di spiegare o confrontare non sono presunzioni. Se coerente=false, scrivi la correzione con la pagina."}],
+                st, self.PREMISE_SCHEMA) or "{}").get("documenti") or []
+        except Exception:
+            return ""
+        bad = [p for p in res if p.get("coerente") is False and str(p.get("correzione", "")).strip()]
+        if not bad:
+            return ""
+        return ("\n\nATTENZIONE: LA DOMANDA CONTIENE UNA PREMESSA SBAGLIATA (controllata sulle schede).\n" +
+                "\n".join(f"- {p['correzione']}" for p in bad) +
+                "\nLa tua risposta DEVE iniziare con una frase che lo dice all'utente e corregge la premessa; poi rispondi "
+                "sulla base di ciò che i documenti dicono davvero, senza ragionare come se la premessa fosse vera.")
 
     def _doc_wbody(self, body, num_predict=1800):
         return {"model": body["model"], "stream": True, "think": False, "keep_alive": body.get("keep_alive", "5m"),
