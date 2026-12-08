@@ -467,5 +467,21 @@
  "❓ Domande": "❓ Questions",
  "🤖 Agente sui file": "🤖 File agent",
  "💡 Ragiona": "💡 Think",
- "Salva agente": "Save agent"
+ "Salva agente": "Save agent",
+ "Riassunto con le pagine": "Summary with pages",
+ "Riassumi il documento: obiettivo, metodo, risultati con i numeri e limiti. Indica la pagina di ogni punto.": "Summarize the document: goal, method, results with the numbers, and limitations. Give the page for each point.",
+ "Risultati principali": "Main results",
+ "Quali sono i 5 risultati principali? Per ognuno cita la frase esatta e la pagina.": "What are the 5 main results? For each one, quote the exact sentence and give the page.",
+ "Limiti dichiarati": "Stated limitations",
+ "Quali limiti dichiarano gli autori? Cita le frasi con la pagina e non aggiungere limiti tuoi.": "Which limitations do the authors state? Quote the sentences with the page and don't add limitations of your own.",
+ "Confronto documento per documento": "Compare document by document",
+ "Per ogni documento: metodo, dati e risultato principale con i numeri e la pagina. Poi una tabella di confronto.": "For each document: method, data and main result with the numbers and the page. Then a comparison table.",
+ "Accordi e disaccordi con le prove": "Agreements and disagreements, with evidence",
+ "Su cosa concordano e su cosa divergono? Per ogni punto cita la frase esatta di ciascun documento con la pagina; se un documento non ne parla, scrivilo.": "Where do they agree and where do they differ? For each point, quote the exact sentence from each document with the page; if a document doesn't discuss it, say so.",
+ "Lo stesso aspetto in ogni documento": "The same aspect in each document",
+ "Come affronta ciascun documento [l'aspetto che ti interessa]? Rispondi documento per documento con le pagine, senza generalizzare.": "How does each document handle [the aspect you care about]? Answer document by document with the pages, without generalizing.",
+ "✓ Verifica la risposta": "✓ Check the answer",
+ "Controlla la tua ultima risposta: per ogni frase che parla di più documenti (entrambi, tutti, nessuno, a differenza di) cita il passaggio esatto di ciascuno con la pagina. Correggi o togli quello che non trovi.": "Check your last answer: for every sentence about more than one document (both, all, none, unlike), quote the exact passage from each with the page. Correct or remove whatever you can't find.",
+ "Dove lo dice?": "Where does it say that?",
+ "Dove lo dice esattamente? Citami la frase del documento con la pagina.": "Where exactly does it say that? Quote me the sentence from the document with the page."
 };

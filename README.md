@@ -16,6 +16,25 @@ runs code in a sandbox, searches your notes and the web, generates images and ta
 
 The interface is available in **English and Italian** (Settings → Interface language).
 
+![Studiolo studying four open-access papers on LLM quantization and answering a follow-up question](docs/demo.gif)
+
+*Real run, sped up (the study takes about 8 minutes on a laptop RTX 5070 Ti, 12 GB): gemma4:26b reads four CC-BY papers
+([2310.10944](https://arxiv.org/abs/2310.10944), [2407.03211](https://arxiv.org/abs/2407.03211),
+[2505.08620](https://arxiv.org/abs/2505.08620), [2506.05664](https://arxiv.org/abs/2506.05664)), fills a card for each,
+compares them and answers with page citations. The answers are unedited.*
+
+## Getting reliable answers from documents
+
+A local model reports the **numbers and facts of a single document** well: they come from the cards and the pages it
+rereads. Mistakes cluster in **generalizations across documents** ("both", "all", "none"). So:
+
+- ask for evidence: *"quote the exact sentence and the page"*;
+- ask document by document and compare yourself, rather than *"what do they have in common?"*;
+- one question at a time; turn on 💡 Think for comparisons;
+- after an answer, **✓ Check the answer** (above the input box) makes gemma recheck its cross-document claims.
+
+When you attach documents, example questions written this way appear above the input box. The Guide (📖) has more.
+
 ## Features
 
 **Chat and rendering**

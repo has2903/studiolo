@@ -259,6 +259,16 @@ Se allo stesso messaggio vanno a parti **due o più documenti**:
 Le schede restano salvate nei documenti: alle domande dopo vanno nel prompt di sistema e `search_document` senza
 `document` cerca in tutti i documenti della chat. Codice: `_papers_read`, `_overview_md` in `studiolo.py`.
 
+### Domande sui documenti: risposte affidabili (🎯)
+Un modello locale riporta bene **numeri e fatti di un singolo documento**; gli errori stanno soprattutto nelle
+**generalizzazioni tra più documenti** («entrambi», «tutti», «nessuno»). Quindi:
+- chiedi la prova: *«cita la frase esatta e la pagina»*;
+- chiedi documento per documento e fai tu il confronto, invece di *«cosa hanno in comune?»*;
+- una domanda per volta, e 💡 Ragiona acceso per i confronti;
+- dopo la risposta, **✓ Verifica la risposta** (sopra la casella) le fa ricontrollare le frasi su più documenti.
+
+Quando alleghi dei documenti, sopra la casella compaiono domande di esempio scritte così (`DOC_PROMPTS` in `web/app.js`).
+
 ### Memoria della chat e compattazione (📝)
 La barretta in alto a destra è il contesto usato. Quando supera l'**80%**, **alla fine della risposta in corso** (mai a
 metà di un compito, anche lungo), l'app compatta la chat:

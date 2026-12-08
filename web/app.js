@@ -451,6 +451,7 @@ function renderChat() {
   $("#mode-select").value = allAgents()[chat?.mode] ? chat.mode : "generale";
   renderWorkdir();
   updateCtx();
+  if (typeof renderDocPrompts === "function") renderDocPrompts();
   if (!chat || !chat.messages.length) {
     messagesEl.innerHTML = emptyHtml();
     renderChatList();
@@ -1072,6 +1073,7 @@ function handleBackend(msg) {
       if (msg.stats?.prompt_eval_count) state.chat.ctx_used = msg.stats.prompt_eval_count + (msg.stats.eval_count || 0);
       const pct = updateCtx(true);
       saveChat();
+      renderDocPrompts();
       // il compito è finito: se la memoria ha passato la soglia, si compatta adesso (mai a metà di una risposta)
       if (!s.alt && pct >= COMPACT_AT && state.settings.compact_auto !== false) compactChat(false);
       break;
@@ -1682,7 +1684,53 @@ function renderChatList() {
 
 /* allegati */
 const DOC_LINE_RE = /\n\n📄 \*\*[^\n]*\*\* — (?:documento grande \(\d+ pagine\): letto a parti|large document \(\d+ pages\): read in parts)/g;
+// Domande di esempio per i documenti: precise, documento per documento, con la prova (frase e pagina).
+// Sono quelle che danno risposte affidabili: gli errori stanno quasi sempre nelle generalizzazioni tra più documenti.
+const DOC_PROMPTS = {
+  one: [
+    [tr("Riassunto con le pagine"), tr("Riassumi il documento: obiettivo, metodo, risultati con i numeri e limiti. Indica la pagina di ogni punto.")],
+    [tr("Risultati principali"), tr("Quali sono i 5 risultati principali? Per ognuno cita la frase esatta e la pagina.")],
+    [tr("Limiti dichiarati"), tr("Quali limiti dichiarano gli autori? Cita le frasi con la pagina e non aggiungere limiti tuoi.")],
+  ],
+  many: [
+    [tr("Confronto documento per documento"), tr("Per ogni documento: metodo, dati e risultato principale con i numeri e la pagina. Poi una tabella di confronto.")],
+    [tr("Accordi e disaccordi con le prove"), tr("Su cosa concordano e su cosa divergono? Per ogni punto cita la frase esatta di ciascun documento con la pagina; se un documento non ne parla, scrivilo.")],
+    [tr("Lo stesso aspetto in ogni documento"), tr("Come affronta ciascun documento [l'aspetto che ti interessa]? Rispondi documento per documento con le pagine, senza generalizzare.")],
+  ],
+  after: [
+    [tr("✓ Verifica la risposta"), tr("Controlla la tua ultima risposta: per ogni frase che parla di più documenti (entrambi, tutti, nessuno, a differenza di) cita il passaggio esatto di ciascuno con la pagina. Correggi o togli quello che non trovi.")],
+    [tr("Dove lo dice?"), tr("Dove lo dice esattamente? Citami la frase del documento con la pagina.")],
+  ],
+};
+
+function renderDocPrompts() {
+  let box = $("#doc-prompts");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "doc-prompts";
+    $("#attachments").after(box);
+  }
+  const n = state.attachments.filter((a) => a.doc || /\.pdf$/i.test(a.name || "")).length;
+  const chatDocs = state.chat?.messages?.some((m) => m.docs?.length);
+  const last = state.chat?.messages?.at(-1);
+  const list = n ? DOC_PROMPTS[n > 1 ? "many" : "one"]
+    : (chatDocs && last?.role === "assistant" && !state.streaming && !$("#input").value.trim() ? DOC_PROMPTS.after : []);
+  box.innerHTML = list.map(([t, p]) => `<button type="button" class="doc-p" title="${esc(p)}" data-p="${esc(p)}">${esc(t)}</button>`).join("");
+  box.hidden = !list.length;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".doc-p");
+  if (!b) return;
+  const i = $("#input");
+  i.value = b.dataset.p;
+  i.focus();
+  const k = i.value.indexOf("[");        // il segnaposto tra parentesi quadre resta selezionato, pronto da sostituire
+  if (k >= 0) i.setSelectionRange(k, i.value.indexOf("]", k) + 1);
+  i.dispatchEvent(new Event("input"));
+});
+
 function renderAttachments() {
+  renderDocPrompts();
   const box = $("#attachments");
   box.innerHTML = "";
   state.attachments.forEach((a, i) => {
@@ -1729,6 +1777,7 @@ function autoGrow() {
 }
 
 $("#input").addEventListener("input", autoGrow);
+$("#input").addEventListener("input", () => { if (!state.attachments.length) renderDocPrompts(); });
 $("#input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
 });

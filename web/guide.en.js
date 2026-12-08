@@ -162,6 +162,24 @@ pages); then gemma **classifies** them into categories, builds a **comparison ta
 conflict. You can also ask for a **report**: it's written section by section with citations and checked at the end.`,
     ex: [] },
 
+  { id: "docask", icon: "🎯", title: "Questions about documents: reliable answers", text: `
+Gemma almost always gets the **numbers and facts of a single document** right: they come from the cards and from the
+pages it rereads. Mistakes are mostly in **generalizations across several documents** ("both", "all", "none", "unlike
+the others"): there it can link things the texts don't say. A few habits avoid nearly all of them.
+
+- **Ask for evidence:** "quote the exact sentence and the page". A sentence without a page is worth less.
+- **Document by document:** ask how *each one* does it and do the comparison yourself, instead of "what do they have in common?".
+- **One question at a time:** five requests at once produce a long text where mistakes hide.
+- **💡 Think** on for comparisons: slower, but it connects things better.
+- **Check the pages:** open them in the 📄 pane next to the chat, it takes a few seconds.
+- **Ask for a check:** after the answer, the **✓ Check the answer** button (above the input box) makes it recheck
+  the sentences about more than one document.
+
+When you attach documents, example questions written this way appear above the input box: click one and adapt it.`,
+    ex: [{ p: "For each document: method, data and main result with the numbers and the page. Then a comparison table." },
+      { p: "Where do they agree and where do they differ? For each point, quote the exact sentence from each document with the page; if a document doesn't discuss it, say so." },
+      { p: "Check your last answer: for every sentence about more than one document (both, all, none, unlike), quote the exact passage from each with the page. Correct or remove whatever you can't find." }] },
+
   { id: "plan", icon: "📋", title: "Demanding tasks (plan)", text: `
 With **📋 Plan** on (at the top), when you ask for work with several parts (a study, a report, a code
 project, a multi-stage analysis) gemma first **writes a plan** of 2-8 steps, then **does each step with a fresh

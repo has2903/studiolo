@@ -164,6 +164,24 @@ pagine); poi gemma li **classifica** in categorie, fa una **tabella di confronto
 contrasto. Chiedi anche un **report**: viene scritto a sezioni con le citazioni e controllato alla fine.`,
     ex: [] },
 
+  { id: "docask", icon: "🎯", title: "Domande sui documenti: risposte affidabili", text: `
+Gemma riporta quasi sempre bene i **numeri e i fatti di un singolo documento**: vengono dalle schede e dalle pagine che
+rilegge. Gli errori stanno soprattutto nelle **generalizzazioni tra più documenti** («entrambi», «tutti», «nessuno»,
+«a differenza degli altri»): lì può collegare cose che i testi non dicono. Qualche abitudine li evita quasi tutti.
+
+- **Chiedi la prova:** «cita la frase esatta e la pagina». Una frase senza pagina vale meno.
+- **Documento per documento:** chiedi come lo fa *ciascuno* e fai tu il confronto, invece di «cosa hanno in comune?».
+- **Una domanda per volta:** cinque richieste insieme producono un testo lungo dove gli errori si nascondono.
+- **💡 Ragiona** acceso per i confronti: è più lento ma collega meglio.
+- **Controlla le pagine:** aprile nel pannello 📄 accanto alla chat, bastano pochi secondi.
+- **Chiedi la verifica:** dopo la risposta, il pulsante **✓ Verifica la risposta** (sopra la casella) le fa ricontrollare
+  le frasi che parlano di più documenti.
+
+Quando alleghi dei documenti, sopra la casella compaiono domande di esempio scritte così: cliccane una e cambiala.`,
+    ex: [{ p: "Per ogni documento: metodo, dati e risultato principale con i numeri e la pagina. Poi una tabella di confronto." },
+      { p: "Su cosa concordano e su cosa divergono? Per ogni punto cita la frase esatta di ciascun documento con la pagina; se un documento non ne parla, scrivilo." },
+      { p: "Controlla la tua ultima risposta: per ogni frase che parla di più documenti (entrambi, tutti, nessuno, a differenza di) cita il passaggio esatto di ciascuno con la pagina. Correggi o togli quello che non trovi." }] },
+
   { id: "plan", icon: "📋", title: "Compiti impegnativi (piano)", text: `
 Con **📋 Piano** acceso (in alto), quando chiedi un lavoro con più parti (uno studio, una relazione, un progetto di
 codice, un'analisi in più fasi) gemma prima **scrive un piano** di 2-8 passi, poi **svolge ogni passo con un assistente
