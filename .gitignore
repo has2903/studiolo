@@ -16,3 +16,6 @@ __pycache__/
 *.pyc
 *.part
 *.log
+# impacchettamento (packaging/build.py)
+build/
+dist/

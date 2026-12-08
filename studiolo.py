@@ -45,9 +45,11 @@ import osutil  # noqa: E402
 import voice as voicemod  # noqa: E402
 
 APP_ID = "io.github.has2903.Studiolo"
-ROOT = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)     # app impacchettata (PyInstaller: Windows, macOS)
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 WEB = ROOT / "web"
-DATA = ROOT / "data"
+# i dati stanno accanto al programma; nell'app impacchettata, nella cartella dei dati del sistema
+DATA = models_mgr.APP_HOME / "data" if FROZEN else ROOT / "data"
 CHATS = DATA / "chats"
 SETTINGS_FILE = DATA / "settings.json"
 
@@ -114,7 +116,7 @@ def default_python():
     for vision in (env / "bin/python", env / "python.exe"):
         if vision.exists():
             return str(vision)
-    return shutil.which("python3") or shutil.which("python") or sys.executable
+    return shutil.which("python3") or shutil.which("python") or ("python" if FROZEN else sys.executable)
 
 
 # librerie riconosciute dagli #include del codice C/C++: nome per pkg-config

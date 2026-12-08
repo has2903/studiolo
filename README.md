@@ -109,6 +109,7 @@ GPU memory are handled by that server. Code: `backend.py`.
 ## Requirements
 
 - Linux x86_64 (developed on Fedora; recent Ubuntu/Debian should work) with GTK4, libadwaita and WebKitGTK 6.0.
+  Windows 10/11 and macOS work too (see "Windows and macOS" below).
 - An NVIDIA GPU is recommended. gemma4:26b wants about 12 GB of VRAM; with 8 GB use gemma4:e4b, and without a
   GPU gemma4:e2b (slow).
 - No Python packages for the app itself: it uses the system PyGObject. Voice uses a separate micromamba environment.
@@ -126,6 +127,30 @@ engine in `~/.local/share/studiolo/`, optionally the voice environment, a chat m
 optionally the image models and the stable-diffusion.cpp binaries, and a launcher in the applications menu.
 
 Then open **Studiolo** from the menu, or run `python3 studiolo.py`.
+
+### Windows and macOS
+
+The same app runs in a [pywebview](https://pywebview.flowhq.io/) window (WebView2 on Windows, WebKit on macOS).
+
+1. Install [Ollama](https://ollama.com/download) and pull a model (`ollama pull gemma4:e4b`), or use LM Studio /
+   another server from **Settings → Engine**.
+2. Install Python 3.11 or newer, then:
+
+   ```bash
+   git clone https://github.com/has2903/studiolo.git
+   cd studiolo
+   python -m pip install -r requirements.txt
+   python studiolo.py
+   ```
+
+   Voice is optional: `python -m pip install -r requirements-voice.txt`, then download a voice in Settings.
+
+Differences from Linux: generated code runs **without the bwrap sandbox** (there is none on these systems), so
+read what the model runs; image generation (stable-diffusion.cpp) is Linux-only for now; PDF export opens the
+system print dialog (choose "Save as PDF"). PDFs are read with pypdfium2 instead of poppler.
+
+Packaged builds (`Studiolo.exe`, `Studiolo.app`) are made by GitHub Actions (`.github/workflows/build.yml`,
+`packaging/build.py`), which also starts the app on real Windows and macOS machines as a check.
 
 The local SearXNG search engine is optional; the templates are in `extra/searxng/` (see the Italian README,
 "SearXNG su un altro PC").

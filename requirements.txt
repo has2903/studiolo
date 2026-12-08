@@ -1,0 +1,7 @@
+# Windows, macOS (e Linux senza GTK4): la finestra e gli strumenti in Python puro.
+# Su Linux con GTK4/WebKitGTK non serve nulla di questo: basta installa.sh.
+pywebview>=6.2
+pypdfium2>=5.0
+pillow>=11
+send2trash>=1.8
+sounddevice>=0.5

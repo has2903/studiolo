@@ -1,0 +1,64 @@
+name: Windows e macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Librerie
+        run: python -m pip install pypdfium2 pillow send2trash
+      - name: Prove della logica
+        working-directory: tests
+        run: python -m unittest discover -s . -p "test_*.py" -v
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Librerie
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Avvio da sorgente (la finestra si apre, la pagina e il programma si parlano)
+        run: python packaging/smoke.py python studiolo.py
+      - name: Impacchetta
+        run: python packaging/build.py
+      - name: Avvio dell'app impacchettata (Windows)
+        if: runner.os == 'Windows'
+        run: python packaging/smoke.py dist/Studiolo/Studiolo.exe
+      - name: Avvio dell'app impacchettata (macOS)
+        if: runner.os == 'macOS'
+        run: python packaging/smoke.py dist/Studiolo.app/Contents/MacOS/Studiolo
+      - name: Archivio (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/Studiolo -DestinationPath Studiolo-windows.zip
+      - name: Immagine disco (macOS)
+        if: runner.os == 'macOS'
+        run: hdiutil create -volname Studiolo -srcfolder dist/Studiolo.app -ov -format UDZO Studiolo-macos.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studiolo-${{ runner.os }}
+          path: |
+            Studiolo-windows.zip
+            Studiolo-macos.dmg
+          if-no-files-found: ignore

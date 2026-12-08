@@ -1,5 +1,6 @@
 """La finestra con pywebview: Windows (WebView2), macOS (WebKit) e Linux senza GTK4.
 La logica è tutta in studiolo.Studio; qui solo la finestra, i dialoghi e il ponte con la pagina."""
+import os
 import sys
 import threading
 from pathlib import Path
@@ -77,6 +78,37 @@ class WebviewStudio(studiolo.Studio):
         self.send("print_done")
 
 
+def smoke(app, out):
+    """STUDIOLO_SMOKE=file: prova automatica (GitHub Actions su Windows e macOS). Apre la finestra, controlla che
+    la pagina e il programma si parlino nei due sensi, scrive il risultato e chiude."""
+    import json
+    import time
+    res = {"init": False}
+    orig = app.handle_message
+
+    def handle(text):
+        if '"op":"init"' in text.replace(" ", ""):
+            res["init"] = True        # pagina → programma
+        orig(text)
+    app.handle_message = handle
+    for _ in range(120):
+        if res["init"]:
+            break
+        time.sleep(0.5)
+    time.sleep(2)
+    try:
+        app.send("toast", text="smoke")
+        time.sleep(1)
+        res["page"] = app.window.evaluate_js(
+            "JSON.stringify({input: !!document.querySelector('#input'), backend: typeof fromBackend,"
+            " models: document.querySelectorAll('#model-select option').length,"
+            " lang: document.documentElement.lang, toast: document.querySelector('#toast').textContent === 'smoke'})")
+    except Exception as e:
+        res["error"] = f"{type(e).__name__}: {e}"
+    Path(out).write_text(json.dumps(res))
+    app.window.destroy()
+
+
 def run():
     app = WebviewStudio()
     app.window = webview.create_window("Studiolo", app.index_uri(), js_api=Api(app), width=1200, height=850,
@@ -85,5 +117,7 @@ def run():
     store = studiolo.DATA / "webview"
     store.mkdir(parents=True, exist_ok=True)
     # private_mode=False: la pagina ricorda lingua e preferenze tra un avvio e l'altro
-    webview.start(private_mode=False, storage_path=str(store), debug="--debug" in sys.argv)
+    out = os.environ.get("STUDIOLO_SMOKE")
+    webview.start(smoke if out else None, (app, out) if out else None,
+                  private_mode=False, storage_path=str(store), debug="--debug" in sys.argv)
     return 0

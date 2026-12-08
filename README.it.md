@@ -549,8 +549,23 @@ Basta copiare `data/`. Tutto il resto si può ricreare. `imagegen/models` si pu�
 
 ## 5. Portarla su un altro PC
 
-Studiolo funziona su **Linux** con GNOME o con un desktop simile. Non gira su Windows né su macOS.
-La cartella è autonoma, quindi basta copiarla. Prima però serve installare alcune cose sul nuovo PC.
+Studiolo nasce per **Linux** con GNOME o un desktop simile, ma gira anche su **Windows e macOS** (vedi
+"Su Windows e macOS" qui sotto). La cartella è autonoma, quindi basta copiarla. Prima però serve installare
+alcune cose sul nuovo PC.
+
+### Su Windows e macOS
+La stessa app si apre in una finestra **pywebview** (WebView2 su Windows, WebKit su macOS); la finestra GTK resta
+quella di Linux (`shell_gtk.py`, `shell_webview.py`).
+1. Installa **Ollama** da ollama.com/download e scarica un modello (`ollama pull gemma4:e4b`), oppure usa LM Studio
+   o un altro server da **Impostazioni → Motore**.
+2. Installa Python 3.11 o più nuovo, poi nella cartella: `python -m pip install -r requirements.txt` e
+   `python studiolo.py`. La voce è facoltativa: `python -m pip install -r requirements-voice.txt`.
+
+Differenze rispetto a Linux: il codice eseguito dal modello **non** è isolato con bwrap (non esiste lì), quindi
+guarda cosa esegue; la generazione di immagini per ora è solo su Linux; l'esportazione in PDF apre la stampa del
+sistema ("Salva come PDF"); i PDF si leggono con pypdfium2 invece di poppler. Le versioni impacchettate
+(`Studiolo.exe`, `Studiolo.app`) le prepara GitHub Actions (`.github/workflows/build.yml`), che intanto avvia
+l'app su Windows e macOS veri per controllare che funzioni.
 
 ### Il modo veloce: ⤴ Condividi + installa.sh
 In **Impostazioni → Condividi l'app → ⤴ Condividi** l'app prepara in Scaricati `Studiolo-AAAA-MM-GG.tar.gz`
