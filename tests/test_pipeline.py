@@ -1,4 +1,5 @@
 """La pipeline dei documenti e dei piani con un modello finto: ordine dei passi, materiale passato, casi limite."""
+import re
 import unittest
 
 from fakes import C, FakeModel, make, run_chat, text_of
@@ -162,6 +163,36 @@ class EnglishTest(unittest.TestCase):
         self.assertTrue(cards and all("Write your output in English" in u for u in cards))
         h.settings["ui_lang"] = "it"
         self.assertEqual(h.ui("Studio di {n} documenti", n=3), "Studio di 3 documenti")
+
+    def test_english_cards_and_overview(self):
+        class EnglishCards(FakeModel):
+            def stream(self, h, rid, body, st):
+                u = body["messages"][-1]["content"]
+                if "Compila la SCHEDA" in u:
+                    self.calls.append(("stream", rid, u))
+                    name = re.search(r"Il tuo è il documento \d+: «([^»]+)»", u).group(1)
+                    t = (f"## Reference\nPaper {name}\n## Short citation\nZhang et al. 2025 (or BAQ 2025)\n## Method\nHessian\n"
+                         "## Main results\n- 2 bit (p. 7)\n## For the request\nmaterial (p. 2)")
+                    h.send("delta", rid=rid, content=t, thinking="")
+                    return t, [], {}
+                return super().stream(h, rid, body, st)
+        h, ev, m = make(ctx=8192, model=EnglishCards())
+        h.settings["ui_lang"] = "en"
+        a = h.docs.store("a.pdf", ["alpha " * 50] * 3)
+        b = h.docs.store("b.pdf", ["beta " * 50] * 3)
+        run_chat(h, ev, {"rid": "R", "model": "m", "tools": [], "messages": [SYS, user("Compare them", [a, b])],
+                         "docs": [{**a, "fresh": True}, {**b, "fresh": True}]})
+        prompt = next(u for kind, rid, u in [c for c in m.calls if c[0] == "stream"] if "Compila la SCHEDA" in u)
+        self.assertIn("## Short citation", prompt)
+        self.assertNotIn("## Citazione breve", prompt)
+        self.assertIn("(p. N)", prompt)
+        ov = text_of(ev, "R:w2")
+        for it in ("Tabella di confronto", "Risultati principali", "Documento", "concordano", "pag."):
+            self.assertNotIn(it, ov)
+        self.assertIn("### Comparison table", ov)
+        self.assertIn("Zhang et al. 2025", ov)
+        self.assertNotIn("(or BAQ", ov)
+        self.assertEqual(h._card_field(h.docs.load(a["id"])["card"], "Metodo"), "Hessian")   # titoli inglesi riconosciuti
 
 
 class PremiseTest(unittest.TestCase):

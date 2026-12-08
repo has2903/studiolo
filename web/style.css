@@ -238,7 +238,8 @@ details.thinking summary { cursor: pointer; font-weight: 600; font-size: 13px; h
 .md h1 { font-size: 1.45em; } .md h2 { font-size: 1.25em; } .md h3 { font-size: 1.1em; }
 .md table { border-collapse: separate; border-spacing: 0; display: block; overflow-x: auto; max-width: 100%;
   border: 1px solid var(--border); border-radius: var(--r); margin: 0 0 var(--s3); width: fit-content; }
-.md th, .md td { border-bottom: 1px solid var(--border); padding: var(--s2) var(--s3); text-align: left; }
+.md th, .md td { border-bottom: 1px solid var(--border); padding: var(--s2) var(--s3); text-align: left;
+  overflow-wrap: break-word; }   /* "anywhere" (ereditato) spezzava le parole a metà nelle colonne strette */
 .md th + th, .md td + td { border-left: 1px solid var(--border); }
 .md tr:last-child td { border-bottom: none; }
 .md th { background: var(--raised); font-weight: 600; font-size: .94em; }

@@ -184,6 +184,16 @@ UI_EN = {
     "pdftotext non installato (pacchetto poppler-utils)": "pdftotext is not installed (poppler-utils package)",
     "estrazione troppo lenta": "text extraction took too long",
     "tutti i documenti": "all documents",
+    "### Categorie": "### Categories",
+    "| # | Documento | Metodo | Dati | Risultato chiave | Categorie |": "| # | Document | Method | Data | Key result | Categories |",
+    "### Tabella di confronto": "### Comparison table",
+    "### Risultati principali": "### Main findings",
+    "Altro": "Other",
+    "concordano": "agree",
+    "⚠ in contrasto": "⚠ disagree",
+    "un solo documento": "one document only",
+    "pag.": "p.",
+    "fonte non indicata": "no source given",
     "«{name}» pag. {pages} ({n} pagine)": "«{name}» p. {pages} ({n} pages)",
     "«{name}» pag. {pages} (1 pagina)": "«{name}» p. {pages} (1 page)",
     "non compare in nessun documento": "does not appear in any document",
@@ -1784,7 +1794,7 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         for _, doc in loaded:
             head = f"### «{doc['name']}» — {len(doc['pages'])} pagine"
             if doc.get("card"):
-                card = re.split(r"\n#+\s*Per la richiesta", doc["card"])[0].strip()
+                card = re.split(r"\n#+\s*" + self._head_re("Per la richiesta"), doc["card"])[0].strip()
                 card = re.sub(r"\n{2,}", "\n", card)
                 blocks.append(f"{head}\n{card if len(card) <= per_doc else card[:per_doc] + '…'}")
                 continue
@@ -1860,7 +1870,7 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         presence = []
         per_doc = {d["name"]: docmod.names(d, 150) for d in docs_}
         seen = docmod.shared_names(docs_) if len(docs_) > 1 else {}
-        label = {d["name"]: (self._card_field(d.get("card", ""), "Citazione breve").split("\n")[0].strip(" .*") or d["name"])[:40]
+        label = {d["name"]: self._short_cite(d.get("card", ""), d["name"])[:40]
                  for d in docs_}
         generic = docmod.GENERIC
         shared = [w for w in seen if w not in generic]
@@ -1949,16 +1959,16 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
 
     def _read_part(self, sub, doc, a, b, i, n, question, wbody, st):
         """Un gruppo di pagine letto da un assistente nuovo. Ritorna (riassunto, materiale per la richiesta, errore)."""
-        wbody["messages"] = self._lang([{"role": "user", "content": self.DOC_READ_PROMPT.format(
+        wbody["messages"] = self._lang([{"role": "user", "content": self._prompt(self.DOC_READ_PROMPT.format(
             name=doc["name"], a=a, b=b, total=len(doc["pages"]), i=i + 1, n=n, question=question[:3000] or "(nessuna)",
-            text=docmod.page_text(doc, a, b))}])
+            text=docmod.page_text(doc, a, b)))}])
         try:
             text, _, _ = self._stream_once(sub, wbody, st)
         except Exception as e:
             return "", "", f"{type(e).__name__}: {e}"
         text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
-        m = re.split(r"\n#+\s*Per la richiesta\s*\n", text, maxsplit=1)
-        summ = re.sub(r"^#+\s*Contenuto\s*\n", "", m[0].strip()).strip()
+        m = re.split(r"\n#+\s*" + self._head_re("Per la richiesta") + r"\s*\n", text, maxsplit=1)
+        summ = re.sub(r"^#+\s*" + self._head_re("Contenuto") + r"\s*\n", "", m[0].strip()).strip()
         rel = m[1].strip() if len(m) > 1 else ""
         return summ, rel, None if text else "risposta vuota"
 
@@ -1994,7 +2004,7 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         self.send("tool_end", rid=rid, code=0 if complete else 1)
         per = max(1500, int(ctx * 3.2 * 0.5) // max(1, len(notes)))
         report = "\n\n".join(f"### Pagine {a}-{b}\n**Contenuto:** {self._cut(s, per)}" +
-                             (f"\n**Per la richiesta:**\n{self._cut(r, per)}" if r and not r.lower().startswith("niente di pertinente") else "")
+                             (f"\n**Per la richiesta:**\n{self._cut(r, per)}" if r and not r.lower().startswith(("niente di pertinente", "nothing relevant")) else "")
                              for a, b, s, r in notes)
         head = (f"APPUNTI DI LETTURA del documento «{doc['name']}» ({total} pagine), letto a parti da altri assistenti"
                 + ("" if complete else f" (lettura INCOMPLETA: lette {len(notes)} parti su {len(parts)})") + ":\n\n")
@@ -2022,7 +2032,7 @@ Compila la SCHEDA in italiano con esattamente queste sezioni, citando la pagina 
 ## Riferimento
 Titolo, autori (il primo e "et al." se sono più di tre), anno, rivista o conferenza, se si ricavano dal testo.
 ## Citazione breve
-Solo la forma breve per citarlo, es. Rossi et al. 2021 (oppure un nome breve del metodo e l'anno).
+Una sola forma breve per citarlo: es. Rossi et al. 2021, oppure il nome breve del metodo e l'anno (es. TEQ 2023). Una sola, senza alternative.
 ## Tipo
 Articolo sperimentale, teorico, rassegna, tesi, manuale o altro.
 ## Obiettivo
@@ -2068,8 +2078,15 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                                      "pagine": {"type": "string"}}}}}}
 
     @staticmethod
+    def _short_cite(card, fallback):
+        """La citazione breve della scheda, una sola: «Zhang et al. 2025 (o BAQ 2025)» → «Zhang et al. 2025»."""
+        c = Window._card_field(card, "Citazione breve").split("\n")[0].strip(" .*-")
+        c = re.sub(r"\s*\((?:o|oppure|or|aka|alias)\s+[^)]*\)\s*$", "", c, flags=re.I).strip(" .*")
+        return c or fallback
+
+    @staticmethod
     def _card_field(card, name):
-        m = re.search(rf"^#+\s*{name}\s*\n(.*?)(?=^#+\s|\Z)", card or "", flags=re.S | re.M | re.I)
+        m = re.search(rf"^#+\s*{Window._head_re(name)}\s*\n(.*?)(?=^#+\s|\Z)", card or "", flags=re.S | re.M | re.I)
         return m.group(1).strip() if m else ""
 
     def _papers_read(self, rid, docs_, question, st, body):
@@ -2121,8 +2138,8 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                 self.send("delta", rid=sub, content="\n\n---\n\n", thinking="")
             card = ""
             if not st["stop"]:
-                wbody["messages"] = self._lang([{"role": "user", "content": self.CARD_PROMPT.format(
-                    source=source, n=n, i=i + 1, name=doc["name"], pages=len(doc["pages"]), question=question[:3000] or "(nessuna)")}])
+                wbody["messages"] = self._lang([{"role": "user", "content": self._prompt(self.CARD_PROMPT.format(
+                    source=source, n=n, i=i + 1, name=doc["name"], pages=len(doc["pages"]), question=question[:3000] or "(nessuna)"))}])
                 try:
                     card, _, _ = self._stream_once(sub, wbody, st)
                     card = re.sub(r"<think>.*?</think>", "", card or "", flags=re.S).strip()
@@ -2137,7 +2154,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
         # visione d'insieme
         ci = n
         overview, cls = "", {}
-        cites = [self._card_field(c, "Citazione breve").split("\n")[0].strip(" .*") or d["name"] for c, d in zip(cards, docs_)]
+        cites = [self._short_cite(c, d["name"]) for c, d in zip(cards, docs_)]
         if not st["stop"] and sum(1 for c in cards if c) >= 2:
             self.send("plan_progress", rid=rid, index=ci, status="running")
             t0 = time.time()
@@ -2164,40 +2181,40 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                 "(Citazione breve, pag. N); quando più documenti dicono cose simili o diverse, dillo esplicitamente. Per un "
                 "dato preciso che manca usa search_document o read_document_pages. Non parlare di come sono stati letti.")
 
-    @staticmethod
-    def _overview_md(cls, cites):
+    def _overview_md(self, cls, cites):
         def cell(x):
             return re.sub(r"\s+", " ", str(x or "")).replace("|", "/").strip()
 
         def cite(k):
             return cites[k - 1] if 1 <= k <= len(cites) else f"doc. {k}"
+        ui = self.ui
         out = []
         cats = cls.get("categorie") or []
         if cats:
-            out.append("### Categorie\n" + "\n".join(f"- **{cell(c.get('nome'))}**: {cell(c.get('descrizione'))}" for c in cats))
+            out.append(ui("### Categorie") + "\n" + "\n".join(f"- **{cell(c.get('nome'))}**: {cell(c.get('descrizione'))}" for c in cats))
         docs_ = cls.get("documenti") or []
         if docs_:
-            rows = ["| # | Documento | Metodo | Dati | Risultato chiave | Categorie |", "|---|---|---|---|---|---|"]
+            rows = [ui("| # | Documento | Metodo | Dati | Risultato chiave | Categorie |"), "|---|---|---|---|---|---|"]
             for d in sorted(docs_, key=lambda d: d.get("n", 0)):
                 rows.append(f"| {d.get('n')} | {cell(cite(d.get('n', 0)) if cites else d.get('citazione'))} | {cell(d.get('metodo'))} | "
                             f"{cell(d.get('dati'))} | {cell(d.get('risultato'))} | {cell(', '.join(d.get('categorie') or []))} |")
-            out.append("### Tabella di confronto\n" + "\n".join(rows))
+            out.append(ui("### Tabella di confronto") + "\n" + "\n".join(rows))
         res = cls.get("risultati") or []
         if res:
             groups = {}
             for r in res:
-                groups.setdefault(cell(r.get("categoria")) or "Altro", []).append(r)
-            mark = {"condiviso": "concordano", "in contrasto": "⚠ in contrasto", "unico": "un solo documento"}
-            lines = ["### Risultati principali"]
+                groups.setdefault(cell(r.get("categoria")) or ui("Altro"), []).append(r)
+            mark = {"condiviso": ui("concordano"), "in contrasto": ui("⚠ in contrasto"), "unico": ui("un solo documento")}
+            lines = [ui("### Risultati principali")]
             for g, items in groups.items():
                 lines.append(f"\n**{g}**")
                 for r in items:
                     pages = {}
                     for m in re.finditer(r"(\d+)\s*:\s*([\d\s\-–]+)", str(r.get("pagine") or "")):
                         pages.setdefault(int(m.group(1)), []).append(m.group(2).strip())
-                    who = "; ".join(cite(k) + (f", pag. {', '.join(pages[k])}" if k in pages else "")
+                    who = "; ".join(cite(k) + (f", {ui('pag.')} {', '.join(pages[k])}" if k in pages else "")
                                     for k in r.get("documenti") or [] if 1 <= k <= len(cites))
-                    lines.append(f"- {cell(r.get('testo'))} — {who or 'fonte non indicata'}" +
+                    lines.append(f"- {cell(r.get('testo'))} — {who or ui('fonte non indicata')}" +
                                  f" · *{mark.get(r.get('relazione'), cell(r.get('relazione')))}*")
             out.append("\n".join(lines))
         return "\n\n".join(out)
@@ -2293,6 +2310,25 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
         if self.settings.get("ui_lang") == "en":
             text = UI_EN.get(text, text)
         return text.format(**kw) if kw else text
+
+    HEADS_EN = {"Riferimento": "Reference", "Citazione breve": "Short citation", "Tipo": "Type", "Obiettivo": "Goal",
+                "Metodo": "Method", "Dati e setup": "Data and setup", "Risultati principali": "Main results",
+                "Limiti": "Limitations", "Parole chiave": "Keywords", "Per la richiesta": "For the request",
+                "Contenuto": "Content"}
+
+    def _prompt(self, text):
+        """Prompt interno per un assistente: con l'interfaccia in inglese, titoli delle sezioni e pagine in inglese
+        (il codice riconosce i titoli in tutte e due le lingue)."""
+        if self.settings.get("ui_lang") != "en":
+            return text
+        for it, en in self.HEADS_EN.items():
+            text = re.sub(rf"^## {re.escape(it)}$", f"## {en}", text, flags=re.M)
+        return (text.replace("SCHEDA in italiano", "SCHEDA in inglese").replace("(pag. N)", "(p. N)")
+                .replace("(pag. 12)", "(p. 12)").replace("scrivi solo: Niente di pertinente", "scrivi solo: Nothing relevant"))
+
+    @staticmethod
+    def _head_re(name):
+        return "(?:" + "|".join(re.escape(x) for x in (name, Window.HEADS_EN.get(name, name))) + ")"
 
     LANG_NOTE = "\n\nWrite your output in English, unless the user's request is clearly in another language. Keep any required section headings exactly as given. Write page citations as (p. N), not (pag. N)."
 
