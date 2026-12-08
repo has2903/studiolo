@@ -183,6 +183,7 @@ UI_EN = {
     "{name} non sembra un PDF valido, o è danneggiato.": "{name} doesn't look like a valid PDF, or it is damaged.",
     "pdftotext non installato (pacchetto poppler-utils)": "pdftotext is not installed (poppler-utils package)",
     "estrazione troppo lenta": "text extraction took too long",
+    "tutti i documenti": "all documents",
 }
 
 
@@ -1833,7 +1834,7 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
         if not qs or st["stop"]:
             return
         self.send("tool_start", rid=rid, tool="doc", fn="search_document", code=" · ".join(qs),
-                  doc="tutti i documenti" if len(docs_) > 1 else docs_[0]["name"])
+                  doc=self.ui("tutti i documenti") if len(docs_) > 1 else docs_[0]["name"])
         best = {}
         for q in qs:
             for d in docs_:
@@ -2207,7 +2208,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
         if name == "search_document":
             q = str(args.get("query", "")).strip()
             scope = [doc] if doc else docs_
-            label = doc["name"] if doc else ("tutti i documenti" if len(docs_) > 1 else docs_[0]["name"])
+            label = doc["name"] if doc else (self.ui("tutti i documenti") if len(docs_) > 1 else docs_[0]["name"])
             self.send("tool_start", rid=rid, tool="doc", fn=name, code=q, doc=label)
             res = []
             for d in scope:
