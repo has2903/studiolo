@@ -184,6 +184,9 @@ UI_EN = {
     "pdftotext non installato (pacchetto poppler-utils)": "pdftotext is not installed (poppler-utils package)",
     "estrazione troppo lenta": "text extraction took too long",
     "tutti i documenti": "all documents",
+    "«{name}» pag. {pages} ({n} pagine)": "«{name}» p. {pages} ({n} pages)",
+    "«{name}» pag. {pages} (1 pagina)": "«{name}» p. {pages} (1 page)",
+    "non compare in nessun documento": "does not appear in any document",
 }
 
 
@@ -1884,8 +1887,9 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
                 for d in docs_:
                     pg = [n for n, p in enumerate(d["pages"], 1) if pat.search(docmod._norm(p))]
                     if pg:
-                        where.append(f"«{d['name']}» pag. {', '.join(map(str, pg[:8]))}{'…' if len(pg) > 8 else ''} ({len(pg)} pagine)")
-                presence.append(f"- {t}: " + ("; ".join(where) if where else "non compare in nessun documento"))
+                        where.append(self.ui("«{name}» pag. {pages} ({n} pagine)" if len(pg) > 1 else "«{name}» pag. {pages} (1 pagina)",
+                                             name=d["name"], pages=", ".join(map(str, pg[:8])) + ("…" if len(pg) > 8 else ""), n=len(pg)))
+                presence.append(f"- {t}: " + ("; ".join(where) if where else self.ui("non compare in nessun documento")))
         self.send("tool_end", rid=rid, code=0, results=[{"page": r["page"], "doc": r["doc"], "snippet": r["snippet"][:300]} for r in picked],
                   presence=presence)
         if presence:
