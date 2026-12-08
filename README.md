@@ -87,6 +87,25 @@ mention each name, so answers like "which hardware appears in more than one pape
 - Model manager: search Ollama and Hugging Face GGUF models, with a fit-in-VRAM indicator for each size.
 - Chats with full-text search, categories and a trash; PDF export.
 
+## Engines
+
+By default Studiolo runs its own **Ollama** (downloaded by the installer, on port 11435). If you already use another
+local server, pick it in **Settings → Engine**:
+
+| Engine | Default address |
+|---|---|
+| Built-in Ollama | managed by the app |
+| LM Studio | `http://127.0.0.1:1234/v1` |
+| llama.cpp server (`llama-server`) | `http://127.0.0.1:8080/v1` |
+| Jan | `http://127.0.0.1:1337/v1` |
+| vLLM | `http://127.0.0.1:8000/v1` |
+| Any other OpenAI-compatible server | your URL, plus an API key if it needs one |
+
+With an external server, start it and load a model there first, and set **Context** in Settings to the server's
+context size (the app uses it to decide how much text it can send). Streaming, tool calls (Python, documents, web,
+images…), JSON-schema answers, images and embeddings all go through the OpenAI-compatible API; model downloads and
+GPU memory are handled by that server. Code: `backend.py`.
+
 ## Requirements
 
 - Linux x86_64 (developed on Fedora; recent Ubuntu/Debian should work) with GTK4, libadwaita and WebKitGTK 6.0.
@@ -141,6 +160,7 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 | `web_tools.py` | web search and page fetching |
 | `imagegen.py` | image generation |
 | `voice.py`, `voice_worker.py`, `stt.py` | voice |
+| `backend.py` | engine: Ollama, or an OpenAI-compatible server (LM Studio, llama.cpp, Jan, vLLM) |
 | `models_mgr.py` | model search and downloads |
 | `share.py` | builds a shareable archive without personal data |
 | `web/` | the interface |

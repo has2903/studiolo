@@ -128,7 +128,11 @@ li elimini, liberi la memoria video. **Trova e scarica** cerca tra tutti i model
 e su **Hugging Face** (GGUF): apri un risultato e vedi le versioni con peso e memoria che serve. 🟢 sta tutto nella
 scheda video, 🟡 in parte sul processore (più lento), 🔴 troppo grande. La versione **consigliata** è la migliore che
 sta nella tua scheda; **Scarica** con un clic, con barra di avanzamento. **Rendi indipendente da Alpaca** copia il motore e sposta i modelli nella cartella dell'app:
-poi Alpaca si può disinstallare. **Controlla aggiornamenti** scarica l'ultima versione di Ollama da GitHub.`, ex: [] },
+poi Alpaca si può disinstallare. **Controlla aggiornamenti** scarica l'ultima versione di Ollama da GitHub.
+
+**Altri motori:** se usi già **LM Studio**, **llama.cpp server**, **Jan** o **vLLM**, scegli il programma in
+**Impostazioni → Motore** (l'indirizzo si compila da solo). Avvialo e caricaci un modello prima; i modelli si
+gestiscono lì, e «Contesto» va messo uguale a quello del server. Tutto il resto (strumenti, documenti, immagini) funziona uguale.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Allegati", text: `
 📎, trascina o incolla: **immagini** (gemma le guarda), **PDF** (testo, o pagine come immagini se è scansionato),

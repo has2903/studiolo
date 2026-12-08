@@ -132,6 +132,22 @@
     <h2>Impostazioni</h2>
     <div class="set-models"><div><b>Modelli e motore</b><div class="muted small">Scarica, cerca, elimina modelli; motore Ollama e aggiornamenti</div></div>
       <button type="button" id="s-open-models">⚙ Gestisci modelli…</button></div>
+    <div class="engine-box"><b>Motore</b> <small class="muted">(chi fa girare il modello)</small>
+      <label><select id="s-engine">
+        <option value="ollama">Ollama integrato (consigliato)</option>
+        <option value="lmstudio">LM Studio</option>
+        <option value="llamacpp">llama.cpp server</option>
+        <option value="jan">Jan</option>
+        <option value="vllm">vLLM</option>
+        <option value="custom">Altro server compatibile con OpenAI</option>
+      </select></label>
+      <div class="openai-only">
+        <label>Indirizzo dell'API <input id="s-openai_url" placeholder="http://127.0.0.1:1234/v1"></label>
+        <label>Chiave API <small class="muted">(di solito non serve per un server sul tuo PC)</small>
+          <input id="s-openai_key" type="password" autocomplete="off"></label>
+        <p class="muted small">Avvia prima il server e caricaci un modello. Imposta qui sotto «Contesto» uguale a quello del server: l'app lo usa per capire quanto testo può mandare.</p>
+      </div>
+    </div>
     <div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Prepara un archivio da mandare a qualcuno: solo il programma e l'installatore, senza le tue chat, i ricordi, le impostazioni e le chiavi. Va in Scaricati.</div></div>
       <button type="button" id="s-share">⤴ Condividi</button></div>
     <label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>

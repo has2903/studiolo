@@ -330,6 +330,7 @@ Rigenerare o modificare un messaggio che sta prima del taglio annulla la compatt
 | Lingua della dettatura | automatica, italiano o inglese |
 | Interprete Python per ▶ | predefinito `~/micromamba/envs/vision/bin/python` (numpy, matplotlib) |
 | Cartelle degli appunti | una per riga (predefinite `~/Documenti` e `~/Progetti`) |
+| Motore | **Ollama integrato** (consigliato) oppure un server già acceso compatibile con OpenAI: LM Studio (`http://127.0.0.1:1234/v1`), llama.cpp server (`:8080/v1`), Jan (`:1337/v1`), vLLM (`:8000/v1`) o un altro indirizzo, con la chiave API se serve. Con un server esterno i modelli si scaricano e si caricano nel suo programma, e «Contesto» va impostato uguale al suo. Codice: `backend.py` |
 | Indirizzo Ollama | `http://127.0.0.1:11435` |
 | Chiave per la ricerca web | facoltativa. Consigliata **Tavily** (chiave `tvly-...`, gratuita su app.tavily.com, 1000 ricerche al mese, senza carta). Va bene anche una chiave Ollama, ma la sua ricerca web richiede crediti (senza, risponde "402"). Se la chiave non funziona l'app usa DuckDuckGo. Senza chiave la ricerca usa DuckDuckGo, che blocca per qualche minuto chi cerca troppo spesso. Con una chiave gratuita del tuo account (ollama.com/settings/keys) usa la ricerca ufficiale di Ollama. Resta in `data/settings.json` |
 
@@ -482,6 +483,7 @@ studiolo/
 ├── voice.py              voce: processo Piper/Whisper, conversazione a mani libere (rilevamento della voce)
 ├── voice_worker.py       gira nell'ambiente studiolo-voice: faster-whisper + Piper
 ├── agent_tools.py        strumenti della modalità agente (file, comandi, annulla)
+├── backend.py            il motore: Ollama oppure un server compatibile con OpenAI (LM Studio, llama.cpp, Jan, vLLM)
 ├── models_mgr.py         gestione modelli e motore (scarica, elimina, indipendenza da Alpaca, aggiornamenti)
 ├── research.py           ricerca approfondita
 ├── share.py              ⤴ Condividi: archivio con solo il necessario

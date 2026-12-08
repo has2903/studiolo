@@ -38,6 +38,7 @@ from imagegen import ImageGen  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
+import backend  # noqa: E402
 import research  # noqa: E402
 import share  # noqa: E402
 import docs as docmod  # noqa: E402
@@ -58,6 +59,10 @@ DEFAULTS = {
                             if p.exists()), ALPACA_DATA / "ollama_installation/bin/ollama")),
     "models_dir": str(next((p for p in (models_mgr.APP_MODELS,) if p.is_dir()),
                            ALPACA_DATA / ".ollama/models")),
+    # motore: "ollama" (quello dell'app) oppure "openai" (LM Studio, llama.cpp server, Jan, vLLM… già acceso)
+    "backend": "ollama",
+    "openai_url": "http://127.0.0.1:1234/v1",
+    "openai_key": "",
     "model": "gemma4:26b",
     "system_prompt": "",
     "temperature": 0.7,
@@ -184,6 +189,7 @@ UI_EN = {
     "pdftotext non installato (pacchetto poppler-utils)": "pdftotext is not installed (poppler-utils package)",
     "estrazione troppo lenta": "text extraction took too long",
     "tutti i documenti": "all documents",
+    "I modelli li gestisce {name}: scaricali e caricali lì.": "{name} manages the models: download and load them there.",
     "### Categorie": "### Categories",
     "| # | Documento | Metodo | Dati | Risultato chiave | Categorie |": "| # | Document | Method | Data | Key result | Categories |",
     "### Tabella di confronto": "### Comparison table",
@@ -353,6 +359,7 @@ class Window(Adw.ApplicationWindow):
         self.set_default_size(1200, 850)
         self.settings = load_settings()
         self.engine = Engine(self.settings)
+        self.backend = backend.Backend(self.settings, self.engine)
         self.streams = {}  # request id -> {"resp": HTTPResponse | None, "stop": bool}
         self.runs = {}     # run id -> Popen
         self.notes = NotesIndex(DATA / "notes_index.json", embed=self._embed)
@@ -443,8 +450,8 @@ class Window(Adw.ApplicationWindow):
         self.send("imagegen", ok=ok, text=why)
 
         def work():
-            ok, text = self.engine.ensure()
-            self.send("engine", ok=ok, text=self._engine_text(text))
+            ok, text = self.backend.ensure()
+            self.send("engine", ok=ok, text=self._engine_text(text), backend=self.settings.get("backend", "ollama"))
             if ok:
                 self.do_models({})
         threading.Thread(target=work, daemon=True).start()
@@ -469,9 +476,7 @@ class Window(Adw.ApplicationWindow):
     def do_models(self, msg):
         def work():
             try:
-                with urllib.request.urlopen(self.engine.url("/api/tags"), timeout=5) as r:
-                    models = sorted(m["name"] for m in json.loads(r.read()).get("models", []))
-                self.send("models", models=models)
+                self.send("models", models=self.backend.models())
             except Exception as e:
                 self.send("error", text=self.ui("Impossibile leggere i modelli: {e}", e=e))
         threading.Thread(target=work, daemon=True).start()
@@ -481,11 +486,8 @@ class Window(Adw.ApplicationWindow):
         model = self.settings.get("embed_model") or "embeddinggemma"
         if "embeddinggemma" in model:  # questo modello vuole il tipo di testo davanti
             texts = [("task: search result | query: " if query else "title: none | text: ") + t for t in texts]
-        req = urllib.request.Request(self.engine.url("/api/embed"), headers={"Content-Type": "application/json"},
-                                     data=json.dumps({"model": model, "input": texts, "keep_alive": "2m"}).encode())
         try:
-            with urllib.request.urlopen(req, timeout=300) as r:
-                return json.load(r)["embeddings"]
+            return self.backend.embed(model, texts)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise RuntimeError(f"manca il modello {model}: scaricalo da ⚙ Gestisci modelli") from None
@@ -495,6 +497,10 @@ class Window(Adw.ApplicationWindow):
     def do_models_info(self, msg):
         def work():
             try:
+                if self.backend.openai:      # i modelli li scarica e li carica il server (LM Studio, llama.cpp…)
+                    self.send("models_info", external=True, name=self.backend.name(), url=self.backend.base(),
+                              models=[{"name": m} for m in self.backend.models()], suggested=[])
+                    return
                 self.send("models_info", **models_mgr.info(self.engine.url, self.settings, self.engine.alive()))
             except Exception as e:
                 self.send("models_info", error=str(e))
@@ -503,6 +509,9 @@ class Window(Adw.ApplicationWindow):
     pulls = {}
 
     def do_model_pull(self, msg):
+        if self.backend.openai:
+            self.send("toast", text=self.ui("I modelli li gestisce {name}: scaricali e caricali lì.", name=self.backend.name()))
+            return
         name = str(msg.get("name", "")).strip()
         if not name or name in self.pulls:
             return
@@ -531,6 +540,9 @@ class Window(Adw.ApplicationWindow):
             self.pulls[msg["name"]]["stop"] = True
 
     def do_model_delete(self, msg):
+        if self.backend.openai:
+            self.send("toast", text=self.ui("I modelli li gestisce {name}: scaricali e caricali lì.", name=self.backend.name()))
+            return
         try:
             models_mgr.delete(self.engine.url, msg["name"])
             self.send("toast", text=f"Eliminato: {msg['name']}")
@@ -540,6 +552,9 @@ class Window(Adw.ApplicationWindow):
         self.do_models_info({})
 
     def do_model_unload(self, msg):
+        if self.backend.openai:
+            self.send("toast", text=self.ui("I modelli li gestisce {name}: scaricali e caricali lì.", name=self.backend.name()))
+            return
         def work():
             try:
                 models_mgr.unload(self.engine.url, msg["name"])
@@ -684,8 +699,17 @@ class Window(Adw.ApplicationWindow):
         self.engine_job_stop = True
 
     def do_save_settings(self, msg):
+        keys = ("backend", "openai_url", "openai_key")
+        before = [self.settings.get(k) for k in keys]
         self.settings.update(msg.get("settings", {}))
         save_json(SETTINGS_FILE, self.settings)
+        if [self.settings.get(k) for k in keys] != before:      # motore cambiato: ci si ricollega e si rileggono i modelli
+            def work():
+                ok, text = self.backend.ensure()
+                self.send("engine", ok=ok, text=self._engine_text(text), backend=self.settings.get("backend", "ollama"))
+                if ok:
+                    self.do_models({})
+            threading.Thread(target=work, daemon=True).start()
         if not msg.get("quiet"):
             self.send("toast", text=self.ui("Impostazioni salvate"))
 
@@ -814,10 +838,7 @@ class Window(Adw.ApplicationWindow):
                               f"Domanda: {msg['user'][:1500]}\n\nRisposta: {msg['assistant'][:800]}"}],
             }
             try:
-                req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
-                                             headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    title = json.loads(r.read())["message"]["content"]
+                title = self.backend.chat_once(body, timeout=60)["message"]["content"]
             except Exception:
                 return
             title = title.strip().splitlines()[0].strip(" \"'*#.") if title.strip() else ""
@@ -1313,17 +1334,12 @@ class Window(Adw.ApplicationWindow):
     def _stream_once(self, rid, body, st):
         """Una richiesta in streaming. Ritorna (testo, tool_calls, statistiche)."""
         stats, calls, full = {}, [], []
-        req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=600) as resp:
+        with self.backend.chat(body, timeout=600) as resp:
             st["resp"] = resp
             buf_c, buf_t, last = [], [], 0.0
-            for line in resp:
+            for d in resp:
                 if st["stop"]:
                     break
-                if not line.strip():
-                    continue
-                d = json.loads(line)
                 if "error" in d:
                     raise RuntimeError(d["error"])
                 m = d.get("message", {})
@@ -2352,7 +2368,8 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                  ("Scarico il motore…", "Downloading the engine…"), ("Estraggo…", "Extracting…"), ("annullato", "cancelled"),
                  ("archivio inatteso: manca bin/ollama", "unexpected archive: bin/ollama is missing"),
                  ("nessun pacchetto Linux nell'ultima versione", "no Linux package in the latest release"),
-                 ("Non riuscito: ", "Failed: ")]
+                 ("Non riuscito: ", "Failed: "), (" modelli", " models"), (" modello", " model"),
+                 (" non risponde (", " is not responding (")]
 
     def _engine_text(self, text):
         """Lo stato del motore (scritto da Engine, che non conosce la lingua) nella lingua dell'interfaccia."""
@@ -2377,20 +2394,16 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
                 "options": {"temperature": 0.3, "num_ctx": max(int(self.settings.get("num_ctx", 16384)), 16384)}}
         if json_schema:
             body["format"] = json_schema
-        req = urllib.request.Request(self.engine.url("/api/chat"), data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=900) as resp:
+        with self.backend.chat(body, timeout=900) as resp:
             st["resp"] = resp
-            if not on_text:
-                return json.load(resp).get("message", {}).get("content", "")
             out = []
-            for line in resp:
+            for d in resp:
                 if st["stop"]:
                     break
-                if line.strip():
-                    c = json.loads(line).get("message", {}).get("content", "")
-                    if c:
-                        out.append(c)
+                c = d.get("message", {}).get("content", "")
+                if c:
+                    out.append(c)
+                    if on_text:
                         on_text(c)
             return "".join(out)
 
@@ -2658,6 +2671,8 @@ Al massimo circa {words} parole."""
 
     def _free_vram(self):
         """Scarica dalla GPU i modelli di Ollama: servono ~8 GB liberi per generare."""
+        if self.backend.openai:          # un server esterno gestisce da sé la memoria della GPU
+            return
         try:
             with urllib.request.urlopen(self.engine.url("/api/ps"), timeout=3) as r:
                 loaded = [m["name"] for m in json.load(r).get("models", [])]

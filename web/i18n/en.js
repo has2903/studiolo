@@ -483,5 +483,14 @@
  "✓ Verifica la risposta": "✓ Check the answer",
  "Controlla la tua ultima risposta: per ogni frase che parla di più documenti (entrambi, tutti, nessuno, a differenza di) cita il passaggio esatto di ciascuno con la pagina. Correggi o togli quello che non trovi.": "Check your last answer: for every sentence about more than one document (both, all, none, unlike), quote the exact passage from each with the page. Correct or remove whatever you can't find.",
  "Dove lo dice?": "Where does it say that?",
- "Dove lo dice esattamente? Citami la frase del documento con la pagina.": "Where exactly does it say that? Quote me the sentence from the document with the page."
+ "Dove lo dice esattamente? Citami la frase del documento con la pagina.": "Where exactly does it say that? Quote me the sentence from the document with the page.",
+ "(chi fa girare il modello)": "(what runs the model)",
+ "Ollama integrato (consigliato)": "Built-in Ollama (recommended)",
+ "Altro server compatibile con OpenAI": "Other OpenAI-compatible server",
+ "Indirizzo dell'API": "API address",
+ "Chiave API": "API key",
+ "(di solito non serve per un server sul tuo PC)": "(usually not needed for a server on your PC)",
+ "Avvia prima il server e caricaci un modello. Imposta qui sotto «Contesto» uguale a quello del server: l'app lo usa per capire quanto testo può mandare.": "Start the server first and load a model in it. Set «Context» below to the server's context size: the app uses it to know how much text it can send.",
+ "Con un server esterno i modelli si scaricano e si caricano nel suo programma; qui vedi quelli che offre. Per tornare al motore integrato: Impostazioni → Motore.": "With an external server, models are downloaded and loaded in its own program; here you see the ones it offers. To go back to the built-in engine: Settings → Engine.",
+ "Il server non offre modelli: caricane uno nel suo programma.": "The server offers no models: load one in its program."
 };

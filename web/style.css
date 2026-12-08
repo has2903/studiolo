@@ -519,7 +519,7 @@ main { container-type: inline-size; container-name: chat; }
   .codeblock pre, .tool-step pre { color: #ececf1; }
 }
 #ctx[hidden] + .export { margin-left: auto; }
-.tts-box { margin: var(--s4) 0 0; font-size: 13.5px; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--side); }
+.tts-box, .engine-box { margin: var(--s4) 0 0; font-size: 13.5px; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--side); }
 .tts-box input[type=range] { width: 100%; }
 .tts-box output { color: var(--muted); font-size: 12.5px; }
 .tts-row { display: flex; gap: var(--s2); margin-top: var(--s2); }
@@ -771,3 +771,5 @@ main { position: relative; }
 #ask-pop .ask-text { line-height: 1.45; }
 #ask-pop .ask-input { width: 100%; }
 #ask-pop button.danger { background: var(--err); color: #fff; }
+.engine-box { margin: 0 0 var(--s3); }
+.openai-only[hidden] { display: none; }

@@ -2213,6 +2213,15 @@ function renderModelsDlg(info) {
   info = mdInfo;
   if (!info) return;
   if (info.error) { $("#md-list").innerHTML = L`<p class="muted">Motore non raggiungibile: ${esc(info.error)}</p>`; return; }
+  if (info.external) {     // LM Studio, llama.cpp, Jan…: i modelli si gestiscono nel loro programma
+    $("#md-engine").innerHTML = L`<div><b>Motore</b> ${esc(info.name)}<div class="muted small">${esc(info.url)}</div></div>` +
+      L`<p class="muted small">Con un server esterno i modelli si scaricano e si caricano nel suo programma; qui vedi quelli che offre. Per tornare al motore integrato: Impostazioni → Motore.</p>` +
+      L`<div class="md-eng-btns"><button type="button" data-md="refresh">↻</button></div>`;
+    $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row"><div class="md-name"><b>${esc(m.name)}</b>` +
+      `${m.name === state.settings.model ? L` <span class="pill">predefinito</span>` : ""}</div></div>`).join("") || L`<p class="muted">Il server non offre modelli: caricane uno nel suo programma.</p>`;
+    $("#md-sugg").innerHTML = "";
+    return;
+  }
   const g = info.gpu;
   $("#md-engine").innerHTML =
     L`<div><b>Motore</b> Ollama ${esc(info.version || "?")} ${info.standalone ? '<span class="pill ok">indipendente</span>' : tr('<span class="pill">usa i file di Alpaca</span>')}` +
@@ -2649,10 +2658,26 @@ window.pinchZoom = (phase, scale) => {
 const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
   "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
   "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
-  "piper_voice:s-piper_voice", "ui_lang:s-ui_lang"].map((p) => p.split(":"));
+  "piper_voice:s-piper_voice", "ui_lang:s-ui_lang", "openai_url:s-openai_url", "openai_key:s-openai_key"].map((p) => p.split(":"));
+// motori: indirizzi predefiniti dei server compatibili con OpenAI (uguali a backend.PRESETS)
+const ENGINE_URLS = { lmstudio: "http://127.0.0.1:1234/v1", llamacpp: "http://127.0.0.1:8080/v1", jan: "http://127.0.0.1:1337/v1",
+  vllm: "http://127.0.0.1:8000/v1" };
+function engineChoice(s) {
+  if ((s.backend || "ollama") === "ollama") return "ollama";
+  const url = String(s.openai_url || "").replace(/[/]+$/, "");
+  return Object.keys(ENGINE_URLS).find((k) => ENGINE_URLS[k] === url) || "custom";
+}
+function engineFields() {
+  const v = $("#s-engine").value;
+  document.querySelectorAll(".openai-only").forEach((el) => { el.hidden = v === "ollama"; });
+  if (ENGINE_URLS[v]) $("#s-openai_url").value = ENGINE_URLS[v];
+}
+$("#s-engine").addEventListener("change", engineFields);
 $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
+  $("#s-engine").value = engineChoice(state.settings);
+  document.querySelectorAll(".openai-only").forEach((el) => { el.hidden = $("#s-engine").value === "ollama"; });
   $("#s-system").placeholder = DEFAULT_SYSTEM;
   send("voices_info");
   ttsLabels();
@@ -2683,6 +2708,7 @@ $("#s-save").addEventListener("click", () => {
     s[k] = ["temperature", "num_ctx", "run_timeout", "tts_rate", "tts_pitch"].includes(k) ? Number(v) : v;
   }
   s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  s.backend = $("#s-engine").value === "ollama" ? "ollama" : "openai";
   const reindex = JSON.stringify(s.notes_folders) !== JSON.stringify(state.settings.notes_folders || []);
   Object.assign(state.settings, s);
   send("save_settings", { settings: s });

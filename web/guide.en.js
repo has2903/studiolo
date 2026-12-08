@@ -126,7 +126,11 @@ delete them, free the GPU memory. **Find and download** searches all open models
 and **Hugging Face** (GGUF): open a result to see its versions with size and memory needed. 🟢 fits entirely in the
 GPU, 🟡 partly on the CPU (slower), 🔴 too large. The **recommended** version is the best one that
 fits your GPU; **Download** with one click, with a progress bar. **Make independent of Alpaca** copies the engine and moves the models into the app's folder:
-then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollama from GitHub.`, ex: [] },
+then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollama from GitHub.
+
+**Other engines:** if you already use **LM Studio**, **llama.cpp server**, **Jan** or **vLLM**, pick it in
+**Settings → Engine** (the address fills itself in). Start it and load a model first; models are managed there, and
+«Context» should match the server's. Everything else (tools, documents, images) works the same.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Attachments", text: `
 📎, drag or paste: **images** (gemma looks at them), **PDFs** (text, or pages as images if scanned),
