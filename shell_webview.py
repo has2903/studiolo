@@ -99,10 +99,13 @@ def smoke(app, out):
     try:
         app.send("toast", text="smoke")
         time.sleep(1)
+        res["where"] = app.window.evaluate_js(
+            "JSON.stringify({href: location.href, ready: document.readyState, title: document.title,"
+            " body: (document.body ? document.body.innerText : '').slice(0, 300)})")
         res["page"] = app.window.evaluate_js(
             "JSON.stringify({input: !!document.querySelector('#input'), backend: typeof fromBackend,"
             " models: document.querySelectorAll('#model-select option').length,"
-            " lang: document.documentElement.lang, toast: document.querySelector('#toast').textContent === 'smoke'})")
+            " lang: document.documentElement.lang, toast: document.querySelector('#toast')?.textContent === 'smoke'})")
     except Exception as e:
         res["error"] = f"{type(e).__name__}: {e}"
     Path(out).write_text(json.dumps(res))
