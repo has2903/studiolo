@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
@@ -13,9 +17,10 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Librerie
@@ -25,15 +30,16 @@ jobs:
         run: python -m unittest discover -s . -p "test_*.py" -v
 
   build:
-    needs: test
+    # non aspetta le prove della logica: le macchine macOS di GitHub a volte restano in coda a lungo
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Librerie
@@ -55,7 +61,7 @@ jobs:
       - name: Immagine disco (macOS)
         if: runner.os == 'macOS'
         run: hdiutil create -volname Studiolo -srcfolder dist/Studiolo.app -ov -format UDZO Studiolo-macos.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Studiolo-${{ runner.os }}
           path: |
