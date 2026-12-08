@@ -7,7 +7,7 @@
 > In the Italian Renaissance a *studiolo* was a small private room for study, lined with books.
 > This app is the same idea: your documents and an AI that runs on your GPU, and nothing leaves the room.
 
-A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux, Windows and macOS (macOS not yet tested on a real Mac).
+A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux, Windows and macOS.
 No account and no cloud: chats, memories and documents stay in the app folder, and the model runs on your GPU.
 
 It started as a replacement for a chat client that crashed on bad LaTeX, and grew into a study and work tool:
@@ -110,7 +110,7 @@ GPU memory are handled by that server. Code: `backend.py`.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Status | main platform, used every day | tested on real Windows (GitHub Actions) | **not tested yet** on a real Mac |
+| Status | main platform, used every day | starts and works on real Windows machines (GitHub Actions) | starts on real Intel Macs (GitHub Actions); **not yet tried by hand**, Apple silicon not yet tested |
 | System | x86_64, GTK4 + libadwaita + WebKitGTK 6.0 (Fedora, recent Ubuntu/Debian) | Windows 10/11 64-bit (WebView2 is built in) | macOS 13 or newer, Apple silicon recommended |
 | Engine | installed by `installa.sh` | [Ollama for Windows](https://ollama.com/download) or LM Studio | [Ollama for macOS](https://ollama.com/download) or LM Studio |
 | Python | system Python 3 + PyGObject (no pip packages) | Python 3.11+ from python.org | Python 3.11+ (python.org or Homebrew) |
@@ -136,7 +136,13 @@ Then open **Studiolo** from the menu, or run `python3 studiolo.py`.
 ### Windows and macOS
 
 The same app runs in a [pywebview](https://pywebview.flowhq.io/) window (WebView2 on Windows, WebKit on macOS).
-macOS support is new and has **not been tried on a real Mac yet**: reports are welcome.
+macOS support is new: the app starts on real Intel Macs in the automatic checks, but nobody has used it by hand on
+a Mac yet, and Apple silicon has not been tested. Reports are welcome. Image generation on a Mac needs Apple silicon.
+
+**Ready-made builds** are on the [Releases](https://github.com/has2903/studiolo/releases) page (`Studiolo-windows.zip`,
+`Studiolo-macos-intel.dmg`); they still need Ollama (step 1). They are not signed: on Windows click **More info →
+Run anyway**; on macOS right-click the app and choose **Open** the first time. Voice is not included in these builds:
+for voice, run from source as below.
 
 1. Install [Ollama](https://ollama.com/download), start it and download a model, for example
    `ollama pull gemma4:e4b` (or `gemma4:26b` with 16 GB of VRAM). LM Studio or another OpenAI-compatible server

@@ -555,8 +555,11 @@ alcune cose sul nuovo PC.
 
 ### Su Windows e macOS
 La stessa app si apre in una finestra **pywebview** (WebView2 su Windows, WebKit su macOS); la finestra GTK resta
-quella di Linux (`shell_gtk.py`, `shell_webview.py`). Windows è provato su macchine vere (GitHub Actions); **macOS
-non è ancora stato provato su un Mac vero**.
+quella di Linux (`shell_gtk.py`, `shell_webview.py`). Windows è provato su macchine vere (GitHub Actions); su **Mac Intel** veri l'app si
+apre nelle prove automatiche, ma nessuno l'ha ancora usata a mano e i Mac con chip Apple non sono ancora provati.
+Le versioni pronte (`Studiolo-windows.zip`, `Studiolo-macos-intel.dmg`) sono nella pagina Releases su GitHub: non
+sono firmate (Windows: **Ulteriori informazioni → Esegui comunque**; Mac: tasto destro sull'app → **Apri** la prima
+volta) e non contengono la voce. Le immagini su Mac richiedono il chip Apple.
 
 Requisiti: Windows 10/11 a 64 bit, oppure macOS 13 o più nuovo (meglio con chip Apple); Python 3.11 o più nuovo;
 Ollama. Scheda NVIDIA consigliata su Windows (gemma4:26b vuole circa 12 GB di memoria video, gemma4:e4b ne basta 8);
