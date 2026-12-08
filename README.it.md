@@ -654,3 +654,8 @@ Immagini diventa grigio, oppure la generazione dà un errore.
 | La dettatura non parte | serve il microfono attivo in PipeWire, e il modello Whisper in `~/.var/app/com.jeffser.Alpaca/data/whisper/` |
 | Gemma non trova nei miei appunti | controlla le cartelle nelle Impostazioni e premi "Aggiorna indice"; prova parole chiave diverse |
 | Super+A non apre l'app, o mostra il logo vecchio, dopo averla spostata | ricopia il `.desktop` (vedi §4), poi `sudo update-desktop-database /usr/share/applications` ed esci e rientra nella sessione. GNOME Shell tiene in memoria il vecchio lanciatore e la vecchia icona finché non rientri |
+
+## Licenza
+
+[MIT](LICENSE): chiunque può usare, modificare e ridistribuire Studiolo, citando l'autore. Le librerie in
+`web/vendor/` hanno le loro licenze (`web/vendor/LICENSE-*`); modelli e voci si scaricano con le loro.

@@ -217,4 +217,5 @@ by git and left out of shared archives. Web search only happens when you turn th
 
 ## License
 
-Not chosen yet. The vendored libraries keep their own licenses (see `web/vendor/LICENSE-*`).
+[MIT](LICENSE). The vendored libraries keep their own licenses (see `web/vendor/LICENSE-*`); models and voices
+are downloaded at run time under their own licenses.
