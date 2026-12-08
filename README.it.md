@@ -555,17 +555,29 @@ alcune cose sul nuovo PC.
 
 ### Su Windows e macOS
 La stessa app si apre in una finestra **pywebview** (WebView2 su Windows, WebKit su macOS); la finestra GTK resta
-quella di Linux (`shell_gtk.py`, `shell_webview.py`).
-1. Installa **Ollama** da ollama.com/download e scarica un modello (`ollama pull gemma4:e4b`), oppure usa LM Studio
-   o un altro server da **Impostazioni → Motore**.
-2. Installa Python 3.11 o più nuovo, poi nella cartella: `python -m pip install -r requirements.txt` e
-   `python studiolo.py`. La voce è facoltativa: `python -m pip install -r requirements-voice.txt`.
+quella di Linux (`shell_gtk.py`, `shell_webview.py`). Windows è provato su macchine vere (GitHub Actions); **macOS
+non è ancora stato provato su un Mac vero**.
+
+Requisiti: Windows 10/11 a 64 bit, oppure macOS 13 o più nuovo (meglio con chip Apple); Python 3.11 o più nuovo;
+Ollama. Scheda NVIDIA consigliata su Windows (gemma4:26b vuole circa 12 GB di memoria video, gemma4:e4b ne basta 8);
+su Mac il modello usa la memoria condivisa: 16 GB per gemma4:e4b, 32 GB o più per gemma4:26b.
+
+1. Installa **Ollama** da ollama.com/download, avvialo e scarica un modello (`ollama pull gemma4:e4b`), oppure usa
+   LM Studio o un altro server da **Impostazioni → Motore**.
+2. Installa Python 3.11 o più nuovo: su Windows da python.org, spuntando **"Add python.exe to PATH"**; su Mac da
+   python.org o con `brew install python`.
+3. Scarica Studiolo (su GitHub **Code → Download ZIP**, poi estrai) o clonalo, e nella cartella:
+   `python -m pip install -r requirements.txt` (su Mac `python3`).
+4. Avvialo con `python studiolo.py` (su Mac `python3 studiolo.py`).
+
+Facoltativi: la voce con `python -m pip install -r requirements-voice.txt` (poi scarichi una voce nelle
+Impostazioni); le immagini con un clic sull'interruttore grigio 🎨, che scarica stable-diffusion.cpp adatto al
+sistema e i modelli (circa 6,7 GB).
 
 Differenze rispetto a Linux: il codice eseguito dal modello **non** è isolato con bwrap (non esiste lì), quindi
 guarda cosa esegue; l'esportazione in PDF apre la stampa del
-sistema ("Salva come PDF"); i PDF si leggono con pypdfium2 invece di poppler. Per le immagini basta un clic
-sull'interruttore grigio 🎨: l'app scarica stable-diffusion.cpp adatto al sistema (Windows CUDA o Vulkan, Mac con
-chip Apple) e i modelli (circa 6,7 GB). Le versioni impacchettate
+sistema ("Salva come PDF"); i PDF si leggono con pypdfium2 invece di poppler; Ollama è quello ufficiale, sulla
+porta 11434, con i suoi modelli. Le versioni impacchettate
 (`Studiolo.exe`, `Studiolo.app`) le prepara GitHub Actions (`.github/workflows/build.yml`), che intanto avvia
 l'app su Windows e macOS veri per controllare che funzioni.
 

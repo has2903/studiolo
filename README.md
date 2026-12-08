@@ -7,7 +7,7 @@
 > In the Italian Renaissance a *studiolo* was a small private room for study, lined with books.
 > This app is the same idea: your documents and an AI that runs on your GPU, and nothing leaves the room.
 
-A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux.
+A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux, Windows and macOS (macOS not yet tested on a real Mac).
 No account and no cloud: chats, memories and documents stay in the app folder, and the model runs on your GPU.
 
 It started as a replacement for a chat client that crashed on bad LaTeX, and grew into a study and work tool:
@@ -108,11 +108,16 @@ GPU memory are handled by that server. Code: `backend.py`.
 
 ## Requirements
 
-- Linux x86_64 (developed on Fedora; recent Ubuntu/Debian should work) with GTK4, libadwaita and WebKitGTK 6.0.
-  Windows 10/11 and macOS work too (see "Windows and macOS" below).
-- An NVIDIA GPU is recommended. gemma4:26b wants about 12 GB of VRAM; with 8 GB use gemma4:e4b, and without a
-  GPU gemma4:e2b (slow).
-- No Python packages for the app itself: it uses the system PyGObject. Voice uses a separate micromamba environment.
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| Status | main platform, used every day | tested on real Windows (GitHub Actions) | **not tested yet** on a real Mac |
+| System | x86_64, GTK4 + libadwaita + WebKitGTK 6.0 (Fedora, recent Ubuntu/Debian) | Windows 10/11 64-bit (WebView2 is built in) | macOS 13 or newer, Apple silicon recommended |
+| Engine | installed by `installa.sh` | [Ollama for Windows](https://ollama.com/download) or LM Studio | [Ollama for macOS](https://ollama.com/download) or LM Studio |
+| Python | system Python 3 + PyGObject (no pip packages) | Python 3.11+ from python.org | Python 3.11+ (python.org or Homebrew) |
+
+Hardware: an NVIDIA GPU is recommended on Linux and Windows. gemma4:26b wants about 12 GB of VRAM; with 8 GB use
+gemma4:e4b, and without a GPU gemma4:e2b (slow). On a Mac with Apple silicon the model uses the shared memory:
+16 GB for gemma4:e4b, 32 GB or more for gemma4:26b. Optional: about 1 GB for voice, about 7 GB for image generation.
 
 ## Install
 
@@ -131,25 +136,31 @@ Then open **Studiolo** from the menu, or run `python3 studiolo.py`.
 ### Windows and macOS
 
 The same app runs in a [pywebview](https://pywebview.flowhq.io/) window (WebView2 on Windows, WebKit on macOS).
+macOS support is new and has **not been tried on a real Mac yet**: reports are welcome.
 
-1. Install [Ollama](https://ollama.com/download) and pull a model (`ollama pull gemma4:e4b`), or use LM Studio /
-   another server from **Settings → Engine**.
-2. Install Python 3.11 or newer, then:
+1. Install [Ollama](https://ollama.com/download), start it and download a model, for example
+   `ollama pull gemma4:e4b` (or `gemma4:26b` with 16 GB of VRAM). LM Studio or another OpenAI-compatible server
+   also works: pick it in **Settings → Engine**.
+2. Install Python 3.11 or newer. On Windows use the installer from [python.org](https://www.python.org/downloads/)
+   and tick **"Add python.exe to PATH"**; on macOS use python.org or `brew install python`.
+3. Download Studiolo (**Code → Download ZIP** on GitHub, then unzip it) or clone it, and install its few libraries:
 
    ```bash
    git clone https://github.com/has2903/studiolo.git
    cd studiolo
    python -m pip install -r requirements.txt
-   python studiolo.py
    ```
 
-   Voice is optional: `python -m pip install -r requirements-voice.txt`, then download a voice in Settings.
+   (on macOS write `python3` instead of `python`).
+4. Start it with `python studiolo.py` (macOS: `python3 studiolo.py`).
+
+Optional extras: voice with `python -m pip install -r requirements-voice.txt`, then download a voice in
+**Settings**; image generation by clicking the grey 🎨 switch (it downloads stable-diffusion.cpp for your system
+and the models, about 6.7 GB).
 
 Differences from Linux: generated code runs **without the bwrap sandbox** (there is none on these systems), so
-read what the model runs; PDF export opens the
-system print dialog (choose "Save as PDF"). PDFs are read with pypdfium2 instead of poppler. Image generation:
-click the grey 🎨 switch and the app downloads stable-diffusion.cpp for your system (Windows CUDA or Vulkan,
-Apple silicon) and the models (about 6.7 GB).
+read what the model runs; PDF export opens the system print dialog (choose "Save as PDF"); PDFs are read with
+pypdfium2 instead of poppler; Ollama is the official app on port 11434, sharing its models.
 
 Packaged builds (`Studiolo.exe`, `Studiolo.app`) are made by GitHub Actions (`.github/workflows/build.yml`,
 `packaging/build.py`), which also starts the app on real Windows and macOS machines as a check.
