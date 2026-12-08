@@ -1803,8 +1803,8 @@ materiale per chi risponderà. Se qui non c'è niente di utile scrivi solo: Nien
                 "Controlla anche le PREMESSE della domanda: se dà per scontato qualcosa che i documenti non dicono o "
                 "contraddicono (un metodo, un tipo di dati, un risultato attribuito al documento sbagliato), dillo subito "
                 "e correggilo prima di rispondere, invece di ragionare su una premessa falsa. Le pagine da citare sono "
-                "quelle del PDF indicate negli estratti (pag. N), non i numeri stampati sulla pagina. Scrivi "pag. N" solo se "
-                "rispondi in italiano; in inglese scrivi "p. N", nelle altre lingue l'abbreviazione di quella lingua.\n\n" +
+                "quelle del PDF indicate negli estratti (pag. N), non i numeri stampati sulla pagina. Scrivi «pag. N» solo se "
+                "rispondi in italiano; in inglese scrivi «p. N», nelle altre lingue l'abbreviazione di quella lingua.\n\n" +
                 "\n\n".join(blocks))
         if msgs and msgs[0].get("role") == "system":
             msgs[0] = {**msgs[0], "content": msgs[0].get("content", "") + note}
