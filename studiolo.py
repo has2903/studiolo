@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Studiolo: client leggero per Ollama (GTK4 + WebKitGTK).
+"""Studiolo: il cuore dell'app, senza finestra.
 
-L'interfaccia è HTML/JS (web/), il Python fa da ponte:
+L'interfaccia è HTML/JS (web/), il Python fa da ponte. La finestra la dà una "shell":
+  - shell_gtk.py: GTK4 + WebKitGTK (Linux),
+  - shell_webview.py: pywebview (Windows con WebView2, macOS con WebKit; anche Linux senza GTK).
+Qui:
   - avvia/ferma il motore Ollama (quello scaricato da Alpaca),
   - fa lo streaming delle risposte da /api/chat,
   - salva le chat in data/chats/*.json,
@@ -24,12 +27,6 @@ import urllib.request
 import urllib.error
 import uuid
 from pathlib import Path
-
-import gi
-gi.require_version("Gtk", "4.0")
-gi.require_version("WebKit", "6.0")
-gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk, WebKit  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from notes import NotesIndex  # noqa: E402
@@ -353,10 +350,11 @@ class Engine:
         self.proc = None
 
 
-class Window(Adw.ApplicationWindow):
-    def __init__(self, app):
-        super().__init__(application=app, title="Studiolo")
-        self.set_default_size(1200, 850)
+class Studio:
+    """Tutta la logica dell'app. Una shell (shell_gtk.py, shell_webview.py) ne fa una sottoclasse e fornisce
+    la finestra: _post_js, open_uri, trash, downloads_dir, ask_folder, ask_open, ask_save, export_pdf_to."""
+
+    def __init__(self):
         self.settings = load_settings()
         self.engine = Engine(self.settings)
         self.backend = backend.Backend(self.settings, self.engine)
@@ -371,68 +369,52 @@ class Window(Adw.ApplicationWindow):
         self.conv = None
         self.imagegen = ImageGen(DATA / "images")
 
-        manager = WebKit.UserContentManager()
-        manager.register_script_message_handler("bridge", None)
-        manager.connect("script-message-received::bridge", self.on_message)
-        self.view = WebKit.WebView(user_content_manager=manager)
-        ws = self.view.get_settings()
-        ws.set_enable_developer_extras(True)
-        ws.set_allow_file_access_from_file_urls(True)
-        ws.set_javascript_can_access_clipboard(True)
-        self.view.connect("decide-policy", self.on_policy)
-        # il pizzico sul touchpad non ingrandisce tutta la pagina (come un browser): lo prendiamo prima di WebKit
-        # e lo giriamo alla pagina, che ingrandisce solo il testo della chat
-        pinch = Gtk.GestureZoom()
-        pinch.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        pinch.connect("begin", lambda g, seq: (g.set_state(Gtk.EventSequenceState.CLAIMED), self._pinch("begin", 1)))
-        pinch.connect("scale-changed", lambda g, sc: self._pinch("change", sc))
-        pinch.connect("end", lambda g, seq: self._pinch("end", None))
-        self.view.add_controller(pinch)
-        self.view.load_uri((WEB / "index.html").as_uri() + "?lang=" + str(self.settings.get("ui_lang") or "it"))
-        # barra della finestra con i pulsanti chiudi / riduci / ingrandisci
-        header = Adw.HeaderBar()
-        header.set_title_widget(Adw.WindowTitle(title="Studiolo"))
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(header)
-        toolbar.set_content(self.view)
-        self.view.set_vexpand(True)
-        self.set_content(toolbar)
-        self.connect("close-request", self.on_close)
-
-    def _pinch(self, phase, scale):
-        # a fine gesto vale l'ultima scala vista (GestureZoom a quel punto riporta 1)
-        if scale is None:
-            scale = getattr(self, "_pinch_last", 1)
-        self._pinch_last = scale
-        self.view.evaluate_javascript(f"window.pinchZoom && pinchZoom({json.dumps(phase)}, {float(scale or 1)})",
-                                      -1, None, None, None, None, None)
-
     # ---------- comunicazione con la pagina ----------
     def send(self, kind, **payload):
         payload["kind"] = kind
-        js = "window.fromBackend(%s)" % json.dumps(payload, ensure_ascii=False)
-        GLib.idle_add(self._eval, js)
+        self._post_js("window.fromBackend(%s)" % json.dumps(payload, ensure_ascii=False))
 
-    def _eval(self, js):
-        self.view.evaluate_javascript(js, -1, None, None, None, None, None)
-        return False
+    def index_uri(self):
+        return (WEB / "index.html").as_uri() + "?lang=" + str(self.settings.get("ui_lang") or "it")
 
-    def on_policy(self, view, decision, dtype):
-        # i link esterni si aprono nel browser, non dentro l'app
-        if dtype == WebKit.PolicyDecisionType.NAVIGATION_ACTION:
-            uri = decision.get_navigation_action().get_request().get_uri()
-            internal = uri.startswith(WEB.as_uri()) or uri.startswith("about:")
-            if not internal:  # link web e file degli appunti: app predefinita
-                Gio.AppInfo.launch_default_for_uri(uri, None)
-                decision.ignore()
-                return True
-        return False
+    def is_internal(self, uri):
+        """I link esterni si aprono nel browser (o nell'app predefinita), non dentro l'app."""
+        return uri.startswith(WEB.as_uri()) or uri.startswith("about:")
 
-    def on_message(self, manager, value):
+    # da fornire nella shell
+    def _post_js(self, js):                 # esegue js nella pagina, dal thread della finestra
+        raise NotImplementedError
+
+    def open_uri(self, uri):
+        import webbrowser
+        webbrowser.open(uri)
+
+    def trash(self, path):
+        raise NotImplementedError
+
+    def downloads_dir(self):
+        d = Path.home() / "Downloads"
+        return d if d.is_dir() else Path.home()
+
+    def ask_folder(self, title, start, done):          # done(percorso) solo se scelto
+        raise NotImplementedError
+
+    def ask_open(self, title, start, kinds, done):     # kinds: {"PDF": ["pdf"]}
+        raise NotImplementedError
+
+    def ask_save(self, name, done, cancel=False):  # cancel: done(None) se si annulla
+        raise NotImplementedError
+
+    def export_pdf_to(self, path):                    # stampa la pagina in PDF; alla fine manda "print_done"
+        raise NotImplementedError
+
+    def handle_message(self, text):
+        """Un messaggio dalla pagina (JSON con "op")."""
         try:
-            msg = json.loads(value.to_string())
+            msg = json.loads(text)
         except Exception:
             return
+
         handler = getattr(self, "do_" + msg.get("op", ""), None)
         if handler:
             try:
@@ -577,7 +559,7 @@ class Window(Adw.ApplicationWindow):
     def do_share_app(self, msg):
         def work():
             try:
-                d = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or str(Path.home())
+                d = str(self.downloads_dir())
                 last = [0]
 
                 def prog(done, total):
@@ -1075,7 +1057,7 @@ class Window(Adw.ApplicationWindow):
         f = CHATS / f"{msg['id']}.json"
         if f.exists():
             # nel cestino, non cancellazione definitiva
-            Gio.File.new_for_path(str(f)).trash(None)
+            self.trash(f)
         self.send_chats()
 
     # ---------- chat con strumenti ----------
@@ -2631,18 +2613,8 @@ Al massimo circa {words} parole."""
             self.send("toast", text=self.ui("Impossibile annullare: {e}", e=e))
 
     def do_pick_folder(self, msg):
-        dialog = Gtk.FileDialog(title="Cartella su cui lavora l'agente")
         start = msg.get("start") or str(Path.home() / "Progetti")
-        if Path(start).is_dir():
-            dialog.set_initial_folder(Gio.File.new_for_path(start))
-
-        def done(d, res):
-            try:
-                f = d.select_folder_finish(res)
-            except GLib.Error:
-                return
-            self.send("workdir", path=f.get_path())
-        dialog.select_folder(self, None, done)
+        self.ask_folder(self.ui("Cartella su cui lavora l'agente"), start, lambda p: self.send("workdir", path=str(p)))
 
     def _web_call(self, rid, name, args):
         if name == "web_search":
@@ -2713,16 +2685,11 @@ Al massimo circa {words} parole."""
 
     def do_save_image(self, msg):
         src = Path(msg["path"])
-        dialog = Gtk.FileDialog(initial_name=src.name)
 
-        def done(d, res):
-            try:
-                f = d.save_finish(res)
-            except GLib.Error:
-                return
-            shutil.copyfile(src, f.get_path())
-            self.send("toast", text=f"Salvata: {f.get_path()}")
-        dialog.save(self, None, done)
+        def done(p):
+            shutil.copyfile(src, p)
+            self.send("toast", text=f"Salvata: {p}")
+        self.ask_save(src.name, done)
 
     def do_stop(self, msg):
         st = self.streams.get(msg["rid"])
@@ -2857,25 +2824,9 @@ Al massimo circa {words} parole."""
 
     # ---------- 📄 studio di un PDF affiancato alla chat ----------
     def do_pdf_study_open(self, msg):
-        dialog = Gtk.FileDialog(title="PDF da studiare accanto alla chat")
-        flt = Gtk.FileFilter()
-        flt.set_name("PDF")
-        flt.add_mime_type("application/pdf")
-        flt.add_suffix("pdf")
-        store = Gio.ListStore.new(Gtk.FileFilter)
-        store.append(flt)
-        dialog.set_filters(store)
         start = Path(self.settings.get("last_pdf_dir") or Path.home() / "Documenti")
-        if start.is_dir():
-            dialog.set_initial_folder(Gio.File.new_for_path(str(start)))
-
-        def done(d, res):
-            try:
-                f = d.open_finish(res)
-            except GLib.Error:
-                return
-            self._pdf_study_load(f.get_path())
-        dialog.open(self, None, done)
+        self.ask_open(self.ui("PDF da studiare accanto alla chat"), start, {"PDF": ["pdf"]},
+                      lambda p: self._pdf_study_load(str(p)))
 
     def do_pdf_study_load(self, msg):
         self._pdf_study_load(msg["path"])
@@ -2993,54 +2944,12 @@ Al massimo circa {words} parole."""
         self._text_attachment(msg.get("name", "documento.txt"), text, docmod.split_text_pages(text))
 
     def do_export_pdf(self, msg):
-        dialog = Gtk.FileDialog(initial_name=msg.get("name", "chat.pdf"))
-
-        def done(d, res):
-            try:
-                f = d.save_finish(res)
-            except GLib.Error:
+        def done(p):
+            if p is None:
                 self.send("print_done")
-                return
-            self.print_to_pdf(f)
-        dialog.save(self, None, done)
-
-    @staticmethod
-    def _file_printer():
-        """La stampante virtuale "Stampa su file" (il nome dipende dalla lingua)."""
-        found = []
-
-        def each(printer, *_):
-            if printer.is_virtual() and printer.accepts_pdf():
-                found.append(printer.get_name())
-                return True
-            return False
-        Gtk.enumerate_printers(each, None, True)
-        return found[0] if found else "Print to File"
-
-    def print_to_pdf(self, f):
-        ps = Gtk.PrintSettings()
-        ps.set_printer(self._file_printer())
-        ps.set(Gtk.PRINT_SETTINGS_OUTPUT_FILE_FORMAT, "pdf")
-        ps.set(Gtk.PRINT_SETTINGS_OUTPUT_URI, f.get_uri())
-        setup = Gtk.PageSetup()
-        setup.set_paper_size(Gtk.PaperSize.new(Gtk.PAPER_NAME_A4))
-        op = WebKit.PrintOperation.new(self.view)
-        op.set_print_settings(ps)
-        op.set_page_setup(setup)
-
-        failed = []
-
-        def on_failed(o, e):
-            failed.append(e)
-            self.send("error", text=f"Esportazione PDF: {e}")
-
-        def finished(*_):
-            self.send("print_done")
-            if not failed:
-                self.send("toast", text=f"PDF salvato: {f.get_path()}")
-        op.connect("failed", on_failed)
-        op.connect("finished", finished)
-        op.print_()
+            else:
+                self.export_pdf_to(Path(p))
+        self.ask_save(msg.get("name", "chat.pdf"), done, cancel=True)
 
     MAX_SCAN_PAGES = 8
 
@@ -3109,21 +3018,16 @@ Al massimo circa {words} parole."""
         self.send("dictation", cancelled=True)
 
     def do_save_file(self, msg):
-        dialog = Gtk.FileDialog(initial_name=msg.get("name", "file.txt"))
 
-        def done(d, res):
-            try:
-                f = d.save_finish(res)
-            except GLib.Error:
-                return
+        def done(p):
             data = msg["data"]
             raw = base64.b64decode(data.split(",", 1)[1]) if data.startswith("data:") else data.encode()
-            Path(f.get_path()).write_bytes(raw)
-            self.send("toast", text=f"Salvato: {f.get_path()}")
-        dialog.save(self, None, done)
+            Path(p).write_bytes(raw)
+            self.send("toast", text=f"Salvato: {p}")
+        self.ask_save(msg.get("name", "file.txt"), done)
 
     # ---------- chiusura ----------
-    def on_close(self, *_):
+    def shutdown(self, *_):
         for st in list(self.streams.values()):
             st["stop"] = True
         for p in list(self.runs.values()):
@@ -3141,22 +3045,25 @@ Al massimo circa {words} parole."""
         return False
 
 
-class App(Adw.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-        self.win = None
+Window = Studio   # nome storico, usato dalle prove
 
-    def do_activate(self):
-        if not self.win:
-            CHATS.mkdir(parents=True, exist_ok=True)
-            self.win = Window(self)
-        self.win.present()
 
-    def do_shutdown(self):
-        if self.win:
-            self.win.on_close()
-        Adw.Application.do_shutdown(self)
+def main():
+    """Linux con GTK4 e WebKitGTK: shell_gtk. Altrimenti (Windows, macOS, o STUDIOLO_SHELL=webview): pywebview."""
+    CHATS.mkdir(parents=True, exist_ok=True)
+    want = os.environ.get("STUDIOLO_SHELL", "")
+    if want != "webview" and sys.platform.startswith("linux"):
+        try:
+            import shell_gtk
+        except (ImportError, ValueError) as e:
+            if want == "gtk":
+                raise
+            print(f"GTK non disponibile ({e}): uso pywebview", file=sys.stderr)
+        else:
+            return shell_gtk.run(sys.argv)
+    import shell_webview
+    return shell_webview.run()
 
 
 if __name__ == "__main__":
-    sys.exit(App().run(sys.argv))
+    sys.exit(main())
