@@ -372,7 +372,8 @@ class Studio:
     # ---------- comunicazione con la pagina ----------
     def send(self, kind, **payload):
         payload["kind"] = kind
-        self._post_js("window.fromBackend(%s)" % json.dumps(payload, ensure_ascii=False))
+        # solo ASCII (gli accenti come \u00e8): alcune webview contano la lunghezza in byte e tagliano lo script
+        self._post_js("window.fromBackend(%s)" % json.dumps(payload))
 
     def index_uri(self):
         return (WEB / "index.html").as_uri() + "?lang=" + str(self.settings.get("ui_lang") or "it")
@@ -386,11 +387,30 @@ class Studio:
         raise NotImplementedError
 
     def open_uri(self, uri):
+        """Link web nel browser, file con l'app predefinita del sistema."""
+        if uri.startswith("file:"):
+            from urllib.parse import unquote, urlparse
+            path = unquote(urlparse(uri).path)
+            if sys.platform == "win32":
+                os.startfile(path.lstrip("/") if re.match(r"^/[A-Za-z]:", path) else path)  # noqa: S606
+                return
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+            return
         import webbrowser
         webbrowser.open(uri)
 
     def trash(self, path):
-        raise NotImplementedError
+        try:
+            from send2trash import send2trash
+            send2trash(str(path))
+        except ImportError:      # senza send2trash: in una cartella "cestino" dei dati, mai cancellato davvero
+            (DATA / "cestino").mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), str(DATA / "cestino" / Path(path).name))
+
+    def do_open_link(self, msg):
+        uri = str(msg.get("uri", ""))
+        if uri and not self.is_internal(uri):
+            self.open_uri(uri)
 
     def downloads_dir(self):
         d = Path.home() / "Downloads"

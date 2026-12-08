@@ -4,7 +4,28 @@ const GUIDE_L = LANG === "en" && typeof GUIDE_EN !== "undefined" ? GUIDE_EN : GU
 /* Studiolo: interfaccia. Il backend Python risponde tramite window.fromBackend(). */
 
 const $ = (s, el = document) => el.querySelector(s);
-const send = (op, data = {}) => window.webkit.messageHandlers.bridge.postMessage(JSON.stringify({ op, ...data }));
+/* ponte verso il programma: WebKitGTK (Linux) ha window.webkit.messageHandlers.bridge; con pywebview (Windows,
+   macOS) c'è window.pywebview.api.post, pronto solo dopo l'evento "pywebviewready": fino ad allora si mette in coda */
+const bridgeQueue = [];
+function postBridge(s) {
+  const gtk = window.webkit?.messageHandlers?.bridge;
+  if (gtk) return gtk.postMessage(s);
+  if (window.pywebview?.api?.post) return window.pywebview.api.post(s);
+  bridgeQueue.push(s);
+}
+window.addEventListener("pywebviewready", () => { while (bridgeQueue.length) window.pywebview.api.post(bridgeQueue.shift()); });
+const send = (op, data = {}) => postBridge(JSON.stringify({ op, ...data }));
+// con pywebview i link verso l'esterno (web, file degli appunti) vanno all'app predefinita, non dentro la finestra
+// (con GTK lo fa già il programma, che intercetta ogni navigazione)
+document.addEventListener("click", (e) => {
+  if (window.webkit?.messageHandlers?.bridge) return;
+  const a = e.target.closest?.("a[href]");
+  if (!a || a.getAttribute("href").startsWith("#")) return;
+  const url = new URL(a.getAttribute("href"), location.href);
+  if (url.protocol === "javascript:" || (url.protocol === location.protocol && url.pathname.startsWith(location.pathname.replace(/[^/]*$/, "")))) return;
+  e.preventDefault();
+  send("open_link", { uri: url.href });
+}, true);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
