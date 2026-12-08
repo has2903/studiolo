@@ -10,6 +10,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import osutil
+
 ROOT = Path(__file__).resolve().parent / "imagegen"
 BIN = ROOT / "bin"
 MODELS = ROOT / "models"
@@ -56,7 +58,7 @@ class ImageGen:
         env = dict(os.environ, LD_LIBRARY_PATH=str(BIN))
         t0 = time.monotonic()
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
-                             cwd=str(ROOT), start_new_session=True)
+                             cwd=str(ROOT), **osutil.group_kwargs())
         self.procs[key] = p
         tail = b""
         try:
@@ -77,7 +79,7 @@ class ImageGen:
         finally:
             self.procs.pop(key, None)
         if rc != 0 or not out.exists():
-            if rc < 0 or rc == -signal.SIGKILL:
+            if rc < 0:
                 raise RuntimeError("generazione interrotta")
             err = [ln for ln in tail.decode(errors="replace").splitlines() if "[E]" in ln or "error" in ln.lower()]
             raise RuntimeError("sd-cli non ha prodotto l'immagine" + (": " + err[-1][:300] if err else ""))
@@ -87,6 +89,6 @@ class ImageGen:
         for k, p in list(self.procs.items()):
             if key is None or k == key:
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
+                    osutil.kill_tree(p.pid, hard=True)
                 except Exception:
                     pass

@@ -6,7 +6,8 @@ Il lavoro pesante lo fa voice_worker.py, nell'ambiente micromamba "studiolo-voic
   parlare (energia del segnale con soglia adattiva), e se parli mentre gemma sta parlando la interrompe.
 """
 import array
-import functools
+import importlib.util
+import sys
 import json
 import math
 import os
@@ -17,10 +18,24 @@ import urllib.request
 import wave
 from pathlib import Path
 
+import audio
 import models_mgr
+from audio import pw_raw  # noqa: F401  (usato dalle prove)
 
-ENV_PY = next((p for p in (Path.home() / f"micromamba/envs/{n}/bin/python" for n in ("studiolo-voice", "chatlocale-voice"))
-               if p.exists()), Path.home() / "micromamba/envs/studiolo-voice/bin/python")   # chatlocale-voice: nome vecchio
+def _env_python():
+    """L'interprete con faster-whisper e piper: l'ambiente micromamba "studiolo-voice" (Linux; chatlocale-voice è
+    il nome vecchio) oppure lo stesso Python dell'app, quando le librerie sono installate lì (Windows, macOS)."""
+    for n in ("studiolo-voice", "chatlocale-voice"):
+        env = Path.home() / "micromamba/envs" / n
+        for p in (env / "bin/python", env / "python.exe"):
+            if p.exists():
+                return p
+    if importlib.util.find_spec("faster_whisper") and importlib.util.find_spec("piper"):
+        return Path(sys.executable)
+    return Path.home() / "micromamba/envs/studiolo-voice/bin/python"
+
+
+ENV_PY = _env_python()
 WORKER = Path(__file__).with_name("voice_worker.py")
 VOICES_DIR = models_mgr.APP_HOME / "piper"
 AUDIO_DIR = Path.home() / ".cache/studiolo"
@@ -32,17 +47,6 @@ PIPER_VOICES = {
     "en_US-lessac-medium": ("en/en_US/lessac/medium", "Lessac (inglese, donna)"),
     "en_GB-alan-medium": ("en/en_GB/alan/medium", "Alan (inglese, uomo)"),
 }
-
-
-@functools.lru_cache(maxsize=None)
-def pw_raw(tool):
-    """PipeWire 1.6 su stdin/stdout usa un formato con intestazione (AU, big-endian) invece dei campioni nudi:
-    --raw li rimette nudi. Le versioni vecchie non hanno l'opzione e sono già nude."""
-    try:
-        h = subprocess.run([tool, "--help"], capture_output=True, text=True, timeout=5)
-        return ["--raw"] if "--raw" in (h.stdout + h.stderr) else []
-    except Exception:
-        return []
 
 
 def available():
@@ -182,7 +186,7 @@ class Conversation:
 
     def __init__(self, on_state, on_utterance, on_barge):
         self.on_state, self.on_utterance, self.on_barge = on_state, on_utterance, on_barge
-        self.proc = None
+        self.mic = None
         self.running = False
         self.speaking = False   # gemma sta parlando (soglia più alta: le casse non devono interromperla)
         self.paused = False     # mentre gemma pensa non si registra nulla di nuovo
@@ -190,23 +194,22 @@ class Conversation:
 
     def start(self):
         AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-        self.proc = subprocess.Popen(["pw-record", *pw_raw("pw-record"), "--rate", str(self.RATE), "--channels", "1", "--format", "s16", "-"],
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.mic = audio.Mic(self.RATE)
         self.running = True
         threading.Thread(target=self._loop, daemon=True).start()
 
     def stop(self):
         self.running = False
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-        self.proc = None
+        if self.mic:
+            self.mic.close()
+        self.mic = None
 
     def _loop(self):
         frame_ms = 1000 * self.FRAME / self.RATE
         voiced, silent, in_speech, buf, pre = 0, 0, False, [], []
         self.on_state("ascolto")
-        while self.running and self.proc:
-            raw = self.proc.stdout.read(self.FRAME * 2)
+        while self.running and self.mic:
+            raw = self.mic.read(self.FRAME * 2)
             if not raw or len(raw) < self.FRAME * 2:
                 break
             a = array.array("h", raw)

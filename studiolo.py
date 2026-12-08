@@ -25,6 +25,7 @@ import time
 import base64
 import urllib.request
 import urllib.error
+import types
 import uuid
 from pathlib import Path
 
@@ -39,6 +40,8 @@ import backend  # noqa: E402
 import research  # noqa: E402
 import share  # noqa: E402
 import docs as docmod  # noqa: E402
+import pdfutil  # noqa: E402
+import osutil  # noqa: E402
 import voice as voicemod  # noqa: E402
 
 APP_ID = "io.github.has2903.Studiolo"
@@ -49,13 +52,24 @@ CHATS = DATA / "chats"
 SETTINGS_FILE = DATA / "settings.json"
 
 ALPACA_DATA = Path.home() / ".var/app/com.jeffser.Alpaca/data"
+
+
+def _engine_defaults():
+    """Linux: il motore dell'app (~/.local/share/studiolo, porta 11435) o quello di Alpaca.
+    Windows e macOS: l'Ollama ufficiale, con la sua porta e i suoi modelli (lo stesso che usa il suo programma)."""
+    if osutil.LINUX:
+        return {"host": "http://127.0.0.1:11435",
+                "ollama_bin": str(next((p for p in (models_mgr.APP_ENGINE / "bin/ollama",) if p.exists()),
+                                       ALPACA_DATA / "ollama_installation/bin/ollama")),
+                "models_dir": str(next((p for p in (models_mgr.APP_MODELS,) if p.is_dir()),
+                                       ALPACA_DATA / ".ollama/models"))}
+    return {"host": "http://127.0.0.1:11434",
+            "ollama_bin": str(models_mgr.system_ollama() or ("ollama" + osutil.EXE)),
+            "models_dir": os.environ.get("OLLAMA_MODELS") or str(Path.home() / ".ollama/models")}
+
+
 DEFAULTS = {
-    "host": "http://127.0.0.1:11435",
-    # motore e modelli: quelli dell'app (~/.local/share/studiolo) se ci sono, altrimenti quelli di Alpaca
-    "ollama_bin": str(next((p for p in (models_mgr.APP_ENGINE / "bin/ollama",)
-                            if p.exists()), ALPACA_DATA / "ollama_installation/bin/ollama")),
-    "models_dir": str(next((p for p in (models_mgr.APP_MODELS,) if p.is_dir()),
-                           ALPACA_DATA / ".ollama/models")),
+    **_engine_defaults(),
     # motore: "ollama" (quello dell'app) oppure "openai" (LM Studio, llama.cpp server, Jan, vLLM… già acceso)
     "backend": "ollama",
     "openai_url": "http://127.0.0.1:1234/v1",
@@ -87,7 +101,8 @@ DEFAULTS = {
     "agent_tool": False,
     "last_workdir": "",
     "agents": {},
-    "notes_folders": [str(Path.home() / "Documenti"), str(Path.home() / "Progetti")],
+    "notes_folders": [str(p) for p in (Path.home() / "Documenti", Path.home() / "Progetti") if p.is_dir()]
+                     or [str(Path.home() / "Documents")],
     "python": "",
     "run_timeout": 120,
     "theme": "auto",
@@ -95,8 +110,11 @@ DEFAULTS = {
 
 
 def default_python():
-    vision = Path.home() / "micromamba/envs/vision/bin/python"
-    return str(vision) if vision.exists() else (shutil.which("python3") or "python3")
+    env = Path.home() / "micromamba/envs/vision"
+    for vision in (env / "bin/python", env / "python.exe"):
+        if vision.exists():
+            return str(vision)
+    return shutil.which("python3") or shutil.which("python") or sys.executable
 
 
 # librerie riconosciute dagli #include del codice C/C++: nome per pkg-config
@@ -270,6 +288,8 @@ class Engine:
         port = self.settings["host"].split("://", 1)[-1].rsplit(":", 1)[-1]
         want = os.path.realpath(self.settings["ollama_bin"])
         out = []
+        if not Path("/proc").is_dir():      # solo Linux: altrove non c'è Alpaca da sostituire
+            return out
         for d in Path("/proc").iterdir():
             if not d.name.isdigit() or (self.proc and int(d.name) == self.proc.pid):
                 continue
@@ -290,14 +310,7 @@ class Engine:
     def stop_foreign(self):
         pids = self.foreign_engines()
         for pid in pids:
-            try:
-                # tutto il gruppo (anche i llama-server figli) solo se il motore ne è il capo
-                if os.getpgid(pid) == pid:
-                    os.killpg(pid, signal.SIGTERM)
-                else:
-                    os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
+            osutil.kill_pid(pid)   # tutto il gruppo (anche i llama-server figli) se il motore ne è il capo
         for _ in range(40):
             if not pids or not self.alive(0.3):
                 break
@@ -313,7 +326,10 @@ class Engine:
             return True, f"Ollama {v} (già attivo)"
         binary = self.settings["ollama_bin"]
         if not Path(binary).exists():
-            return False, f"Motore Ollama non trovato: {binary}"
+            found = models_mgr.system_ollama()
+            if not found:
+                return False, f"Motore Ollama non trovato: {binary} (installalo da ollama.com/download o scegli un altro motore nelle Impostazioni)"
+            binary = self.settings["ollama_bin"] = str(found)
         env = dict(os.environ)
         hostport = self.settings["host"].split("://", 1)[-1]
         env["OLLAMA_HOST"] = hostport
@@ -327,7 +343,7 @@ class Engine:
         log = open(logf, "ab")
         # nuova sessione: alla chiusura uccidiamo tutto il gruppo (anche llama-server)
         self.proc = subprocess.Popen([binary, "serve"], env=env, stdout=log, stderr=log,
-                                     start_new_session=True)
+                                     **osutil.group_kwargs())
         for _ in range(60):
             time.sleep(0.25)
             v = self.alive()
@@ -339,14 +355,11 @@ class Engine:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
+            osutil.kill_tree(self.proc.pid)
             try:
-                os.killpg(self.proc.pid, signal.SIGTERM)
                 self.proc.wait(timeout=8)
             except Exception:
-                try:
-                    os.killpg(self.proc.pid, signal.SIGKILL)
-                except Exception:
-                    pass
+                osutil.kill_tree(self.proc.pid, hard=True)
         self.proc = None
 
 
@@ -2360,6 +2373,8 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
 
     ENGINE_EN = [(" (già attivo)", " (already running)"), (" avviato", " started"), (" · Alpaca chiusa", " · Alpaca closed"),
                  ("Motore Ollama non trovato:", "Ollama engine not found:"),
+                 ("(installalo da ollama.com/download o scegli un altro motore nelle Impostazioni)",
+                  "(install it from ollama.com/download or pick another engine in Settings)"),
                  ("Ollama si è chiuso subito: vedi data/ollama.log", "Ollama exited right away: see data/ollama.log"),
                  ("Riavvio il motore…", "Restarting the engine…"),
                  ("motore di partenza non trovato: usa \"Aggiorna motore\" per scaricarlo",
@@ -2763,7 +2778,7 @@ Al massimo circa {words} parole."""
         images, rc = [], -1
         try:
             p = subprocess.Popen(argv, cwd=work, stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, start_new_session=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, **osutil.group_kwargs(),
                                  env={**os.environ, "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1", **extra_env})
             self.runs[key] = p
 
@@ -2784,7 +2799,7 @@ Al massimo circa {words} parole."""
             try:
                 rc = p.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
+                osutil.kill_tree(p.pid, hard=True)
                 rc = p.wait()
                 on_line("err", f"\n[interrotto: superati {int(timeout)} s]\n")
             for t in ts:
@@ -2822,7 +2837,7 @@ Al massimo circa {words} parole."""
         p = self.runs.get(key)
         if p and p.poll() is None:
             try:
-                os.killpg(p.pid, signal.SIGKILL)
+                osutil.kill_tree(p.pid, hard=True)
             except Exception:
                 pass
 
@@ -2853,9 +2868,7 @@ Al massimo circa {words} parole."""
 
     def _pdf_study_load(self, path):
         try:
-            out = subprocess.run(["pdfinfo", path], capture_output=True, text=True, timeout=20).stdout
-            pages = int(re.search(r"^Pages:\s+(\d+)", out, re.M).group(1))
-            title = (re.search(r"^Title:\s+(.+)$", out, re.M) or [None, ""])[1].strip()
+            pages, title = pdfutil.info(path)
         except Exception as e:
             self.send("toast", text=self.ui("Impossibile aprire il PDF: {e}", e=e))
             return
@@ -2876,10 +2889,7 @@ Al massimo circa {words} parole."""
                 self.PDF_CACHE.mkdir(exist_ok=True)
                 png = self.PDF_CACHE / f"{key}-{n}.png"
                 if not png.exists():
-                    base = self.PDF_CACHE / f"{key}-{n}-tmp"
-                    subprocess.run(["pdftoppm", "-f", str(n), "-l", str(n), "-r", str(dpi), "-png", "-singlefile", path, str(base)],
-                                   check=True, capture_output=True, timeout=60)
-                    Path(str(base) + ".png").rename(png)
+                    pdfutil.render(path, n, dpi, png)
                 data = base64.b64encode(png.read_bytes()).decode()
                 self.send("pdf_study_page", path=path, page=n, dpi=dpi, data=data)
             except Exception as e:
@@ -2891,8 +2901,7 @@ Al massimo circa {words} parole."""
 
         def work():
             try:
-                text = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", "-f", str(n), "-l", str(n), path, "-"],
-                                      capture_output=True, text=True, timeout=30).stdout
+                text = pdfutil.text(path, n, n)
                 text = "\n".join(x.rstrip() for x in text.splitlines()).strip()
             except Exception:
                 text = ""
@@ -2901,23 +2910,21 @@ Al massimo circa {words} parole."""
 
     def do_pdf_text(self, msg):
         def work():
-            with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-                f.write(base64.b64decode(msg["data"]))
-                f.flush()
+            # una cartella e non un file temporaneo aperto: su Windows un file aperto non si rilegge per nome
+            with tempfile.TemporaryDirectory(prefix="studiolo-pdf-") as tmp:
+                f = types.SimpleNamespace(name=str(Path(tmp) / "allegato.pdf"))
+                Path(f.name).write_bytes(base64.b64decode(msg["data"]))
+                err = ""
                 try:
-                    r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", f.name, "-"],
-                                       capture_output=True, text=True, timeout=60)
-                    text, err = r.stdout, (r.stderr.strip() if r.returncode else "")
-                    if err and "password" in err.lower():
-                        text, err = "", self.ui("{name} è protetto da password: aprilo, salvane una copia senza password e allegala di nuovo.", name=msg["name"])
-                    elif err and len(text.strip()) >= 30:
-                        err = ""                 # PDF un po' rovinato ma il testo c'è: meglio quello che niente
-                    elif err:
-                        text, err = "", self.ui("{name} non sembra un PDF valido, o è danneggiato.", name=msg["name"])
-                except FileNotFoundError:
-                    text, err = "", self.ui("pdftotext non installato (pacchetto poppler-utils)")
-                except subprocess.TimeoutExpired:
-                    text, err = "", self.ui("estrazione troppo lenta")
+                    text = pdfutil.text(f.name)   # PDF un po' rovinato ma con testo: meglio quello che niente
+                except pdfutil.PdfError as e:
+                    text, err = "", {
+                        "password": self.ui("{name} è protetto da password: aprilo, salvane una copia senza password e allegala di nuovo.", name=msg["name"]),
+                        "missing": self.ui("pdftotext non installato (pacchetto poppler-utils)"),
+                        "timeout": self.ui("estrazione troppo lenta"),
+                    }.get(e.kind) or self.ui("{name} non sembra un PDF valido, o è danneggiato.", name=msg["name"])
+                except Exception:
+                    text, err = "", self.ui("{name} non sembra un PDF valido, o è danneggiato.", name=msg["name"])
                 pages = [self._clean_text(p) for p in text.split("\f")]
                 text = "\n\n".join(p for p in pages if p.strip())
                 if not err and len(text.strip()) < 30:
@@ -2979,12 +2986,9 @@ Al massimo circa {words} parole."""
             tess = shutil.which("tesseract")
             dpi = "200" if tess else "110"
             try:
-                subprocess.run(["pdftoppm", "-r", dpi, "-l", "40" if tess else str(self.MAX_SCAN_PAGES),
-                                "-jpeg", "-jpegopt", "quality=80", pdf, f"{d}/p"],
-                               capture_output=True, timeout=180, check=True)
+                pages = pdfutil.render_pages(pdf, int(dpi), 40 if tess else self.MAX_SCAN_PAGES, d)
             except Exception as e:
                 return "", [], f"impossibile leggere le pagine: {e}"
-            pages = sorted(Path(d).glob("p*.jpg"))
             if not pages:
                 return "", [], "PDF senza pagine leggibili"
             if tess:
@@ -3052,7 +3056,7 @@ Al massimo circa {words} parole."""
             st["stop"] = True
         for p in list(self.runs.values()):
             try:
-                os.killpg(p.pid, signal.SIGKILL)
+                osutil.kill_tree(p.pid, hard=True)
             except Exception:
                 pass
         self.imagegen.stop()

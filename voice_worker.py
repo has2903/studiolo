@@ -10,6 +10,7 @@ Avvio: {"event": "ready", "stt": modello}.
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -29,6 +30,49 @@ out_lock = threading.Lock()
 
 
 PW_RAW = pw_raw("pw-cat")
+USE_PW = sys.platform.startswith("linux") and shutil.which("pw-cat") is not None
+
+
+class SdPlayer:
+    """Come il processo pw-cat (poll, stdin.write, stdin.close, wait, kill) ma con sounddevice: Windows, macOS."""
+
+    def __init__(self, rate):
+        import sounddevice as sd
+        self.stream = sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16")
+        self.stream.start()
+        self.stdin, self.done = self, False
+
+    def poll(self):
+        return 0 if self.done else None
+
+    def write(self, b):
+        self.stream.write(b)
+
+    def flush(self):
+        pass
+
+    def close(self):              # stop() aspetta che sia suonato tutto
+        if not self.done:
+            self.done = True
+            self.stream.stop()
+            self.stream.close()
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        if not self.done:
+            self.done = True
+            self.stream.abort()
+            self.stream.close()
+
+
+def open_player(rate):
+    if not USE_PW:
+        return SdPlayer(rate)
+    return subprocess.Popen(["pw-cat", "--playback", *PW_RAW, "--rate", str(rate), "--channels", "1",
+                             "--format", "s16", "-"], stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def emit(obj):
@@ -89,9 +133,7 @@ def speaker():
             cfg = piper_mod().SynthesisConfig(length_scale=1.0 / max(0.5, min(2.0, float(item.get("speed") or 1.0))))
             rate = v.config.sample_rate
             if not player["proc"] or player["proc"].poll() is not None:
-                player["proc"] = subprocess.Popen(["pw-cat", "--playback", *PW_RAW, "--rate", str(rate), "--channels", "1",
-                                                   "--format", "s16", "-"], stdin=subprocess.PIPE,
-                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                player["proc"] = open_player(rate)
             for chunk in v.synthesize(item["text"], syn_config=cfg):
                 if player["gen"] != gen:
                     break

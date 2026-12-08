@@ -54,9 +54,8 @@ def extract_text(path: Path):
     ext = path.suffix.lower()
     try:
         if ext == ".pdf":
-            r = subprocess.run(["pdftotext", "-enc", "UTF-8", str(path), "-"], capture_output=True,
-                               text=True, timeout=60)
-            return r.stdout
+            import pdfutil
+            return pdfutil.text(path, layout=False)
         if ext in (".docx", ".odt", ".pptx"):
             with zipfile.ZipFile(path) as z:
                 names = {".docx": ["word/document.xml"], ".odt": ["content.xml"]}.get(ext) or \

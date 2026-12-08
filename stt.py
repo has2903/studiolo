@@ -13,6 +13,8 @@ import threading
 import time
 from pathlib import Path
 
+import audio
+
 ALPACA = Path.home() / ".var/app/com.jeffser.Alpaca"
 WHISPER_DIR = ALPACA / "data/whisper"
 # cartella visibile sia fuori sia dentro il sandbox di Alpaca
@@ -62,16 +64,17 @@ class Dictation:
     def available(self):
         if not best_model():
             return False, "nessun modello Whisper trovato in Alpaca"
-        if not shutil_which("pw-record"):
-            return False, "pw-record non trovato"
+        ok, why = audio.available()
+        if not ok:
+            return False, why
         return True, best_model().stem
 
     # ----- registrazione -----
     def start(self, warm=True):
         AUDIO_DIR.mkdir(parents=True, exist_ok=True)
         self.wav = AUDIO_DIR / f"dettatura-{int(time.time() * 1000)}.wav"
-        self.rec = subprocess.Popen(["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16",
-                                     str(self.wav)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.rec = audio.Recorder(self.wav)
+        self.rec.start()
         # il modello intanto si carica, così la trascrizione parte subito
         if warm:
             threading.Thread(target=self._ensure_worker, daemon=True).start()
@@ -80,11 +83,7 @@ class Dictation:
         """Ferma la registrazione e ritorna il file audio (o None)."""
         if not self.rec:
             return None
-        self.rec.send_signal(signal.SIGINT)  # SIGINT: pw-record chiude bene il file wav
-        try:
-            self.rec.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            self.rec.kill()
+        self.rec.stop()
         self.rec = None
         return self.wav
 

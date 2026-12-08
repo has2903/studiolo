@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 from pathlib import Path
@@ -19,9 +20,24 @@ def _home(new, old):
     return old if old.exists() and not new.exists() else new
 
 
-APP_HOME = _home(Path.home() / ".local/share/studiolo", Path.home() / ".local/share/chat-locale")
+if sys.platform == "win32":
+    APP_HOME = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "Studiolo"
+elif sys.platform == "darwin":
+    APP_HOME = Path.home() / "Library/Application Support/Studiolo"
+else:
+    APP_HOME = _home(Path.home() / ".local/share/studiolo", Path.home() / ".local/share/chat-locale")
 APP_ENGINE = APP_HOME / "ollama"                 # bin/ollama + lib/ollama (CUDA)
 APP_MODELS = APP_HOME / "models"
+
+
+def system_ollama():
+    """Ollama installato dal suo programma ufficiale (Windows, macOS) o nel PATH, se c'è."""
+    for p in (shutil.which("ollama"),
+              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/ollama.exe" if sys.platform == "win32" else None,
+              Path("/Applications/Ollama.app/Contents/Resources/ollama") if sys.platform == "darwin" else None):
+        if p and Path(p).exists():
+            return Path(p)
+    return None
 ALPACA = Path.home() / ".var/app/com.jeffser.Alpaca/data"
 RELEASE_API = "https://api.github.com/repos/ollama/ollama/releases/latest"
 UA = "studiolo"
@@ -141,6 +157,8 @@ def make_standalone(settings, log):
 
 
 def latest_version():
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("su Windows e macOS Ollama si aggiorna dal suo programma (ollama.com/download)")
     d = _get(RELEASE_API, timeout=15)
     tag = d.get("tag_name", "").lstrip("v")
     asset = next((a for a in d.get("assets", []) if a["name"] == "ollama-linux-amd64.tar.zst"), None)
@@ -302,10 +320,23 @@ def hf_variants(repo):
 
 def ram_gb():
     try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("avail", ctypes.c_ulonglong), ("pf", ctypes.c_ulonglong), ("apf", ctypes.c_ulonglong),
+                            ("vt", ctypes.c_ulonglong), ("va", ctypes.c_ulonglong), ("ve", ctypes.c_ulonglong)]
+            m = MS()
+            m.len = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return m.total / 1e9
+        if sys.platform == "darwin":
+            return int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 1e9
         for line in open("/proc/meminfo"):
             if line.startswith("MemTotal:"):
                 return int(line.split()[1]) / 1e6
-    except OSError:
+    except (OSError, ValueError):
         pass
     return 0
 

@@ -9,10 +9,13 @@ import difflib
 import fnmatch
 import os
 import re
+import shutil
 import signal
 import subprocess
 import threading
 from pathlib import Path
+
+import osutil
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache",
              "build", "dist", ".cache", ".idea", ".vscode", "target", ".tox", ".ipynb_checkpoints"}
@@ -282,8 +285,14 @@ def restore(root, path, before):
     p = resolve(root, path)
     if before is None:
         if p.exists():
-            r = subprocess.run(["gio", "trash", str(p)], check=False, capture_output=True)
-            if r.returncode != 0:
+            try:
+                from send2trash import send2trash
+                send2trash(str(p))
+                ok = True
+            except Exception:
+                ok = subprocess.run(["gio", "trash", str(p)], check=False, capture_output=True).returncode == 0 \
+                    if shutil.which("gio") else False
+            if not ok:
                 # niente cestino (es. /tmp): lo mette da parte invece di cancellarlo
                 p.rename(p.with_name(p.name + ".annullato"))
         return
@@ -293,17 +302,15 @@ def restore(root, path, before):
 def run_command(root, command, timeout=120, on_output=None, register=None):
     """Esegue il comando nella cartella. Ritorna (codice, output)."""
     env = dict(os.environ, TERM="dumb", PAGER="cat", GIT_PAGER="cat")
-    proc = subprocess.Popen(["bash", "-c", command], cwd=str(Path(root).resolve()), stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    shell = ["cmd", "/c", command] if osutil.WINDOWS and not shutil.which("bash") else ["bash", "-c", command]
+    proc = subprocess.Popen(shell, cwd=str(Path(root).resolve()), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, **osutil.group_kwargs())
     if register:
         register(proc)
     out = []
 
     def killer():
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except OSError:
-            pass
+        osutil.kill_tree(proc.pid)
     timer = threading.Timer(timeout, killer) if timeout else None
     if timer:
         timer.start()
