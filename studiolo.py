@@ -35,6 +35,7 @@ from stt import Dictation  # noqa: E402
 from imagegen import ImageGen  # noqa: E402
 import imagegen as imagegen_mod  # noqa: E402
 import pylibs  # noqa: E402
+import datafile  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -719,6 +720,24 @@ class Studio:
             except Exception as e:
                 self.send("engine_job", text=self._engine_text(self.ui("Aggiornamento non riuscito: {e}", e=e)), done=True, error=True)
             self.do_models_info({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_data_file(self, msg):
+        """CSV/Excel/ODS/JSON allegato: si salva e si descrive con le prime righe grezze (gemma lo analizza con Python)."""
+        def work():
+            name = msg.get("name", "dati.csv")
+            try:
+                path = datafile.store(DATA / "files", name, base64.b64decode(msg["data"]))
+                info = datafile.preview(path, self.settings.get("python") or default_python())
+                if info.get("error") == "pandas":
+                    self.send("data_file", name=name, need_libs=True)
+                elif info.get("error"):
+                    self.send("data_file", name=name, error=info["error"])
+                else:
+                    self.send("data_file", name=name, path=str(path), text=datafile.describe(name, path, info),
+                              rows=info.get("rows"), cols=len(info.get("columns", [])))
+            except Exception as e:
+                self.send("data_file", name=name, error=str(e))
         threading.Thread(target=work, daemon=True).start()
 
     def do_pylibs_info(self, msg):

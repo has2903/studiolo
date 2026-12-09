@@ -37,6 +37,7 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 - Correggere un errore nel codice: parti dall'ULTIMA versione che hai scritto e dagli errori riportati (il pannello li manda così come li vede il browser). Trova la causa precisa e cambia solo quello che serve: tieni tutto ciò che già funzionava e le richieste fatte prima. Non riscrivere tutto da capo e non tornare a versioni precedenti. Non dire che il codice è "testato" o "definitivo": non puoi eseguirlo. Se il file è lungo, scrivilo comunque intero (l'utente lo apre così) ma con le stesse parti di prima dove non c'era l'errore.`;
 
 const TOOLS_HINT = `
+- File di dati allegati (CSV, Excel…): nel messaggio vedi il percorso, le colonne e le prime righe. Rispondi in tre parti, con questi titoli: **Dati grezzi** (com'è fatto il file e le prime righe, così come sono, in una tabella), **Dati elaborati** (con run_python e pandas leggi il file dal percorso: statistiche, tabelle riassuntive e i grafici utili; cerca sempre i valori anomali (picchi isolati, salti, mancanti, doppioni) e indicali con riga e valore (un singolo punto molto diverso dai vicini è di solito un errore di misura: confrontalo con i punti accanto e dillo); non scartare né correggere dati senza dirlo, e se lo fai spiega cosa hai tolto e perché; descrivi l'andamento con i valori stampati, non con il minimo e il massimo se un valore anomalo li falsa), **Cosa ne ricavo** (la tua lettura: andamenti, anomalie, conclusioni e cosa approfondire).
 - Hai lo strumento run_python (Python con numpy, scipy, sympy, pandas e matplotlib, senza rete). I numeri non li stimi: ogni calcolo non banale (formule con dati, unità di misura, coppie e forze, matrici, equazioni, statistica, conversioni) lo esegui con run_python e nella risposta usi esattamente i valori stampati, con le unità. Se il calcolo è lungo, una sola esecuzione che stampa tutti i risultati. Poi spiega il risultato.`;
 
 const TOOL_MARK = /KXTOOL(\d+)KX/g;
@@ -702,7 +703,7 @@ function sendMessage(override) {
     if (moved.length) toast(L`Gli allegati insieme (~${Math.round(totalTok / 1000)}k token) superano la memoria: ${moved.length > 1 ? tr("ogni documento lo legge un assistente a parte") : tr("lo leggo a parti")}`, 6000);
   }
   for (const a of state.attachments.filter((a) => a.text !== undefined)) {
-    text += `\n\n**File: ${a.name}**\n\`\`\`\n${a.text}\n\`\`\``;
+    text += a.dataPath ? `\n\n${a.text}` : `\n\n**File: ${a.name}**\n\`\`\`\n${a.text}\n\`\`\``;
   }
   const docs = state.attachments.filter((a) => a.doc && a.text === undefined).map((a) => a.doc);
   for (const d of docs) text += L`\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
@@ -1283,6 +1284,18 @@ function handleBackend(msg) {
       msg.images.forEach((data, i) => state.attachments.push({ name: `${msg.name} p.${i + 1}`, mime: "image/jpeg", data }));
       renderAttachments();
       toast(L`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (gemma le legge)`, 6000);
+      break;
+    }
+    case "data_file": {
+      if (msg.need_libs) {
+        ask(L`Per leggere ${msg.name} servono le librerie per i dati (pandas, Excel). Le installo? Servono qualche minuto e circa 300 MB.`, { ok: tr("Installa") })
+          .then((y) => y && installPylibs());
+        break;
+      }
+      if (msg.error) { toast(`${msg.name}: ${msg.error}`, 6000); break; }
+      state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, dataPath: msg.path });
+      renderAttachments();
+      toast(L`${msg.name}: ${msg.rows} righe × ${msg.cols} colonne`);
       break;
     }
     case "pdf_text": {
@@ -1874,12 +1887,18 @@ function renderAttachments() {
   });
 }
 
+// file di dati: restano su disco (gemma li apre con pandas), nel messaggio vanno com'è fatto il file e le prime righe
+const DATA_EXT = /\.(csv|tsv|xlsx|xlsm|xls|ods|json)$/i;
 function addFiles(files) {
   for (const f of files) {
     const r = new FileReader();
     if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
       if (f.size > 60_000_000) { toast(L`${f.name}: PDF troppo grande`); continue; }
       r.onload = () => { send("pdf_text", { name: f.name, data: r.result.split(",")[1] }); toast(L`Leggo ${f.name}…`); };
+      r.readAsDataURL(f);
+    } else if (DATA_EXT.test(f.name)) {
+      if (f.size > 200_000_000) { toast(L`${f.name}: file troppo grande`); continue; }
+      r.onload = () => { send("data_file", { name: f.name, data: r.result.split(",")[1] }); toast(L`Leggo ${f.name}…`); };
       r.readAsDataURL(f);
     } else if (f.type.startsWith("image/")) {
       r.onload = () => {

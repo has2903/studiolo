@@ -511,5 +511,11 @@
  "Librerie per calcoli, dati e documenti: tutte presenti ✓": "Libraries for calculations, data and documents: all present ✓",
  "Al codice manca la libreria «": "The code is missing the library «",
  "». Installo le librerie per calcoli, dati e documenti (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? Servono qualche minuto e circa 300 MB.": "». Install the libraries for calculations, data and documents (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? It takes a few minutes and about 300 MB.",
- "Controllo le librerie…": "Checking the libraries…"
+ "Controllo le librerie…": "Checking the libraries…",
+ "Leggo ": "Reading ",
+ ": file troppo grande": ": file too large",
+ " righe × ": " rows × ",
+ " colonne": " columns",
+ "Per leggere ": "To read ",
+ " servono le librerie per i dati (pandas, Excel). Le installo? Servono qualche minuto e circa 300 MB.": " the data libraries (pandas, Excel) are needed. Install them? It takes a few minutes and about 300 MB."
 };
