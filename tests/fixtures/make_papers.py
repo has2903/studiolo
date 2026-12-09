@@ -4,6 +4,7 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+matplotlib.rcParams["pdf.fonttype"] = 42      # TrueType, come nei PDF veri: con Type3 pypdfium2 (Windows, macOS) unisce le righe
 import matplotlib.pyplot as plt  # noqa: E402
 
 PAPERS = {
