@@ -95,3 +95,53 @@ def describe(name, path, info):
         lines.append("|" + "---|" * len(cols))
         lines += ["| " + " | ".join(r) + " |" for r in info["head"]]
     return "\n".join(lines)
+
+
+# ---------- documenti Word e PowerPoint allegati: testo per gemma, file su disco per modificarli con Python ----------
+DOC_EXT = (".docx", ".pptx")
+
+_DOC_SCRIPT = r'''
+import json, sys
+path = sys.argv[1]
+out = []
+try:
+    if path.lower().endswith(".docx"):
+        import docx
+        d = docx.Document(path)
+        for p in d.paragraphs:
+            if p.text.strip():
+                st = p.style.name if p.style is not None else ""
+                out.append(("#" * int(st.split()[-1]) + " " if st.startswith("Heading") and st.split()[-1].isdigit() else "") + p.text)
+        for i, t in enumerate(d.tables, 1):
+            out.append(f"\n[Tabella {i}]")
+            for r in t.rows[:30]:
+                out.append(" | ".join(c.text.strip() for c in r.cells))
+    else:
+        import pptx
+        pr = pptx.Presentation(path)
+        for i, s in enumerate(pr.slides, 1):
+            out.append(f"\n[Diapositiva {i}]")
+            for sh in s.shapes:
+                if sh.has_text_frame and sh.text_frame.text.strip():
+                    out.append(sh.text_frame.text)
+    print(json.dumps({"text": "\n".join(out)}))
+except ImportError:
+    print(json.dumps({"error": "pandas"}))
+'''
+
+
+def doc_text(path, python, limit=30000):
+    try:
+        r = subprocess.run([python, "-c", _DOC_SCRIPT, str(path)], capture_output=True, text=True, timeout=120)
+        info = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"error": (r.stderr.strip().splitlines() or ["?"])[-1]}
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return {"error": str(e)}
+    if "text" in info and len(info["text"]) > limit:
+        info["text"] = info["text"][:limit] + "\n[…il resto del documento è nel file]"
+    return info
+
+
+def describe_doc(name, path, text):
+    kind = "Word" if str(path).lower().endswith(".docx") else "PowerPoint"
+    return (f"**Documento {kind}: {name}** — file `{path}` (per modificarlo aprilo con run_python da questo percorso e "
+            f"salva la versione nuova nella cartella corrente)\n\nContenuto:\n\n{text}")

@@ -115,6 +115,11 @@ DEFAULTS = {
 }
 
 
+# file prodotti dal codice che l'utente vuole aprire o salvare
+OUTPUT_EXT = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".pdf", ".csv", ".tsv", ".txt", ".md", ".html",
+              ".json", ".bib", ".tex", ".zip", ".xml", ".mp3", ".wav", ".mp4", ".gif"}
+
+
 def default_python():
     env = Path.home() / "micromamba/envs/vision"
     for vision in (env / "bin/python", env / "python.exe"):
@@ -185,6 +190,9 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'Salvato: {p}': 'Saved: {p}',
+    'Impossibile salvare: {e}': 'Cannot save: {e}',
+    'Impossibile aprire: {e}': 'Cannot open: {e}',
     "Spostamenti annullati: i file sono tornati com'erano": 'Moves undone: the files are back as they were',
     '{n} file': '{n} files',
     'Librerie installate: calcoli, dati e documenti sono pronti.': 'Libraries installed: calculations, data and documents are ready.',
@@ -731,7 +739,18 @@ class Studio:
             name = msg.get("name", "dati.csv")
             try:
                 path = datafile.store(DATA / "files", name, base64.b64decode(msg["data"]))
-                info = datafile.preview(path, self.settings.get("python") or default_python())
+                py = self.settings.get("python") or default_python()
+                if path.suffix.lower() in datafile.DOC_EXT:
+                    info = datafile.doc_text(path, py)
+                    if info.get("error") == "pandas":
+                        self.send("data_file", name=name, need_libs=True)
+                    elif info.get("error"):
+                        self.send("data_file", name=name, error=info["error"])
+                    else:
+                        self.send("data_file", name=name, path=str(path), text=datafile.describe_doc(name, path, info["text"]),
+                                  chars=len(info["text"]))
+                    return
+                info = datafile.preview(path, py)
                 if info.get("error") == "pandas":
                     self.send("data_file", name=name, need_libs=True)
                 elif info.get("error"):
@@ -1549,8 +1568,12 @@ class Studio:
         if len(text) > 6000:
             text = text[:2500] + "\n...[output troncato]...\n" + text[-3000:]
         result = f"exit code {rc}\n{text or '(nessun output: usa print())'}"
-        if images:
-            result += f"\n[{len(images)} figura/e mostrata/e all'utente]"
+        pics = [i for i in images if "src" in i]
+        files = [i for i in images if "file" in i]
+        if pics:
+            result += f"\n[{len(pics)} figura/e mostrata/e all'utente]"
+        if files:
+            result += "\n[File creati, che l'utente vede con i pulsanti Apri e Salva: " + ", ".join(i["name"] for i in files) + "]"
         return {"role": "tool", "tool_name": name, "content": result}
 
     # ---------- 📋 compiti impegnativi: piano + un assistente nuovo per ogni passo ----------
@@ -2871,6 +2894,32 @@ Al massimo circa {words} parole."""
             "Non puoi vederla: in una o due frasi di' cosa hai chiesto di disegnare e proponi eventuali "
             "modifiche. Non inserire link o markdown di immagini.")}
 
+    def _output_path(self, p):
+        """Solo i file prodotti dal codice (data/outputs) o le immagini generate: niente percorsi qualunque dalla pagina."""
+        p = Path(p).resolve()
+        for base in (DATA / "outputs", DATA / "images"):
+            if p.is_relative_to(base.resolve()) and p.is_file():
+                return p
+        raise ValueError("file non disponibile")
+
+    def do_open_output(self, msg):
+        try:
+            self.open_uri(self._output_path(msg["path"]).as_uri())
+        except (ValueError, OSError) as e:
+            self.send("toast", text=self.ui("Impossibile aprire: {e}", e=e))
+
+    def do_save_output(self, msg):
+        try:
+            src = self._output_path(msg["path"])
+        except ValueError as e:
+            self.send("toast", text=self.ui("Impossibile salvare: {e}", e=e))
+            return
+
+        def done(p):
+            shutil.copyfile(src, p)
+            self.send("toast", text=self.ui("Salvato: {p}", p=p))
+        self.ask_save(src.name, done)
+
     def do_save_image(self, msg):
         src = Path(msg["path"])
 
@@ -2962,6 +3011,18 @@ Al massimo circa {words} parole."""
                 if ext in (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp") and f.stat().st_size < 15_000_000:
                     mime = "image/svg+xml" if ext == ".svg" else f"image/{ext[1:].replace('jpg', 'jpeg')}"
                     images.append({"name": f.name, "src": f"data:{mime};base64," + base64.b64encode(f.read_bytes()).decode()})
+            # documenti creati dal codice (Word, Excel, PowerPoint, PDF, CSV…): si tengono in data/outputs
+            # e compaiono come file da aprire o salvare
+            made = [f for f in work.rglob("*") if f.is_file() and f.suffix.lower() in OUTPUT_EXT
+                    and "__pycache__" not in f.parts and f.name not in (fname, "sitecustomize.py")
+                    and f.stat().st_size < 200_000_000]
+            if made:
+                keep = DATA / "outputs" / work.name.replace("studiolo-run-", "")
+                for f in made[:20]:
+                    dest = keep / f.relative_to(work)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f, dest)
+                    images.append({"name": str(f.relative_to(work)), "file": str(dest), "size": dest.stat().st_size})
         except FileNotFoundError as e:
             on_line("err", f"Interprete non trovato: {e.filename}\n")
         finally:

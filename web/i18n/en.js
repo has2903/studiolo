@@ -523,5 +523,7 @@
  "Rimettere i ": "Put the ",
  " file con i nomi e nelle cartelle di prima?": " files back with their old names and folders?",
  "Annulla gli spostamenti": "Undo the moves",
- "gemma vuole spostare o rinominare ": "gemma wants to move or rename "
+ "gemma vuole spostare o rinominare ": "gemma wants to move or rename ",
+ "Salva…": "Save…",
+ ": testo estratto, il file resta modificabile": ": text extracted, the file stays editable"
 };

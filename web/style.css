@@ -658,6 +658,10 @@ body.resizing iframe { pointer-events: none; }
 .art-errors { display: flex; align-items: center; gap: 6px; padding: 6px var(--s3); font-size: 12.5px;
   background: color-mix(in srgb, #d33 14%, var(--card)); border-bottom: 1px solid var(--border); }
 .art-errors[hidden] { display: none; }
+.out-files { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }
+.out-file { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); }
+.out-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.out-file button { height: 28px; padding: 0 var(--s2); font-size: 12.5px; }
 .art-errors .ae-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, monospace); }
 .art-errors button { height: 26px; padding: 0 var(--s2); font-size: 12px; }
 #art-frame { flex: 1; border: none; background: #fff; width: 100%; }

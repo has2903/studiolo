@@ -38,6 +38,7 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 
 const TOOLS_HINT = `
 - File di dati allegati (CSV, Excel…): nel messaggio vedi il percorso, le colonne e le prime righe. Rispondi in tre parti, con questi titoli: **Dati grezzi** (com'è fatto il file e le prime righe, così come sono, in una tabella), **Dati elaborati** (con run_python e pandas leggi il file dal percorso: statistiche, tabelle riassuntive e i grafici utili; cerca sempre i valori anomali (picchi isolati, salti, mancanti, doppioni) e indicali con riga e valore (un singolo punto molto diverso dai vicini è di solito un errore di misura: confrontalo con i punti accanto e dillo); non scartare né correggere dati senza dirlo, e se lo fai spiega cosa hai tolto e perché; descrivi l'andamento con i valori stampati, non con il minimo e il massimo se un valore anomalo li falsa), **Cosa ne ricavo** (la tua lettura: andamenti, anomalie, conclusioni e cosa approfondire).
+- Documenti Office: se l'utente vuole un documento Word, un foglio Excel o una presentazione PowerPoint, crealo con run_python (python-docx, openpyxl, python-pptx) salvandolo nella cartella corrente con un nome chiaro: l'utente lo vede con i pulsanti Apri e Salva. Curalo come un professionista: titoli e stili veri (non testo in grassetto), tabelle con intestazione e larghezze adatte, in Excel formule vere (=SOMMA…) dove ci sono calcoli e la prima riga bloccata, in PowerPoint un titolo e pochi punti brevi per diapositiva. Dentro Word, Excel e PowerPoint niente LaTeX né Markdown ($, **, #): formule in testo semplice (P = V·I, ΔT) o con le equazioni di Word, grassetto con gli stili veri. Per modificare un documento allegato aprilo dal percorso indicato e salva la versione nuova con un nome diverso. Poi riassumi cosa contiene.
 - Hai lo strumento run_python (Python con numpy, scipy, sympy, pandas e matplotlib, senza rete). I numeri non li stimi: ogni calcolo non banale (formule con dati, unità di misura, coppie e forze, matrici, equazioni, statistica, conversioni) lo esegui con run_python e nella risposta usi esattamente i valori stampati, con le unità. Se il calcolo è lungo, una sola esecuzione che stampa tutti i risultati. Poi spiega il risultato.`;
 
 const TOOL_MARK = /KXTOOL(\d+)KX/g;
@@ -465,11 +466,25 @@ function stepHtml(st, idx) {
   const status = st.code === undefined ? tr("in esecuzione…") : st.code === 0 ? "✓" : L`✗ codice ${st.code}`;
   const code = hljs.highlight(st.code_src || "", { language: "python", ignoreIllegals: true }).value;
   const out = esc(st.output || "");
-  const imgs = (st.images || []).map((i) => `<img src="${i.src}" alt="${esc(i.name)}">`).join("");
+  const imgs = (st.images || []).filter((i) => i.src).map((i) => `<img src="${i.src}" alt="${esc(i.name)}">`).join("");
   return L`<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 gemma ha eseguito Python <span class="muted">${status}</span></summary>` +
     `<pre><code class="hljs">${code}</code></pre>` + (out ? `<pre class="tool-out">${out}</pre>` : "") +
-    `</details>${imgs ? `<div class="tool-imgs">${imgs}</div>` : ""}</div>`;
+    `</details>${imgs ? `<div class="tool-imgs">${imgs}</div>` : ""}${outputFilesHtml(st.images)}</div>`;
 }
+
+// file creati dal codice (Word, Excel, PowerPoint, PDF…): Apri con il programma predefinito, o Salva dove vuoi
+const FILE_ICON = { docx: "📝", odt: "📝", xlsx: "📊", ods: "📊", csv: "📊", tsv: "📊", pptx: "📽", odp: "📽", pdf: "📕" };
+function outputFilesHtml(items) {
+  const files = (items || []).filter((i) => i.file);
+  if (!files.length) return "";
+  const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
+  return `<div class="out-files">` + files.map((f) => `<div class="out-file"><span>${FILE_ICON[f.name.split(".").pop().toLowerCase()] || "📄"} <b>${esc(f.name)}</b> <small class="muted">${kb(f.size)}</small></span>` +
+    L`<button data-outf="open" data-path="${esc(f.file)}">Apri</button><button data-outf="save" data-path="${esc(f.file)}">Salva…</button></div>`).join("") + `</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-outf]");
+  if (b) send(b.dataset.outf === "open" ? "open_output" : "save_output", { path: b.dataset.path });
+});
 
 function renderChat() {
   if (typeof closeArtifact === "function" && !$("#artifact").hidden) closeArtifact();
@@ -1301,7 +1316,7 @@ function handleBackend(msg) {
       if (msg.error) { toast(`${msg.name}: ${msg.error}`, 6000); break; }
       state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, dataPath: msg.path });
       renderAttachments();
-      toast(L`${msg.name}: ${msg.rows} righe × ${msg.cols} colonne`);
+      toast(msg.chars !== undefined ? L`${msg.name}: testo estratto, il file resta modificabile` : L`${msg.name}: ${msg.rows} righe × ${msg.cols} colonne`);
       break;
     }
     case "pdf_text": {
@@ -1351,7 +1366,8 @@ function handleBackend(msg) {
         fix.textContent = tr("🔧 Correggi");
         $(".head", box).insertBefore(fix, $("[data-ract=close]", box));
       }
-      for (const img of msg.images || []) {
+      if ((msg.images || []).some((i) => i.file)) box.insertAdjacentHTML("beforeend", outputFilesHtml(msg.images));
+      for (const img of (msg.images || []).filter((i) => i.src)) {
         const i = document.createElement("img");
         i.src = img.src; i.alt = img.name; i.title = img.name;
         box.appendChild(i);
@@ -1894,7 +1910,7 @@ function renderAttachments() {
 }
 
 // file di dati: restano su disco (gemma li apre con pandas), nel messaggio vanno com'è fatto il file e le prime righe
-const DATA_EXT = /\.(csv|tsv|xlsx|xlsm|xls|ods|json)$/i;
+const DATA_EXT = /\.(csv|tsv|xlsx|xlsm|xls|ods|json|docx|pptx)$/i;
 function addFiles(files) {
   for (const f of files) {
     const r = new FileReader();
