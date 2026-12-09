@@ -742,6 +742,8 @@ function sendMessage(override) {
   }
   const docs = state.attachments.filter((a) => a.doc && a.text === undefined).map((a) => a.doc);
   for (const d of docs) text += L`\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
+  // solo una schermata, senza domanda: gemma la descrive
+  if (!text.trim() && state.attachments.some((a) => a.screen)) text = tr("Cosa c'è in questa schermata? Descrivila in breve e dimmi cosa conta (errori, dati, cosa fare).");
   // il percorso dell'originale, per tradurlo intero con translate_document
   for (const a of state.attachments.filter((a) => a.file)) text += `\n(${tr("file originale")}: \`${a.file}\`)`;
   const attachments = state.attachments.filter((a) => a.mime?.startsWith("image/"))
@@ -756,6 +758,7 @@ function sendMessage(override) {
   $("#chat-title").textContent = state.chat.title;
   input.value = "";
   autoGrow();
+  renderResearchBtn();        // anche il suggerimento della schermata torna quello di sempre
   state.attachments = [];
   renderAttachments();
   const empty = $(".empty", messagesEl);
@@ -1357,6 +1360,11 @@ function handleBackend(msg) {
       const ctx = state.settings.num_ctx || 16384;
       if (tokens > ctx * 0.6) toast(L`${msg.name}: ~${tokens} token, troppo per il contesto (${ctx}). Aumentalo nelle Impostazioni.`, 7000);
       else toast(L`${msg.name}: testo estratto (~${tokens} token)`);
+      break;
+    }
+    case "screen_shot": {
+      if (msg.error) toast(L`Impossibile catturare lo schermo: ${msg.error}`, 7000);
+      else if (msg.data) attachScreenshot(msg.data);
       break;
     }
     case "run_out": {
@@ -1977,6 +1985,25 @@ $("#send").addEventListener("click", () => {
   else sendMessage();
 });
 $("#attach").addEventListener("click", () => $("#file-input").click());
+// 🖥 leggere lo schermo: la cattura torna come immagine allegata, ridotta a 1920 px (gemma non vede di più)
+$("#screen-btn").addEventListener("click", () => { send("screen_capture"); toast(tr("Scegli cosa catturare…")); });
+function attachScreenshot(b64) {
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1920 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const t = new Date();
+    state.attachments.push({ name: L`schermo ${t.toLocaleTimeString().slice(0, 5)}.jpg`, mime: "image/jpeg", screen: true, data: c.toDataURL("image/jpeg", 0.88).split(",")[1] });
+    renderAttachments();
+    const inp = $("#input");
+    if (!inp.value.trim()) { inp.placeholder = tr("Cosa vuoi sapere di questa schermata? (es. spiegami l'errore, riassumi, cosa devo cliccare)"); }
+    inp.focus();
+  };
+  img.onerror = () => toast(tr("Cattura non leggibile"));
+  img.src = "data:image/png;base64," + b64;
+}
 $("#file-input").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });

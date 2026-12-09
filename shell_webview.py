@@ -55,6 +55,13 @@ class WebviewStudio(studiolo.Studio):
             return None
         return Path(r[0] if isinstance(r, (list, tuple)) else r)
 
+    def window_hidden(self, hidden):
+        if self.window:
+            try:
+                self.window.minimize() if hidden else self.window.restore()
+            except Exception:  # noqa: BLE001 — se la finestra non si riduce, la cattura la include
+                pass
+
     def _bg(self, fn):
         threading.Thread(target=fn, daemon=True).start()
 

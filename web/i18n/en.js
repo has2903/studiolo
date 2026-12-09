@@ -529,5 +529,12 @@
  "file originale": "original file",
  "leggo il documento…": "reading the document…",
  "🌐 Traduzione di «": "🌐 Translating «",
- "» in ": "» into "
+ "» in ": "» into ",
+ "Leggi lo schermo: scegli cosa catturare e gemma lo vede (una finestra, un errore, un grafico…)": "Read the screen: choose what to capture and gemma sees it (a window, an error, a chart…)",
+ "Scegli cosa catturare…": "Choose what to capture…",
+ "schermo ": "screen ",
+ "Cosa vuoi sapere di questa schermata? (es. spiegami l'errore, riassumi, cosa devo cliccare)": "What do you want to know about this screenshot? (e.g. explain the error, summarize, what should I click)",
+ "Cattura non leggibile": "Capture not readable",
+ "Impossibile catturare lo schermo: ": "Cannot capture the screen: ",
+ "Cosa c'è in questa schermata? Descrivila in breve e dimmi cosa conta (errori, dati, cosa fare).": "What is in this screenshot? Describe it briefly and tell me what matters (errors, data, what to do)."
 };

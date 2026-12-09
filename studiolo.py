@@ -38,6 +38,7 @@ import pylibs  # noqa: E402
 import datafile  # noqa: E402
 import papers  # noqa: E402
 import translate  # noqa: E402
+import screen  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -2992,6 +2993,33 @@ Al massimo circa {words} parole."""
             shutil.copyfile(src, p)
             self.send("toast", text=self.ui("Salvato: {p}", p=p))
         self.ask_save(src.name, done)
+
+    # ---------- 🖥 leggere lo schermo: una cattura scelta dall'utente diventa un'immagine allegata ----------
+    def window_hidden(self, hidden):
+        """Le shell che catturano lo schermo intero (Windows) riducono la finestra; con la scelta interattiva no."""
+
+    def do_screen_capture(self, msg):
+        def work():
+            full = sys.platform == "win32"
+            if full:
+                self.window_hidden(True)
+                time.sleep(0.6)
+            try:
+                data = screen.capture()
+            except screen.ScreenError as e:
+                self.send("screen_shot", error=str(e))
+                return
+            except Exception as e:  # noqa: BLE001 — qualunque guasto del sistema diventa un messaggio
+                self.send("screen_shot", error=str(e))
+                return
+            finally:
+                if full:
+                    self.window_hidden(False)
+            if data is None:
+                self.send("screen_shot", cancelled=True)
+            else:
+                self.send("screen_shot", data=base64.b64encode(data).decode())
+        threading.Thread(target=work, daemon=True).start()
 
     def do_save_image(self, msg):
         src = Path(msg["path"])
