@@ -106,6 +106,7 @@ function expandSteps(m, forExport) {
         : `\n\n[Immagine generata con generate_image e mostrata all'utente: «${st.code_src}», formato ${st.image.size}, seed ${st.image.seed}]\n\n`;
     }
     if (st.tool === "memory") return `\n[Ricordo salvato: ${st.code_src}]\n`;
+    if (st.tool === "mcp") return `\n\n[${st.server}: ${st.code_src}${st.denied ? " (rifiutato)" : st.error ? " (errore: " + st.error + ")" : ""}]\n\n`;
     if (st.tool === "translate") return `\n\n[Traduzione di ${st.code_src} in ${st.lang || "?"}${st.error ? " non riuscita: " + st.error : ""}]\n\n`;
     if (st.tool === "ask") return `\n\n[Domanda all'utente: «${st.code_src}» → ${st.answer || "nessuna risposta"}]\n\n`;
     if (st.tool === "web") return `\n\n[Ricerca su internet: «${st.code_src}» → ${(st.results || []).map((r) => r.url).join(", ") || "nessun risultato"}]\n\n`;
@@ -431,6 +432,7 @@ function stepHtml(st, idx) {
       `<div class="img-progress"><div style="width:${pct}%"></div></div>${prompt}</div>`;
   }
   if (st.tool === "memory") return L`<div class="tool-step memory">🧠 Ricordato: «${esc(st.code_src)}»</div>`;
+  if (st.tool === "mcp") return mcpStepHtml(st);
   if (st.tool === "translate") {
     const pct = st.progress ? Math.round(100 * st.progress[0] / st.progress[1]) : 0;
     const status = st.code === undefined ? (st.progress ? `${pct}%` : tr("leggo il documento…")) : st.code === 0 ? "✓" : "✗ " + esc(st.error || "");
@@ -600,7 +602,7 @@ function assistantApi(m) {
   for (let k = 1; k < parts.length; k += 2) {
     const st = m.steps?.[+parts[k]];
     if (st && st.tool !== "research") {
-      const name = st.tool === "fs" ? st.fs : st.tool === "doc" ? st.fn : st.kind === "doc" ? "read_document" : st.kind === "papers" ? "read_documents" : NAMES[st.tool] || "run_python";
+      const name = st.tool === "mcp" ? mcpKey(st) : st.tool === "fs" ? st.fs : st.tool === "doc" ? st.fn : st.kind === "doc" ? "read_document" : st.kind === "papers" ? "read_documents" : NAMES[st.tool] || "run_python";
       let args, result;
       if (st.tool === "image") {
         args = { prompt: st.code_src, format: st.image?.size || "quadrata" };
@@ -608,6 +610,11 @@ function assistantApi(m) {
           : `Errore nella generazione${st.error ? ": " + st.error : ""}.`;
       } else if (st.tool === "memory") {
         args = { fact: st.code_src }; result = "Ricordo salvato.";
+      } else if (st.tool === "mcp") {
+        try { args = JSON.parse(st.args || "{}"); } catch { args = {}; }
+        let o = st.output || "";
+        if (o.length > 2500) o = o.slice(0, 1200) + "\n...\n" + o.slice(-1200);
+        result = st.denied ? `L'utente ha rifiutato${st.error ? ": " + st.error : ""}.` : st.error ? `Errore: ${st.error}` : o || "(nessun contenuto)";
       } else if (st.tool === "translate") {
         const f = (st.images || []).find((i) => i.file);
         args = { path: st.path || st.code_src, target_language: st.lang || "" };
@@ -707,8 +714,9 @@ function startAssistant() {
   if (agentOn()) {
     tools.push("files");
     payload.workdir = chat.workdir;
-    payload.auto = chat.autoApprove || {};
   }
+  if (String(state.settings.mcp || "").trim()) tools.push("mcp");
+  payload.auto = chat.autoApprove || {};
   tools.push("memory");
   payload.tools = tools;
   send("chat", payload);
@@ -1270,9 +1278,10 @@ function handleBackend(msg) {
         const step = { code_src: msg.code, output: "", tool: msg.tool || "python" };
         if (msg.options) { step.options = msg.options; step.multiple = !!msg.multiple; }
         if (msg.plan) step.plan = msg.plan.map((p) => ({ ...p, status: "todo" }));
-        for (const k of ["title", "fn", "doc", "lang", "path"]) if (msg[k]) step[k] = msg[k];
+        for (const k of ["title", "fn", "doc", "lang", "path", "server", "args"]) if (msg[k]) step[k] = msg[k];
         if (msg.plan_kind) step.kind = msg.plan_kind;
         if (msg.fs) Object.assign(step, { fs: msg.fs, preview: msg.preview, approve: msg.approve, new_file: msg.new_file });
+        else if (msg.approve) Object.assign(step, { preview: msg.preview, approve: msg.approve });
         m.steps.push(step);
         if (step.tool === "ask") { showAsk(s.rid, step); convAsk(s, step); }
         if (step.approve) showApprove(s.rid, step);
@@ -1290,6 +1299,11 @@ function handleBackend(msg) {
           if (msg.error) st.error = msg.error;
           if (msg.answer !== undefined) { st.answer = msg.answer; hideAsk(); }
           if (st.tool === "python" && msg.code) offerPylibs(st.output);
+          if (st.tool === "mcp") {
+            if (msg.output !== undefined) st.output = msg.output;
+            for (const k of ["denied", "approved"]) if (msg[k] !== undefined) st[k] = msg[k];
+            if (st.approve) hideApprove();
+          }
           if (st.tool === "fs") {
             if (msg.output !== undefined) st.output = msg.output;
             for (const k of ["denied", "approved", "path", "before", "workdir", "moves"]) if (msg[k] !== undefined) st[k] = msg[k];
@@ -1362,6 +1376,7 @@ function handleBackend(msg) {
       else toast(L`${msg.name}: testo estratto (~${tokens} token)`);
       break;
     }
+    case "mcp_test": mcpTestResult(msg); break;
     case "screen_shot": {
       if (msg.error) toast(L`Impossibile catturare lo schermo: ${msg.error}`, 7000);
       else if (msg.data) attachScreenshot(msg.data);
@@ -2583,6 +2598,15 @@ function diffHtml(text) {
     /^(\+\+\+|---)/.test(l) ? `<span class="d-file">${l}</span>` : l.startsWith("@@") ? `<span class="d-hunk">${l}</span>`
       : l.startsWith("+") ? `<span class="d-add">${l}</span>` : l.startsWith("-") ? `<span class="d-del">${l}</span>` : l).join("\n");
 }
+const mcpKey = (st) => `${st.server}_${st.code_src}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64);
+function mcpStepHtml(st) {
+  const running = st.code === undefined;
+  const status = st.denied ? tr("rifiutato") : running ? (st.approve ? tr("aspetta la tua conferma…") : "…")
+    : st.error ? tr("errore:") + " " + esc(st.error) : st.code === 0 ? "✓" : "✗";
+  const args = st.args && st.args !== "{}" ? `<pre class="tool-out">${esc(st.args)}</pre>` : "";
+  const out = st.output ? `<pre class="tool-out">${esc(st.output)}</pre>` : "";
+  return `<div class="tool-step fs-step${st.denied ? " off" : ""}"><details><summary>🔌 <b>${esc(st.server || "")}</b> · ${esc(st.code_src || "")} <span class="muted">${status}</span></summary>${args}${out}</details></div>`;
+}
 function fsStepHtml(st, idx) {
   const [label, icon] = FS_LABEL[st.fs] || [st.fs, "🛠"];
   const running = st.code === undefined;
@@ -2642,7 +2666,7 @@ function renderWorkdir() {
   if (!$("#agent-toggle").checked) { bar.hidden = true; return; }
   const wd = state.chat?.workdir;
   const auto = state.chat?.autoApprove || {};
-  const perms = [auto.edit && "modifiche", auto.run && "comandi"].filter(Boolean);
+  const perms = [auto.edit && "modifiche", auto.run && "comandi", auto.mcp && "strumenti esterni"].filter(Boolean);
   bar.innerHTML = `<span class="wd-ico">🤖</span>` + (wd
     ? L`<span>Agente nella cartella</span> <b title="${esc(wd)}">${esc(shortPath(wd))}</b>` +
       (perms.length ? L`<span class="muted">· consentiti senza chiedere: ${perms.join(" e ")}</span><button data-wd="reset" title="Torna a chiedere conferma ogni volta">chiedi sempre</button>` : "")
@@ -2672,6 +2696,17 @@ function showApprove(rid, step) {
   const box = $("#approve-panel");
   const run = step.approve === "run";
   const moves = step.fs === "move_files";
+  if (step.approve === "mcp") {
+    box.innerHTML = `<div class="ask-head"><span class="ask-title">🔌 ` + L`gemma vuole usare lo strumento esterno <b>${esc(step.server)}</b> · <b>${esc(step.code_src)}</b>` + `</span></div>` +
+      `<div class="ap-body"><pre class="tool-out">${esc(step.preview || "")}</pre></div>` +
+      L`<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
+      L`<button type="button" data-ap="always">Consenti sempre in questa chat (strumenti esterni)</button>` +
+      L`<form class="ap-no"><input placeholder="Rifiuta e spiega cosa preferisci (facoltativo)…" autocomplete="off"><button type="submit" data-ap="no">Rifiuta</button></form></div>`;
+    box.hidden = false;
+    setTimeout(() => $("[data-ap=yes]", box).focus({ preventScroll: true }), 30);
+    scrollBottom();
+    return;
+  }
   const title = run ? tr("gemma vuole eseguire questo comando") : moves ? L`gemma vuole spostare o rinominare ${step.code_src}` : step.new_file ? L`gemma vuole creare <b>${esc(step.code_src)}</b>` : L`gemma vuole modificare <b>${esc(step.code_src)}</b>`;
   const body = run ? `<pre><code class="hljs">${hljs.highlight(step.preview || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>`
     : step.new_file || moves ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
@@ -2890,7 +2925,7 @@ window.pinchZoom = (phase, scale) => {
 const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
   "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
   "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
-  "piper_voice:s-piper_voice", "ui_lang:s-ui_lang", "openai_url:s-openai_url", "openai_key:s-openai_key"].map((p) => p.split(":"));
+  "piper_voice:s-piper_voice", "ui_lang:s-ui_lang", "openai_url:s-openai_url", "openai_key:s-openai_key", "mcp:s-mcp"].map((p) => p.split(":"));
 // motori: indirizzi predefiniti dei server compatibili con OpenAI (uguali a backend.PRESETS)
 const ENGINE_URLS = { lmstudio: "http://127.0.0.1:1234/v1", llamacpp: "http://127.0.0.1:8080/v1", jan: "http://127.0.0.1:1337/v1",
   vllm: "http://127.0.0.1:8000/v1" };
@@ -2928,6 +2963,28 @@ function offerPylibs(output) {
   ask(L`Al codice manca la libreria «${m[1]}». Installo le librerie per calcoli, dati e documenti (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? Servono qualche minuto e circa 300 MB.`,
     { ok: tr("Installa") }).then((y) => y && installPylibs());
 }
+// 🔌 strumenti esterni (MCP): stesso formato degli altri assistenti; Prova avvia i server ed elenca gli strumenti
+function mcpConfigError(text) {
+  if (!text.trim()) return "";
+  let d;
+  try { d = JSON.parse(text); } catch (err) { return tr("JSON non valido: ") + err.message; }
+  const servers = d && typeof d === "object" && !Array.isArray(d) ? d.mcpServers || d : null;
+  if (!servers) return tr("Serve un oggetto JSON come {\"mcpServers\": {…}}");
+  const bad = Object.entries(servers).find(([, c]) => !c || typeof c !== "object" || !(c.command || c.url));
+  return bad ? L`«${bad[0]}»: serve «command» (programma da avviare) o «url»` : "";
+}
+$("#mcp-test").addEventListener("click", () => {
+  const err = mcpConfigError($("#s-mcp").value);
+  if (err || !$("#s-mcp").value.trim()) { $("#mcp-status").textContent = err || tr("Scrivi prima la configurazione"); return; }
+  $("#mcp-status").textContent = tr("Avvio i server…");
+  send("mcp_test", { text: $("#s-mcp").value });
+});
+function mcpTestResult(msg) {
+  if (msg.error) { $("#mcp-status").textContent = msg.error; return; }
+  $("#mcp-status").innerHTML = Object.entries(msg.servers).map(([name, r]) => r.error
+    ? `✗ <b>${esc(name)}</b>: ${esc(r.error)}`
+    : `✓ <b>${esc(name)}</b>: ` + L`${r.tools.length} strumenti` + ` <small>(${r.tools.map((t) => esc(t.name)).join(", ")})</small>`).join("<br>");
+}
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-share").addEventListener("click", () => {
@@ -2947,7 +3004,9 @@ function shareApp(msg) {
   $("#share-reveal").addEventListener("click", (e) => { e.preventDefault(); send("share_reveal", { path: sharePath }); });
   toast(tr("Archivio pronto in ") + shortPath(msg.path), 5000);
 }
-$("#s-save").addEventListener("click", () => {
+$("#s-save").addEventListener("click", (e) => {
+  const mcpErr = mcpConfigError($("#s-mcp").value);
+  if (mcpErr) { e.preventDefault(); $("#mcp-status").textContent = mcpErr; $("#s-mcp").focus(); return; }
   const s = {};
   for (const [k, id] of FIELDS) {
     const v = document.getElementById(id).value;

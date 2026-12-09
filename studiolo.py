@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import atexit
 import base64
 import urllib.request
 import urllib.error
@@ -39,6 +40,7 @@ import datafile  # noqa: E402
 import papers  # noqa: E402
 import translate  # noqa: E402
 import screen  # noqa: E402
+import mcp_client  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -94,6 +96,7 @@ DEFAULTS = {
     "web_tool": False,
     "ask_tool": True,
     "web_key": "",
+    "mcp": "",
     "searxng_url": "http://127.0.0.1:8888",
     "dictation_lang": "auto",
     "ui_lang": "it",
@@ -192,6 +195,7 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'Strumento esterno «{n}» non disponibile: {e}': 'External tool «{n}» not available: {e}',
     'servono le librerie per i documenti: installale dalle Impostazioni': 'the document libraries are needed: install them from Settings',
     "nel documento non c'è testo da tradurre": 'there is no text to translate in the document',
     'formato non supportato (Word, PowerPoint, Excel, PDF, testo, Markdown)': 'unsupported format (Word, PowerPoint, Excel, PDF, text, Markdown)',
@@ -409,6 +413,8 @@ class Studio:
         self.voice.on_error = lambda e: self.send("toast", text=e)
         self.conv = None
         self.imagegen = ImageGen(DATA / "images")
+        self.mcp = mcp_client.Manager(log=lambda s: print(s, file=sys.stderr))
+        atexit.register(self.mcp.stop_all)
 
     # ---------- comunicazione con la pagina ----------
     def send(self, kind, **payload):
@@ -1257,6 +1263,67 @@ class Studio:
             "pulsanti Apri e Salva" + (" (dal PDF è diventato un documento Word)" if ext == ".pdf" else "") +
             ". Dillo in una frase; non ricopiare la traduzione nella chat.")}
 
+    # ---------- 🔌 strumenti esterni (MCP) ----------
+    def _mcp_servers(self):
+        try:
+            return mcp_client.parse_config(self.settings.get("mcp", ""))
+        except mcp_client.McpError:
+            return {}
+
+    def _mcp_prepare(self, body):
+        self.mcp.configure(self._mcp_servers())
+        before = dict(self.mcp.errors)
+        tools = self.mcp.ensure()
+        for name, err in self.mcp.errors.items():
+            if before.get(name) != err:
+                self.send("toast", text=self.ui("Strumento esterno «{n}» non disponibile: {e}", n=name, e=err))
+        names = {t["function"]["name"] for t in body.get("tools", [])}
+        body.setdefault("tools", []).extend(t for t in tools if t["function"]["name"] not in names)
+
+    def _mcp_call(self, rid, key, args, st):
+        entry = self.mcp.tools[key]
+        info = {"tool": "mcp", "code": entry["tool"]["name"], "server": entry["server"],
+                "args": json.dumps(args, ensure_ascii=False, indent=1)[:20000]}
+
+        def reply(text):
+            return {"role": "tool", "tool_name": key, "content": text}
+        approved_by = "auto"
+        if self.mcp.needs_approval(key) and not st.get("auto", {}).get("mcp"):
+            ev = threading.Event()
+            st["approve"] = {"event": ev, "answer": None}
+            self.send("tool_start", rid=rid, approve="mcp", preview=info["args"], **info)
+            while not ev.wait(0.3):
+                if st["stop"]:
+                    break
+            ans = st.pop("approve", {}).get("answer") or {"choice": "no"}
+            if ans["choice"] == "no":
+                why = str(ans.get("reason") or "").strip()
+                self.send("tool_end", rid=rid, code=1, denied=True, error=why)
+                return reply("L'utente ha RIFIUTATO questa azione" + (f", con questo motivo: {why}" if why else "") +
+                             ". Non riprovarla uguale: chiedi o proponi un'alternativa.")
+            if ans["choice"] == "always":
+                st.setdefault("auto", {})["mcp"] = True
+            approved_by = ans["choice"]
+        else:
+            self.send("tool_start", rid=rid, **info)
+        try:
+            text, is_error = self.mcp.call(key, args, timeout=float(self.settings.get("run_timeout", 120)) + 60)
+        except mcp_client.McpError as e:
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return reply(f"Errore: {e}")
+        self.send("tool_end", rid=rid, code=1 if is_error else 0, output=text[:6000], approved=approved_by)
+        return reply(("Errore dello strumento: " if is_error else "") + text)
+
+    def do_mcp_test(self, msg):
+        def work():
+            try:
+                servers = mcp_client.parse_config(msg.get("text", ""))
+            except mcp_client.McpError as e:
+                self.send("mcp_test", error=str(e))
+                return
+            self.send("mcp_test", servers=mcp_client.Manager().test(servers))
+        threading.Thread(target=work, daemon=True).start()
+
     TOOLS = {"plan": {
         "type": "function",
         "function": {
@@ -1439,6 +1506,9 @@ class Studio:
             body.setdefault("tools", []).extend(self.TOOLS[t] for t in tools if t in self.TOOLS)
         if "python" in tools:
             body["tools"].append(self.TRANSLATE_TOOL)
+        if "mcp" in tools:
+            st["mcp"] = True
+            st.setdefault("auto", {}).update(msg.get("auto") or {})
         st["plan_check"] = "plan" in tools
         st["docs"] = [d for d in (msg.get("docs") or []) if isinstance(d, dict) and d.get("id")]
         self.streams[rid] = st
@@ -1493,6 +1563,8 @@ class Studio:
         st = self.streams[rid]
         stats = {}
         try:
+            if st.get("mcp"):
+                self._mcp_prepare(body)
             if st.get("docs"):
                 self._docs_prepare(rid, body, st)
             if st.get("plan_check") and not st["stop"]:
@@ -1626,6 +1698,8 @@ class Studio:
             return self._web_call(rid, name, args)
         if name in agent_tools.NAMES:
             return self._agent_call(rid, name, args, st)
+        if name != "run_python" and name in self.mcp.tools:
+            return self._mcp_call(rid, name, args, st)
         if name != "run_python":
             return {"role": "tool", "tool_name": name, "content": f"Strumento sconosciuto: {name}"}
         code = args.get("code", "")

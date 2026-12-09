@@ -195,6 +195,9 @@
     <label>Indirizzo Ollama <input id="s-host"></label>
     <label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
       <input id="s-web_key" type="password" autocomplete="off"></label>
+    <label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno a gemma nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione gemma chiede conferma)</small>
+      <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
+    <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div>
     <menu>
       <button value="cancel">Annulla</button>
       <button id="s-save" value="save" class="primary">Salva</button>

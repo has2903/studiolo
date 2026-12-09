@@ -536,5 +536,18 @@
  "Cosa vuoi sapere di questa schermata? (es. spiegami l'errore, riassumi, cosa devo cliccare)": "What do you want to know about this screenshot? (e.g. explain the error, summarize, what should I click)",
  "Cattura non leggibile": "Capture not readable",
  "Impossibile catturare lo schermo: ": "Cannot capture the screen: ",
- "Cosa c'è in questa schermata? Descrivila in breve e dimmi cosa conta (errori, dati, cosa fare).": "What is in this screenshot? Describe it briefly and tell me what matters (errors, data, what to do)."
+ "Cosa c'è in questa schermata? Descrivila in breve e dimmi cosa conta (errori, dati, cosa fare).": "What is in this screenshot? Describe it briefly and tell me what matters (errors, data, what to do).",
+ "Strumenti esterni (MCP)": "External tools (MCP)",
+ "(facoltativi: programmi che danno a gemma nuovi strumenti, come calendario, database o GitHub, nel formato {\"mcpServers\": {…}} usato anche da altri assistenti; prima di ogni azione gemma chiede conferma)": "(optional: programs that give gemma new tools, like a calendar, a database or GitHub, in the {\"mcpServers\": {…}} format other assistants use too; gemma asks before every action)",
+ "Prova": "Test",
+ "JSON non valido: ": "Invalid JSON: ",
+ "Serve un oggetto JSON come {\"mcpServers\": {…}}": "A JSON object like {\"mcpServers\": {…}} is needed",
+ "»: serve «command» (programma da avviare) o «url»": "»: «command» (program to start) or «url» is needed",
+ "Scrivi prima la configurazione": "Write the configuration first",
+ "Avvio i server…": "Starting the servers…",
+ " strumenti": " tools",
+ "rifiutato": "declined",
+ "gemma vuole usare lo strumento esterno ": "gemma wants to use the external tool ",
+ "Consenti sempre in questa chat (strumenti esterni)": "Always allow in this chat (external tools)",
+ "strumenti esterni": "external tools"
 };

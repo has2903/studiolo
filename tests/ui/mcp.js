@@ -1,0 +1,36 @@
+// 🔌 strumenti esterni (MCP): impostazioni con verifica, chat con lo strumento, conferma, cronologia
+state.settings.mcp = "";
+$("#open-settings").click(); await wait(50);
+$("#s-mcp").value = "{ rotto";
+$("#mcp-test").click();
+ok(/JSON non valido|Invalid JSON/.test($("#mcp-status").textContent), "JSON sbagliato: lo dice subito");
+$("#s-mcp").value = '{"mcpServers": {"cal": {"args": []}}}';
+$("#s-save").click(); await wait(50);
+ok($("#settings").open && /command/.test($("#mcp-status").textContent), "non salva una configurazione senza command");
+$("#s-mcp").value = '{"mcpServers": {"cal": {"command": "npx", "args": ["-y", "cal-mcp"]}}}';
+$("#mcp-test").click();
+ok(sent.some((x) => x.op === "mcp_test" && /cal-mcp/.test(x.text)), "Prova manda la configurazione");
+fromBackend({ kind: "mcp_test", servers: { cal: { tools: [{ name: "list_events" }, { name: "create_event" }] }, rotto: { error: "non parte" } } });
+ok(/2 strumenti/.test($("#mcp-status").textContent) && /non parte/.test($("#mcp-status").textContent), "risultato della prova");
+$("#s-save").click(); await wait(50);
+ok(sent.some((x) => x.op === "save_settings" && /cal-mcp/.test(x.settings.mcp)), "salvata");
+if ($("#settings").open) $("#settings").close();
+
+newChat();
+$("#input").value = "aggiungi la riunione"; sendMessage();
+const c = sent.filter((x) => x.op === "chat").at(-1);
+ok(c.tools.includes("mcp") && c.auto, "la chat chiede gli strumenti esterni");
+fromBackend({ kind: "tool_start", rid: c.rid, tool: "mcp", code: "create_event", server: "cal", args: '{"title": "Riunione"}', approve: "mcp", preview: '{"title": "Riunione"}' });
+await wait(50);
+ok(!$("#approve-panel").hidden && /cal/.test($("#approve-panel").textContent) && /Riunione/.test($("#approve-panel").textContent), "chiede conferma con gli argomenti");
+$('#approve-panel [data-ap="always"]').click();
+ok(sent.some((x) => x.op === "agent_answer" && x.choice === "always") && state.chat.autoApprove.mcp, "consenti sempre in questa chat");
+fromBackend({ kind: "tool_end", rid: c.rid, code: 0, output: "evento creato" });
+fromBackend({ kind: "delta", rid: c.rid, content: "Fatto.", thinking: "" });
+fromBackend({ kind: "done", rid: c.rid, stats: {} });
+await wait(300);
+ok(/cal/.test(document.querySelector(".fs-step")?.textContent || ""), "passo nella chat");
+const api = assistantApi(state.chat.messages.at(-1));
+const call = api.find((m) => m.tool_calls)?.tool_calls[0].function;
+ok(call?.name === "cal_create_event" && call.arguments.title === "Riunione" && api.find((m) => m.role === "tool").content === "evento creato", "cronologia strutturata " + JSON.stringify(api).slice(0, 400));
+state.settings.mcp = "";
