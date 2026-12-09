@@ -33,7 +33,8 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 - Matematica: LaTeX con $...$ in linea e $$...$$ in blocco (supportati anche \\begin{bmatrix}, \\begin{aligned}, \\begin{cases}).
 - Codice: blocchi \`\`\` con il linguaggio indicato (python, bash, ...). L'utente può eseguirli con un pulsante; in Python i grafici matplotlib con plt.show() vengono mostrati come immagini.
 - Diagrammi: blocchi \`\`\`mermaid. Disegni vettoriali: blocchi \`\`\`svg con un SVG completo.
-- App, simulazioni, giochi, grafici interattivi o animati, calcolatrici, quiz cliccabili: scrivi UN file HTML completo e autosufficiente in un blocco \`\`\`html (CSS e JavaScript dentro il file, disegno con <canvas> o SVG, niente librerie esterne né file locali). L'app lo apre in un pannello accanto alla chat dove l'utente lo usa: rendilo bello, con controlli chiari (cursori per i parametri, pulsanti avvia/pausa/reset) e adattabile alla larghezza.`;
+- App, simulazioni, giochi, grafici interattivi o animati, calcolatrici, quiz cliccabili: scrivi UN file HTML completo e autosufficiente in un blocco \`\`\`html (CSS e JavaScript dentro il file, disegno con <canvas> o SVG, niente librerie esterne né file locali). L'app lo apre in un pannello accanto alla chat dove l'utente lo usa: rendilo bello, con controlli chiari (cursori per i parametri, pulsanti avvia/pausa/reset) e adattabile alla larghezza.
+- Correggere un errore nel codice: parti dall'ULTIMA versione che hai scritto e dagli errori riportati (il pannello li manda così come li vede il browser). Trova la causa precisa e cambia solo quello che serve: tieni tutto ciò che già funzionava e le richieste fatte prima. Non riscrivere tutto da capo e non tornare a versioni precedenti. Non dire che il codice è "testato" o "definitivo": non puoi eseguirlo. Se il file è lungo, scrivilo comunque intero (l'utente lo apre così) ma con le stesse parti di prima dove non c'era l'errore.`;
 
 const TOOLS_HINT = `
 - Hai lo strumento run_python (Python con numpy e matplotlib, senza rete). Usalo per calcoli numerici, prodotti di matrici, verifiche dei risultati e grafici invece di calcolare a mente; poi spiega il risultato.`;
@@ -836,18 +837,61 @@ $(".pdf-resize").addEventListener("pointerdown", (e) => {
 
 /* ---------- ⧉ pannello laterale: app e grafici interattivi (blocchi html/svg) ---------- */
 const art = { block: null, code: "", lang: "html" };
+// dentro l'anteprima: gli errori JavaScript arrivano al pannello, che li mostra e li può mandare a gemma
+const ART_SPY = `<script>(function(){var n=0;function s(t){if(n++<20)parent.postMessage({artError:String(t).slice(0,600)},"*");}
+window.addEventListener("error",function(e){s(e.message+(e.lineno?" (riga "+e.lineno+")":""));});
+window.addEventListener("unhandledrejection",function(e){s("Promise rifiutata: "+(e.reason&&e.reason.message||e.reason));});
+var ce=console.error;console.error=function(){s([].map.call(arguments,String).join(" "));return ce.apply(console,arguments);};})();<\/script>`;
 function artifactDoc(code, lang) {
   if (lang === "svg" || /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/.test(code))
     return `<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${code}</body></html>`;
-  return /<html[\s>]|<!doctype/i.test(code) ? code : `<!doctype html><html><head><meta charset="utf-8"></head><body>${code}</body></html>`;
+  if (!/<html[\s>]|<!doctype/i.test(code)) return `<!doctype html><html><head><meta charset="utf-8">${ART_SPY}</head><body>${code}</body></html>`;
+  // lo spione va prima degli script della pagina: dopo <head>, o dopo <html>, o dopo il doctype
+  for (const re of [/<head[^>]*>/i, /<html[^>]*>/i, /<!doctype[^>]*>/i]) {
+    const m = code.match(re);
+    if (m) return code.slice(0, m.index + m[0].length) + ART_SPY + code.slice(m.index + m[0].length);
+  }
+  return ART_SPY + code;
 }
+const artErrors = [];
+function showArtErrors() {
+  const bar = $("#art-errors");
+  bar.hidden = !artErrors.length;
+  if (!artErrors.length) return;
+  $(".ae-text", bar).textContent = (artErrors.length === 1 ? tr("Errore nella pagina: ") : L`${artErrors.length} errori nella pagina. Il primo: `) + artErrors[0];
+}
+function resetArtErrors() { artErrors.length = 0; showArtErrors(); }
+// la pagina va nel riquadro come indirizzo data: (e non srcdoc): solo così WebKit fa vedere allo spione il testo
+// degli errori invece di un generico "Script error."; il riquadro resta isolato (sandbox senza allow-same-origin)
+function loadArt(code) {
+  resetArtErrors();
+  $("#art-frame").src = "data:text/html;charset=utf-8," + encodeURIComponent(artifactDoc(code, art.lang));
+}
+window.addEventListener("message", (e) => {
+  if (e.source !== $("#art-frame").contentWindow || typeof e.data?.artError !== "string") return;
+  if (!artErrors.includes(e.data.artError)) artErrors.push(e.data.artError);
+  showArtErrors();
+});
+$("#art-errors").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ae]");
+  if (!b) return;
+  if (b.dataset.ae === "send") {
+    const inp = $("#input");
+    inp.value = tr("Nell'anteprima il browser segnala questi errori:") + "\n" + artErrors.map((x) => "- " + x).join("\n") + "\n" +
+      tr("Correggi la causa partendo dall'ultima versione del codice, senza riscriverlo da capo e senza perdere quello che già funziona.") +
+      (inp.value.trim() ? "\n\n" + inp.value : "");
+    inp.dispatchEvent(new Event("input"));
+    inp.focus();
+  }
+  resetArtErrors();
+});
 function openArtifact(block) {
   art.block = block;
   art.code = $(":scope > pre > code", block).textContent;
   art.lang = block.dataset.kind === "svg" ? "svg" : "html";
   const t = art.code.match(/<title>([^<]*)<\/title>/i)?.[1] || (art.lang === "svg" ? tr("Disegno SVG") : tr("App HTML"));
   $("#art-title").textContent = t;
-  $("#art-frame").srcdoc = artifactDoc(art.code, art.lang);
+  loadArt(art.code);
   $("#art-code code").innerHTML = hl(art.code, art.lang === "svg" ? "xml" : "html");
   setArtView("view");
   $("#artifact").hidden = false;
@@ -861,7 +905,7 @@ function setArtView(v) {
 }
 function closeArtifact() {
   $("#artifact").hidden = true;
-  $("#art-frame").srcdoc = "";
+  $("#art-frame").removeAttribute("src");
   art.block?.classList.remove("in-panel");
   art.block = null;
 }
@@ -870,7 +914,7 @@ $("#artifact").addEventListener("click", (e) => {
   if (!b) return;
   switch (b.dataset.art) {
     case "view": case "code": setArtView(b.dataset.art); break;
-    case "reload": $("#art-frame").srcdoc = artifactDoc(art.code, art.lang); setArtView("view"); break;
+    case "reload": loadArt(art.code); setArtView("view"); break;
     case "wide": {      // dopo un trascinamento la larghezza scelta a mano vincerebbe su ⇔: la si toglie
       const p = $("#artifact"), dragged = !!p.style.width;
       p.style.width = "";
@@ -885,7 +929,7 @@ $("#artifact").addEventListener("click", (e) => {
 function artifactSync(block, text) {
   if (art.block !== block || $("#artifact").hidden) return;
   art.code = text;
-  $("#art-frame").srcdoc = artifactDoc(text, art.lang);
+  loadArt(text);
   $("#art-code code").innerHTML = hl(text, art.lang === "svg" ? "xml" : "html");
 }
 // bordo trascinabile (il selettore va preciso: anche il pannello del PDF ha un bordo .art-resize, che viene prima)

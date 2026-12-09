@@ -655,6 +655,11 @@ body.resizing iframe { pointer-events: none; }
 .art-head .seg button { border: none; border-radius: 0; height: 28px; background: transparent; }
 .art-head .seg button.on { background: var(--accent-soft); color: var(--text); }
 .art-body { flex: 1; min-height: 0; display: flex; }
+.art-errors { display: flex; align-items: center; gap: 6px; padding: 6px var(--s3); font-size: 12.5px;
+  background: color-mix(in srgb, #d33 14%, var(--card)); border-bottom: 1px solid var(--border); }
+.art-errors[hidden] { display: none; }
+.art-errors .ae-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, monospace); }
+.art-errors button { height: 26px; padding: 0 var(--s2); font-size: 12px; }
 #art-frame { flex: 1; border: none; background: #fff; width: 100%; }
 #art-frame[hidden], #art-code[hidden] { display: none; }
 #art-code { flex: 1; margin: 0; overflow: auto; padding: var(--s3) var(--s4); font-size: 12.5px; line-height: 1.55; }

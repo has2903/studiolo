@@ -401,7 +401,8 @@ class Studio:
 
     def is_internal(self, uri):
         """I link esterni si aprono nel browser (o nell'app predefinita), non dentro l'app."""
-        return uri.startswith(WEB.as_uri()) or uri.startswith("about:")
+        # data: è l'anteprima delle app nel pannello ⧉ (le risposte del modello non possono contenere link data:)
+        return uri.startswith(WEB.as_uri()) or uri.startswith(("about:", "data:"))
 
     # da fornire nella shell
     def _post_js(self, js):                 # esegue js nella pagina, dal thread della finestra
