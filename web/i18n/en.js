@@ -500,5 +500,9 @@
  "Correggi la causa partendo dall'ultima versione del codice, senza riscriverlo da capo e senza perdere quello che già funziona.": "Fix the cause starting from the latest version of the code, without rewriting it from scratch and without losing what already works.",
  "Manda a gemma": "Send to gemma",
  "Scrive gli errori nel messaggio, da mandare a gemma": "Writes the errors into the message, to send to gemma",
- "Nascondi": "Hide"
+ "Nascondi": "Hide",
+ "🔧 Correzione automatica": "🔧 Automatic fix",
+ "nell'anteprima il browser segnala questi errori:": "in the preview the browser reports these errors:",
+ "L'anteprima ha ancora errori: guarda la barra rossa e decidi tu come procedere": "The preview still has errors: look at the red bar and decide how to go on",
+ "🔧 Se un'app nell'anteprima va in errore, gemma lo corregge da sola (al massimo 2 volte)": "🔧 If an app in the preview fails, gemma fixes it on its own (at most twice)"
 };

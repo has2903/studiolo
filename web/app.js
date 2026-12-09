@@ -702,6 +702,7 @@ function sendMessage(override) {
   const attachments = state.attachments.filter((a) => a.mime?.startsWith("image/"))
     .map(({ name, mime, data }) => ({ name, mime, data }));
   const um = { role: "user", content: text, attachments, time: Date.now() };
+  if (state.nextAuto) { um.auto = true; state.nextAuto = false; }
   if (docs.length) um.docs = docs;
   const pctx = pdfContextFor();
   if (pctx) um.pdf = pctx;
@@ -872,6 +873,29 @@ window.addEventListener("message", (e) => {
   if (!artErrors.includes(e.data.artError)) artErrors.push(e.data.artError);
   showArtErrors();
 });
+// 🔧 correzione automatica: se l'app appena scritta va in errore all'apertura, gemma riceve l'errore e corregge da
+// sola, al massimo AUTOFIX_MAX volte di fila (il conto riparte quando scrivi tu)
+const AUTOFIX_MAX = 2, AUTOFIX_WAIT = 2500;
+const AUTOFIX_TAG = "🔧 Correzione automatica";
+function autofixText(errs) {
+  return `${tr(AUTOFIX_TAG)} — ${tr("nell'anteprima il browser segnala questi errori:")}\n` + errs.map((x) => "- " + x).join("\n") + "\n" +
+    tr("Correggi la causa partendo dall'ultima versione del codice, senza riscriverlo da capo e senza perdere quello che già funziona.");
+}
+function watchAutofix(blk) {
+  const chat = state.chat;
+  if (!chat || state.settings.preview_autofix === false || conv.on) return;
+  const done = chat.messages.slice().reverse().findIndex((m) => m.role === "user" && !m.auto);
+  const streak = done < 0 ? 0 : chat.messages.slice(chat.messages.length - done).filter((m) => m.role === "user" && m.auto).length;
+  setTimeout(() => {
+    if (state.chat !== chat || state.streaming || art.block !== blk || !artErrors.length || $("#input").value.trim()) return;
+    if (streak >= AUTOFIX_MAX) { toast(tr("L'anteprima ha ancora errori: guarda la barra rossa e decidi tu come procedere"), 6000); return; }
+    const errs = [...artErrors];
+    resetArtErrors();
+    state.nextAuto = true;
+    sendMessage(autofixText(errs));
+    state.nextAuto = false;
+  }, AUTOFIX_WAIT);
+}
 $("#art-errors").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ae]");
   if (!b) return;
@@ -1156,7 +1180,7 @@ function handleBackend(msg) {
       // una risposta con un'app HTML la apre subito nel pannello accanto, come gli artifact
       if (!msg.error && !msg.stopped) {
         const blk = [...s.el.querySelectorAll('.bubble .codeblock[data-kind="html"]')].filter((b) => !b.closest(".thinking, .doc-preview")).pop();
-        if (blk && $(":scope > pre > code", blk).textContent.length > 400) openArtifact(blk);
+        if (blk && $(":scope > pre > code", blk).textContent.length > 400) { openArtifact(blk); watchAutofix(blk); }
       }
       if (msg.stats?.prompt_eval_count) state.chat.ctx_used = msg.stats.prompt_eval_count + (msg.stats.eval_count || 0);
       const pct = updateCtx(true);
@@ -2772,6 +2796,7 @@ $("#s-engine").addEventListener("change", engineFields);
 $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
+  $("#s-preview_autofix").checked = state.settings.preview_autofix !== false;
   $("#s-engine").value = engineChoice(state.settings);
   document.querySelectorAll(".openai-only").forEach((el) => { el.hidden = $("#s-engine").value === "ollama"; });
   $("#s-system").placeholder = DEFAULT_SYSTEM;
@@ -2804,6 +2829,7 @@ $("#s-save").addEventListener("click", () => {
     s[k] = ["temperature", "num_ctx", "run_timeout", "tts_rate", "tts_pitch"].includes(k) ? Number(v) : v;
   }
   s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  s.preview_autofix = $("#s-preview_autofix").checked;
   s.backend = $("#s-engine").value === "ollama" ? "ollama" : "openai";
   const reindex = JSON.stringify(s.notes_folders) !== JSON.stringify(state.settings.notes_folders || []);
   Object.assign(state.settings, s);
