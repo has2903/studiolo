@@ -110,7 +110,7 @@ GPU memory are handled by that server. Code: `backend.py`.
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Status | main platform, used every day | starts and works on real Windows machines (GitHub Actions) | starts on real Intel Macs (GitHub Actions); **not yet tried by hand**, Apple silicon not yet tested |
+| Status | main platform, used every day | starts and works on real Windows machines (GitHub Actions) | starts on real Macs, Intel and Apple silicon (GitHub Actions); **not yet tried by hand** |
 | System | x86_64, GTK4 + libadwaita + WebKitGTK 6.0 (Fedora, recent Ubuntu/Debian) | Windows 10/11 64-bit (WebView2 is built in) | macOS 13 or newer, Apple silicon recommended |
 | Engine | installed by `installa.sh` | [Ollama for Windows](https://ollama.com/download) or LM Studio | [Ollama for macOS](https://ollama.com/download) or LM Studio |
 | Python | system Python 3 + PyGObject (no pip packages) | Python 3.11+ from python.org | Python 3.11+ (python.org or Homebrew) |
@@ -136,11 +136,11 @@ Then open **Studiolo** from the menu, or run `python3 studiolo.py`.
 ### Windows and macOS
 
 The same app runs in a [pywebview](https://pywebview.flowhq.io/) window (WebView2 on Windows, WebKit on macOS).
-macOS support is new: the app starts on real Intel Macs in the automatic checks, but nobody has used it by hand on
-a Mac yet, and Apple silicon has not been tested. Reports are welcome. Image generation on a Mac needs Apple silicon.
+macOS support is new: the app starts on real Macs (Intel and Apple silicon) in the automatic checks, but nobody
+has used it by hand on a Mac yet. Reports are welcome. Image generation on a Mac needs Apple silicon.
 
 **Ready-made builds** are on the [Releases](https://github.com/has2903/studiolo/releases) page (`Studiolo-windows.zip`,
-`Studiolo-macos-intel.dmg`); they still need Ollama (step 1). They are not signed: on Windows click **More info →
+`Studiolo-macos-apple-silicon.dmg`, `Studiolo-macos-intel.dmg`); they still need Ollama (step 1). They are not signed: on Windows click **More info →
 Run anyway**; on macOS right-click the app and choose **Open** the first time. Voice is not included in these builds:
 for voice, run from source as below.
 
