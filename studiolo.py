@@ -34,6 +34,7 @@ from notes import NotesIndex  # noqa: E402
 from stt import Dictation  # noqa: E402
 from imagegen import ImageGen  # noqa: E402
 import imagegen as imagegen_mod  # noqa: E402
+import pylibs  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -182,6 +183,7 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'Librerie installate: calcoli, dati e documenti sono pronti.': 'Libraries installed: calculations, data and documents are ready.',
     'Il motore si è interrotto senza rispondere (succede quando la scheda video finisce la memoria).': 'The engine stopped without answering (this happens when the graphics card runs out of memory).',
     'Il motore ha finito la memoria: riprovo senza le immagini vecchie…': 'The engine ran out of memory: retrying without the older images…',
     'La scheda video ha finito la memoria. Compatta la chat (📝 nel menu della chat), apri una chat nuova o scegli un contesto più piccolo nelle Impostazioni.': 'The graphics card ran out of memory. Compact the chat (📝 in the chat menu), start a new chat or pick a smaller context in Settings.',
@@ -719,6 +721,30 @@ class Studio:
             self.do_models_info({})
         threading.Thread(target=work, daemon=True).start()
 
+    def do_pylibs_info(self, msg):
+        def work():
+            info = pylibs.probe(self.settings.get("python") or default_python())
+            self.send("pylibs", missing=[pylibs.LIBS[m] for m in info.get("missing", [])], error=info.get("error"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_pylibs_install(self, msg):
+        """Librerie per calcoli, dati e documenti nell'interprete di run_python (avanzamento nella finestra dei modelli)."""
+        self.engine_job_stop = False
+
+        def work():
+            try:
+                before = self.settings.get("python") or default_python()
+                py = pylibs.install(before, lambda t: self.send("engine_job", text=t), lambda: self.engine_job_stop)
+                if py != before:
+                    self.settings["python"] = py
+                    save_json(SETTINGS_FILE, self.settings)
+                    self.send("settings_patch", settings={"python": py})
+                self.send("pylibs", missing=[])
+                self.send("engine_job", text=self.ui("Librerie installate: calcoli, dati e documenti sono pronti."), done=True)
+            except Exception as e:
+                self.send("engine_job", text=self.ui("Installazione non riuscita: {e}", e=e), done=True, error=True)
+        threading.Thread(target=work, daemon=True).start()
+
     def do_imagegen_install(self, msg):
         """🎨 non installata: scarica il programma per questo sistema e i modelli (avanzamento nella finestra dei modelli)."""
         self.engine_job_stop = False
@@ -1157,9 +1183,10 @@ class Studio:
             "name": "run_python",
             "description": (
                 "Esegue codice Python 3 in un ambiente isolato (senza rete, file di casa in sola lettura) "
-                "con numpy e matplotlib disponibili, e restituisce stdout e stderr. Usalo per calcoli "
-                "numerici, algebra matriciale, verifiche di risultati e grafici (plt.show() mostra la "
-                "figura all'utente). Stampa sempre i risultati con print()."),
+                "e restituisce stdout e stderr. Librerie: numpy, scipy, sympy (calcolo simbolico), pandas, "
+                "matplotlib, openpyxl, python-docx, python-pptx, pypdf. Usalo per OGNI calcolo non banale "
+                "(numeri, unità di misura, matrici, equazioni, statistica, verifiche) invece di stimare, e "
+                "per i grafici (plt.show() mostra la figura all'utente). Stampa sempre i risultati con print()."),
             "parameters": {
                 "type": "object",
                 "properties": {"code": {"type": "string", "description": "Codice Python completo da eseguire"}},

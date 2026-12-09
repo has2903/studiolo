@@ -37,7 +37,7 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 - Correggere un errore nel codice: parti dall'ULTIMA versione che hai scritto e dagli errori riportati (il pannello li manda così come li vede il browser). Trova la causa precisa e cambia solo quello che serve: tieni tutto ciò che già funzionava e le richieste fatte prima. Non riscrivere tutto da capo e non tornare a versioni precedenti. Non dire che il codice è "testato" o "definitivo": non puoi eseguirlo. Se il file è lungo, scrivilo comunque intero (l'utente lo apre così) ma con le stesse parti di prima dove non c'era l'errore.`;
 
 const TOOLS_HINT = `
-- Hai lo strumento run_python (Python con numpy e matplotlib, senza rete). Usalo per calcoli numerici, prodotti di matrici, verifiche dei risultati e grafici invece di calcolare a mente; poi spiega il risultato.`;
+- Hai lo strumento run_python (Python con numpy, scipy, sympy, pandas e matplotlib, senza rete). I numeri non li stimi: ogni calcolo non banale (formule con dati, unità di misura, coppie e forze, matrici, equazioni, statistica, conversioni) lo esegui con run_python e nella risposta usi esattamente i valori stampati, con le unità. Se il calcolo è lungo, una sola esecuzione che stampa tutti i risultati. Poi spiega il risultato.`;
 
 const TOOL_MARK = /KXTOOL(\d+)KX/g;
 
@@ -498,6 +498,13 @@ function newChat() {
 
 function saveChat() {
   if (state.chat && state.chat.messages.length) send("save_chat", { chat: state.chat });
+}
+
+// gemma 4 a volte, dopo uno strumento, scrive il ragionamento nel testo ("thought\n…<channel|>") invece che a parte:
+// lo si rimette nel ragionamento
+const LEAK_RE = /(^|\n)(?:<\|channel>)?thought\n([\s\S]*?)<channel\|>/g;
+function unleakThought(m) {
+  m.content = m.content.replace(LEAK_RE, (_, pre, th) => { m.thinking = (m.thinking || "") + th; return pre; });
 }
 
 function apiMessages(upto) {
@@ -1081,6 +1088,15 @@ window.fromBackend = (msg) => {
 };
 function handleBackend(msg) {
   switch (msg.kind) {
+    case "settings_patch": Object.assign(state.settings, msg.settings); break;
+    case "pylibs": {
+      const el = $("#s-pylibs");
+      el.dataset.missing = (msg.missing || []).join(", ");
+      el.innerHTML = msg.error ? esc(tr("L'interprete non parte: ") + msg.error)
+        : msg.missing?.length ? L`Mancano: ${esc(msg.missing.join(", "))} <button type="button" data-pylibs>Installa</button>`
+        : tr("Librerie per calcoli, dati e documenti: tutte presenti ✓");
+      break;
+    }
     case "settings":
       if (msg.settings.ui_lang && msg.settings.ui_lang !== LANG) { setLang(msg.settings.ui_lang); return; }
       state.settings = msg.settings;
@@ -1147,6 +1163,7 @@ function handleBackend(msg) {
       const m = target(s);
       m.content += msg.content || "";
       m.thinking += msg.thinking || "";
+      if (m.content.includes("<channel|>")) unleakThought(m);
       if (conv.rid === s.rid && !s.alt) convFeed(m.content, false);
       scheduleStreamRender();
       break;
@@ -1231,6 +1248,7 @@ function handleBackend(msg) {
           if (msg.image) st.image = msg.image;
           if (msg.error) st.error = msg.error;
           if (msg.answer !== undefined) { st.answer = msg.answer; hideAsk(); }
+          if (st.tool === "python" && msg.code) offerPylibs(st.output);
           if (st.tool === "fs") {
             if (msg.output !== undefined) st.output = msg.output;
             for (const k of ["denied", "approved", "path", "before", "workdir"]) if (msg[k] !== undefined) st[k] = msg[k];
@@ -2797,6 +2815,7 @@ $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
   $("#s-preview_autofix").checked = state.settings.preview_autofix !== false;
+  $("#s-pylibs").textContent = tr("Controllo le librerie…"); send("pylibs_info");
   $("#s-engine").value = engineChoice(state.settings);
   document.querySelectorAll(".openai-only").forEach((el) => { el.hidden = $("#s-engine").value === "ollama"; });
   $("#s-system").placeholder = DEFAULT_SYSTEM;
@@ -2804,6 +2823,18 @@ $("#open-settings").addEventListener("click", () => {
   ttsLabels();
   $("#settings").showModal();
 });
+// librerie Python per calcoli, dati e documenti: si installano dall'app (Impostazioni, o quando ne manca una)
+const PYLIBS_MODS = ["numpy", "scipy", "sympy", "matplotlib", "pandas", "openpyxl", "odf", "docx", "pptx", "pypdf"];
+let pylibsAsked = false;
+function installPylibs() { if ($("#settings").open) $("#settings").close(); openModels(); send("pylibs_install"); }
+function offerPylibs(output) {
+  const m = /No module named '([\w.]+)'/.exec(output || "");
+  if (!m || !PYLIBS_MODS.includes(m[1].split(".")[0]) || pylibsAsked) return;
+  pylibsAsked = true;
+  ask(L`Al codice manca la libreria «${m[1]}». Installo le librerie per calcoli, dati e documenti (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? Servono qualche minuto e circa 300 MB.`,
+    { ok: tr("Installa") }).then((y) => y && installPylibs());
+}
+$("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-share").addEventListener("click", () => {
   $("#s-share").disabled = true;

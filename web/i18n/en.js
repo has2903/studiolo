@@ -504,5 +504,12 @@
  "🔧 Correzione automatica": "🔧 Automatic fix",
  "nell'anteprima il browser segnala questi errori:": "in the preview the browser reports these errors:",
  "L'anteprima ha ancora errori: guarda la barra rossa e decidi tu come procedere": "The preview still has errors: look at the red bar and decide how to go on",
- "🔧 Se un'app nell'anteprima va in errore, gemma lo corregge da sola (al massimo 2 volte)": "🔧 If an app in the preview fails, gemma fixes it on its own (at most twice)"
+ "🔧 Se un'app nell'anteprima va in errore, gemma lo corregge da sola (al massimo 2 volte)": "🔧 If an app in the preview fails, gemma fixes it on its own (at most twice)",
+ "L'interprete non parte: ": "The interpreter does not start: ",
+ "Mancano: ": "Missing: ",
+ "Installa": "Install",
+ "Librerie per calcoli, dati e documenti: tutte presenti ✓": "Libraries for calculations, data and documents: all present ✓",
+ "Al codice manca la libreria «": "The code is missing the library «",
+ "». Installo le librerie per calcoli, dati e documenti (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? Servono qualche minuto e circa 300 MB.": "». Install the libraries for calculations, data and documents (numpy, scipy, sympy, pandas, Excel, Word, PowerPoint)? It takes a few minutes and about 300 MB.",
+ "Controllo le librerie…": "Checking the libraries…"
 };
