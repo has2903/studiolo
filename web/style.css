@@ -658,6 +658,32 @@ body.resizing iframe { pointer-events: none; }
 .art-errors { display: flex; align-items: center; gap: 6px; padding: 6px var(--s3); font-size: 12.5px;
   background: color-mix(in srgb, #d33 14%, var(--card)); border-bottom: 1px solid var(--border); }
 .art-errors[hidden] { display: none; }
+.welcome { width: min(620px, 94vw); }
+.welcome section { display: none; }
+.welcome section.on { display: block; }
+.welcome h2 { margin: 6px 0 8px; }
+.wz-logo { width: 56px; height: 56px; display: block; margin: 4px auto 6px; }
+.welcome section[data-step="0"] h2 { text-align: center; }
+.welcome .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.welcome .seg button { border: none; border-radius: 0; background: transparent; }
+.welcome .seg button.on { background: var(--accent-soft); }
+.wz-list { margin: 8px 0 12px; padding-left: 20px; line-height: 1.6; }
+.wz-q { margin: 10px 0 6px; font-weight: 600; }
+.wz-dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 4px; }
+.wz-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+.wz-dots span.on { background: var(--accent); }
+.wz-box { padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); line-height: 1.5; }
+.wz-box .vbar { margin-top: 8px; }
+.wz-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wz-tile { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); }
+.wz-tile span { font-size: 12.5px; flex: 1; }
+.wz-tile button { align-self: flex-start; }
+.wz-tile.done button { pointer-events: none; opacity: .7; }
+.wz-try { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.wz-try button { text-align: left; height: auto; padding: 8px 12px; white-space: normal; }
+.welcome menu { display: flex; align-items: center; gap: 8px; }
+.welcome menu .spacer { flex: 1; }
+@media (max-width: 560px) { .wz-tiles { grid-template-columns: 1fr; } }
 .out-files { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }
 .out-file { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--card); }
 .out-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

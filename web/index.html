@@ -195,6 +195,7 @@
     <label>Indirizzo Ollama <input id="s-host"></label>
     <label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
       <input id="s-web_key" type="password" autocomplete="off"></label>
+    <div class="notes-row"><span class="muted">Prima volta con Studiolo?</span><button type="button" id="s-welcome">Rivedi la guida iniziale</button></div>
     <label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno a gemma nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione gemma chiede conferma)</small>
       <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
     <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div>
@@ -203,6 +204,45 @@
       <button id="s-save" value="save" class="primary">Salva</button>
     </menu>
   </form>
+</dialog>
+
+<dialog id="welcome" class="welcome">
+  <div class="wz-dots"><span></span><span></span><span></span><span></span></div>
+  <section data-step="0">
+    <img class="wz-logo" src="../icon.svg" alt="">
+    <h2>Benvenuto in Studiolo</h2>
+    <p>Un assistente che gira tutto sul tuo PC: niente account, niente abbonamenti, i tuoi dati non escono.</p>
+    <ul class="wz-list">
+      <li>Spiega, scrive, ragiona; esegue i calcoli invece di stimarli</li>
+      <li>Analizza dati, crea documenti Word, Excel e PowerPoint, traduce file interi</li>
+      <li>Legge PDF, appunti, immagini e lo schermo; lavora sui file di una cartella</li>
+      <li>Si collega ad altri programmi con MCP, cerca sul web se vuoi</li>
+    </ul>
+    <p class="wz-q">Lingua</p>
+    <div class="seg" id="wz-lang"><button type="button" data-lang="it">Italiano</button><button type="button" data-lang="en">English</button></div>
+  </section>
+  <section data-step="1">
+    <h2>Il modello</h2>
+    <p class="muted">Il modello è il «cervello» che risponde. Gira sulla tua scheda video, senza internet.</p>
+    <div id="wz-model" class="wz-box"></div>
+  </section>
+  <section data-step="2">
+    <h2>Cosa ti serve?</h2>
+    <p class="muted">Prepara ora quello che userai; tutto si può fare anche dopo, dalle Impostazioni.</p>
+    <div class="wz-tiles">
+      <div class="wz-tile"><b>📚 Studiare i miei appunti</b><span class="muted">gemma cerca nelle tue cartelle (PDF, Word, Markdown…) e cita i file</span><button type="button" data-wz="notes">Scegli la cartella</button></div>
+      <div class="wz-tile"><b>🧮 Calcoli, dati e documenti Office</b><span class="muted">le librerie Python per numeri, tabelle, Excel, Word e PowerPoint (≈300 MB)</span><button type="button" data-wz="pylibs">Installa</button></div>
+      <div class="wz-tile"><b>🌐 Ricerca sul web</b><span class="muted">quando serve un'informazione recente gemma cerca e cita le fonti</span><button type="button" data-wz="web">Attiva</button></div>
+      <div class="wz-tile"><b>🎨 Immagini</b><span class="muted">disegna dalle tue descrizioni; serve una scheda video da 8 GB (≈6,7 GB)</span><button type="button" data-wz="images">Scarica</button></div>
+    </div>
+  </section>
+  <section data-step="3">
+    <h2>Pronto</h2>
+    <p>Prova a chiedere:</p>
+    <div class="wz-try"></div>
+    <p class="muted">📎 allega PDF, Word, Excel e immagini · 🖥 mostra a gemma lo schermo · 🤖 lavora sui file di una cartella · ⚙ Impostazioni per tutto il resto</p>
+  </section>
+  <menu><button type="button" id="wz-skip">Salta</button><span class="spacer"></span><button type="button" id="wz-back">Indietro</button><button type="button" id="wz-next" class="primary">Avanti</button></menu>
 </dialog>
 
 <dialog id="models-dlg">

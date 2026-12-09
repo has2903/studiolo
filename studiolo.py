@@ -195,6 +195,7 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'Cartella dei tuoi appunti': 'Your notes folder',
     'Strumento esterno «{n}» non disponibile: {e}': 'External tool «{n}» not available: {e}',
     'servono le librerie per i documenti: installale dalle Impostazioni': 'the document libraries are needed: install them from Settings',
     "nel documento non c'è testo da tradurre": 'there is no text to translate in the document',
@@ -508,6 +509,18 @@ class Studio:
         self.send("notes_status", text=self.notes.status, building=False)
         if self.settings.get("notes_folders"):
             self.do_notes_reindex({})
+
+    def do_notes_add_folder(self, msg):
+        """Primo avvio: una cartella di appunti scelta con la finestra del sistema, aggiunta e indicizzata."""
+        def done(p):
+            folders = list(self.settings.get("notes_folders") or [])
+            if str(p) not in folders:
+                folders.append(str(p))
+            self.settings["notes_folders"] = folders
+            save_json(SETTINGS_FILE, self.settings)
+            self.send("settings_patch", settings={"notes_folders": folders})
+            self.do_notes_reindex({})
+        self.ask_folder(self.ui("Cartella dei tuoi appunti"), str(Path.home()), done)
 
     def do_notes_reindex(self, msg):
         if self.notes.building:

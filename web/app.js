@@ -1137,13 +1137,17 @@ window.fromBackend = (msg) => {
 };
 function handleBackend(msg) {
   switch (msg.kind) {
-    case "settings_patch": Object.assign(state.settings, msg.settings); break;
+    case "settings_patch":
+      Object.assign(state.settings, msg.settings);
+      if (msg.settings.notes_folders?.length) wzDone("notes");
+      break;
     case "pylibs": {
       const el = $("#s-pylibs");
       el.dataset.missing = (msg.missing || []).join(", ");
       el.innerHTML = msg.error ? esc(tr("L'interprete non parte: ") + msg.error)
         : msg.missing?.length ? L`Mancano: ${esc(msg.missing.join(", "))} <button type="button" data-pylibs>Installa</button>`
         : tr("Librerie per calcoli, dati e documenti: tutte presenti ✓");
+      wzDone("pylibs", !msg.error && !msg.missing?.length);
       break;
     }
     case "settings":
@@ -1165,6 +1169,7 @@ function handleBackend(msg) {
       state.chats = msg.chats;
       if (msg.groups) state.groups = msg.groups;
       renderChatList();
+      maybeWelcome();
       break;
     case "chat":
       state.chat = msg.chat;
@@ -1187,9 +1192,10 @@ function handleBackend(msg) {
       sel.innerHTML = state.models.map((m) => `<option${m === want ? " selected" : ""}>${esc(m)}</option>`).join("");
       if (!state.models.length) sel.innerHTML = tr("<option value=''>nessun modello</option>");
       sel.insertAdjacentHTML("beforeend", L`<option value="__models">⚙ Gestisci modelli…</option>`);
+      renderWzModel();
       break;
     }
-    case "models_info": renderModelsDlg(msg); if (msearch.results.length) renderModelResults(); break;
+    case "models_info": renderModelsDlg(msg); renderWzModel(); if (msearch.results.length) renderModelResults(); break;
     case "model_search": modelSearchResults(msg); break;
     case "compact_done": compactDone(msg); break;
     case "compact_progress":
@@ -2486,10 +2492,127 @@ function renderPulls() {
       L`<div class="vbar"><div style="width:${pct}%"></div></div></div><button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button></div>`;
   }).join("");
 }
+/* ---------- primo avvio guidato: lingua, modello, cosa serve, prime prove ---------- */
+const WZ_LAST = 3;
+const wz = { step: 0, shown: false };
+const WZ_TRY = [tr("Spiegami la trasformata di Fourier con un esempio e un grafico"),
+  tr("Crea un foglio Excel per le spese del mese, con categorie e totali"),
+  tr("Traduci in inglese il documento che ti allego, mantenendo il formato")];
+function wzPick(gpu) {
+  const gb = gpu ? gpu.total / 1024 : 0;
+  return gb >= 20 ? "gemma4:26b" : gb >= 10 ? "gemma4:12b" : "gemma4:e4b";
+}
+function renderWzModel() {
+  const box = $("#wz-model");
+  if (!$("#welcome").open || !box) return;
+  const eng = $("#engine-status");
+  if (state.models?.length) {
+    box.innerHTML = L`✓ Pronto: hai già <b>${esc(state.models.join(", "))}</b>.` + "<br>" +
+      tr("Lo cambi quando vuoi dal menu accanto al pulsante Invia.");
+    return;
+  }
+  if (eng.classList.contains("err")) {
+    box.innerHTML = L`Il motore non risponde: ${esc(eng.textContent)}` + `<br><button type="button" data-wz="models">${tr("Apri Modelli e motore")}</button>`;
+    return;
+  }
+  if (mdInfo?.external) {
+    box.innerHTML = L`I modelli li gestisce ${esc(mdInfo.name)}: caricane uno lì e torna qui.`;
+    return;
+  }
+  const pick = wzPick(mdInfo?.gpu);
+  const size = (mdInfo?.suggested || []).find((x) => x.name === pick)?.size || "";
+  const p = pulling[pick];
+  const pct = p?.total ? Math.round(100 * p.done / p.total) : 0;
+  box.innerHTML = (mdInfo?.gpu ? L`La tua scheda video: ${esc(mdInfo.gpu.name)} (${Math.round(mdInfo.gpu.total / 1024)} GB).` + " "
+    : tr("Non vedo una scheda NVIDIA: parto dal modello più leggero.") + " ") +
+    L`Ti consiglio <b>${pick}</b> (${size}).` +
+    (p ? `<div class="vbar"><div style="width:${pct}%"></div></div><small class="muted">${esc(p.status || "")} ${pct ? pct + "%" : ""}</small>`
+      : `<br><button type="button" class="primary" data-wz="pull" data-name="${pick}">${tr("Scarica")}</button> ` +
+        `<button type="button" data-wz="models">${tr("Altri modelli…")}</button>`);
+}
+function wzShow(step) {
+  wz.step = Math.max(0, Math.min(WZ_LAST, step));
+  try { localStorage.setItem("wz_step", String(wz.step)); } catch {}
+  document.querySelectorAll("#welcome section").forEach((s) => s.classList.toggle("on", +s.dataset.step === wz.step));
+  document.querySelectorAll("#welcome .wz-dots span").forEach((d, i) => d.classList.toggle("on", i === wz.step));
+  $("#wz-back").hidden = wz.step === 0;
+  $("#wz-next").textContent = wz.step === WZ_LAST ? tr("Inizia") : tr("Avanti");
+  document.querySelectorAll("#wz-lang button").forEach((b) => b.classList.toggle("on", b.dataset.lang === LANG));
+  if (wz.step === 1) { renderWzModel(); send("models_info"); }
+  if (wz.step === 2) {
+    send("pylibs_info");
+    wzDone("web", !!state.settings.web_tool);
+    wzDone("notes", !!(state.settings.notes_folders || []).length);
+    wzDone("images", !$("#images-toggle").disabled);
+  }
+  if (wz.step === 3) $(".wz-try").innerHTML = WZ_TRY.map((t) => `<button type="button" data-wz="try">${esc(t)}</button>`).join("");
+}
+function wzDone(what, done = true) {
+  const b = $(`#welcome [data-wz="${what}"]`);
+  if (!b || !done) return;
+  b.closest(".wz-tile").classList.add("done");
+  b.textContent = "✓ " + tr("Fatto");
+}
+function openWelcome(step = 0) {
+  wz.shown = true;
+  if (!$("#welcome").open) $("#welcome").showModal();
+  wzShow(step);
+}
+function finishWelcome() {
+  try { localStorage.removeItem("wz_step"); } catch {}
+  state.settings.welcome_done = true;
+  send("save_settings", { settings: { welcome_done: true } });
+  if ($("#welcome").open) $("#welcome").close();
+}
+$("#wz-next").addEventListener("click", () => (wz.step === WZ_LAST ? finishWelcome() : wzShow(wz.step + 1)));
+$("#wz-back").addEventListener("click", () => wzShow(wz.step - 1));
+$("#wz-skip").addEventListener("click", finishWelcome);
+$("#welcome").addEventListener("cancel", (e) => { e.preventDefault(); finishWelcome(); });
+$("#s-welcome").addEventListener("click", () => { $("#settings").close(); openWelcome(0); });
+$("#wz-lang").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-lang]");
+  if (!b) return;
+  if (b.dataset.lang === LANG) { wzShow(1); return; }
+  try { localStorage.setItem("wz_step", "1"); } catch {}
+  send("save_settings", { settings: { ui_lang: b.dataset.lang } });
+  setTimeout(() => setLang(b.dataset.lang), 200);
+});
+$("#welcome").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-wz]");
+  if (!b) return;
+  switch (b.dataset.wz) {
+    case "pull": startPull(b.dataset.name); renderWzModel(); break;
+    case "models": openModels(); break;
+    case "notes": send("notes_add_folder"); break;
+    case "pylibs": installPylibs(); wzDone("pylibs"); break;
+    case "web":
+      $("#web-toggle").checked = true; state.settings.web_tool = true;
+      send("save_settings", { settings: { web_tool: true } }); wzDone("web"); break;
+    case "images":
+      ask(tr("La generazione di immagini non è installata. Scarico il programma (stable-diffusion.cpp) e i modelli? Sono circa 6,7 GB; serve una scheda video da 8 GB o un Mac con chip Apple."),
+        { ok: tr("Scarica") }).then((y) => { if (y) { openModels(); send("imagegen_install"); wzDone("images"); } });
+      break;
+    case "try": {
+      const inp = $("#input");
+      finishWelcome();
+      if (!state.chat) newChat();
+      inp.value = b.textContent; autoGrow(); inp.focus();
+      break;
+    }
+  }
+});
+function maybeWelcome() {
+  if (wz.shown || state.settings.welcome_done || !state.chats || state.chats.length) return;
+  let step = 0;
+  try { step = +localStorage.getItem("wz_step") || 0; } catch {}
+  openWelcome(step);
+}
+
 function modelPullProgress(msg) {
   if (msg.finished) { delete pulling[msg.name]; toast(`${msg.name}: ${msg.status}`, 4000); }
   else pulling[msg.name] = { status: msg.status, done: msg.done, total: msg.total };
   renderPulls();
+  renderWzModel();
 }
 function engineJob(msg) {
   const box = $("#md-job");
