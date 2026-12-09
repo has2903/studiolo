@@ -819,9 +819,13 @@ $(".pdf-resize").addEventListener("pointerdown", (e) => {
   document.body.classList.add("resizing");
   e.target.setPointerCapture?.(e.pointerId);
   const move = (ev) => { panel.style.width = Math.min(innerWidth * 0.7, Math.max(300, startW + (ev.clientX - startX))) + "px"; };
-  const up = () => { document.body.classList.remove("resizing"); e.target.removeEventListener("pointermove", move); e.target.removeEventListener("pointerup", up); };
+  const up = () => {
+    document.body.classList.remove("resizing");
+    for (const [t, f] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) e.target.removeEventListener(t, f);
+  };
   e.target.addEventListener("pointermove", move);
   e.target.addEventListener("pointerup", up);
+  e.target.addEventListener("pointercancel", up);
 });
 
 /* ---------- ⧉ pannello laterale: app e grafici interattivi (blocchi html/svg) ---------- */
@@ -861,7 +865,12 @@ $("#artifact").addEventListener("click", (e) => {
   switch (b.dataset.art) {
     case "view": case "code": setArtView(b.dataset.art); break;
     case "reload": $("#art-frame").srcdoc = artifactDoc(art.code, art.lang); setArtView("view"); break;
-    case "wide": $("#artifact").classList.toggle("wide"); break;
+    case "wide": {      // dopo un trascinamento la larghezza scelta a mano vincerebbe su ⇔: la si toglie
+      const p = $("#artifact"), dragged = !!p.style.width;
+      p.style.width = "";
+      p.classList.toggle("wide", dragged || !p.classList.contains("wide"));
+      break;
+    }
     case "save": send("save_file", { name: ($("#art-title").textContent.replace(/[^\w\- àèéìòù]+/g, "").trim() || "app") + (art.lang === "svg" ? ".svg" : ".html"), data: art.code }); break;
     case "close": closeArtifact(); break;
   }

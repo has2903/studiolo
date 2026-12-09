@@ -27,3 +27,11 @@ const pdfGrip = document.querySelector(".pdf-resize");
 pdfGrip.dispatchEvent(ev("pointerdown", 300)); pdfGrip.dispatchEvent(ev("pointermove", 100)); pdfGrip.dispatchEvent(ev("pointerup", 100));
 ok(panel.style.width === st && $("#pdfpane").style.width !== "", "il bordo del PDF non cambia il pannello dell'anteprima");
 panel.querySelector('[data-art="close"]').click();
+// ⇔ dopo un trascinamento: la larghezza scelta a mano non blocca più il tasto
+block.querySelector('[data-act="panel"]').click(); await wait(50);
+panel.style.width = "500px"; panel.classList.remove("wide");
+panel.querySelector('[data-art="wide"]').click();
+ok(panel.style.width === "" && panel.classList.contains("wide"), "⇔ funziona anche dopo aver trascinato il bordo");
+panel.querySelector('[data-art="wide"]').click();
+ok(!panel.classList.contains("wide"), "⇔ di nuovo: torna stretto");
+panel.querySelector('[data-art="close"]').click();

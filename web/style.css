@@ -639,7 +639,7 @@ main { position: relative; }
 
 /* ⧉ pannello laterale per app e grafici */
 #artifact { position: relative; width: min(46vw, 760px); flex-shrink: 0; display: flex; flex-direction: column;
-  border-left: 1px solid var(--border); background: var(--card); min-width: 320px; }
+  border-left: 1px solid var(--border); background: var(--card); min-width: 320px; max-width: 80vw; }
 #artifact[hidden] { display: none; }
 #artifact.wide { width: 62vw; }
 #artifact.dragging iframe { pointer-events: none; }
@@ -662,7 +662,7 @@ body.resizing iframe { pointer-events: none; }
 @media print { #artifact { display: none !important; } }
 
 /* 📄 PDF affiancato */
-#pdfpane { position: relative; width: min(42vw, 720px); min-width: 300px; flex-shrink: 0; display: flex; flex-direction: column;
+#pdfpane { position: relative; width: min(42vw, 720px); min-width: 300px; max-width: 70vw; flex-shrink: 0; display: flex; flex-direction: column;
   border-right: 1px solid var(--border); background: var(--side); }
 #pdfpane[hidden], #pdf-bar[hidden] { display: none; }
 .pdf-resize { left: auto; right: -4px; }
