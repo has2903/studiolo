@@ -1,6 +1,6 @@
 # Studiolo
 
-**Uno studiolo privato sul tuo computer: chat con l'intelligenza artificiale locale, lettura e confronto di PDF e paper, senza internet.**
+**Un assistente privato sul tuo computer: chat con l'intelligenza artificiale locale, calcoli veri, analisi dei dati, documenti Word, Excel e PowerPoint, traduzioni, lettura dello schermo, dei PDF e dei paper. Senza internet.**
 
 *[English](README.md) · Italiano*
 
@@ -83,6 +83,23 @@ Niente internet, niente account: tutto resta in questa cartella.
 ---
 
 ## 2. Cosa sa fare
+
+### In breve
+
+| Chiedi… | Cosa succede |
+|---|---|
+| un calcolo, una formula, una conversione | gemma scrive ed esegue Python (numpy, scipy, sympy) e risponde con i numeri calcolati, non stimati |
+| di analizzare un CSV o un Excel | prima i **dati grezzi**, poi i **dati elaborati** (tabelle, grafici), poi **cosa ne ricava**, anomalie comprese |
+| una relazione Word, un foglio Excel, una presentazione | file `.docx` / `.xlsx` / `.pptx` veri, con titoli, tabelle e formule, e i pulsanti **Apri** e **Salva…** |
+| di tradurre un documento | Word, PowerPoint, Excel, Markdown o PDF tradotti interi mantenendo titoli, tabelle e stili (un PDF diventa un Word) |
+| «cosa c'è sullo schermo?» | 🖥 ti fa scegliere una finestra o un'area; gemma la vede e spiega errori, grafici, finestre |
+| di riordinare una cartella di paper | titolo, anno e DOI letti dai PDF, nomi chiari (*Cognome Anno - Titolo.pdf*), doppioni in `Doppioni/`, un file BibTeX; ogni spostamento lo confermi e si annulla |
+| un'app o una simulazione | si apre nel pannello accanto; se va in errore gemma riceve l'errore e la corregge (al massimo 2 volte) |
+| calendario, database, GitHub… | con i server [MCP](https://modelcontextprotocol.io) che aggiungi nelle Impostazioni (**Strumenti esterni**, stesso formato `{"mcpServers": …}` degli altri assistenti); ogni azione chiede conferma |
+| domande sui tuoi appunti, PDF e paper | risposte con nome del file e pagina |
+
+Al primo avvio una **guida iniziale** (lingua, modello adatto alla scheda video, cosa ti serve, prime prove) prepara
+tutto; si riapre da **Impostazioni → Rivedi la guida iniziale**.
 
 ### Testo, formule, codice
 - **Markdown completo**: titoli, elenchi, tabelle, citazioni, link.

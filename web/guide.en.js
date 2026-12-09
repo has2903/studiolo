@@ -3,7 +3,7 @@ const GUIDE_EN = [
   { id: "start", icon: "👋", title: "First steps", text: `
 Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line). gemma answers as it writes; **■** stops it.
 - Below the box, on the right, pick the **model** (at the bottom of the list *⚙ Manage models…*) and **💡 Think**;
-  on the left there are 📎 attachments, 📄 PDF, 🔬 research, 🎙 conversation and 🎤 dictation.
+  on the left there are 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research, 🎙 conversation and 🎤 dictation.
 - At the top pick the **agent** (the role: Tutor, Programmer…).
 - The **switches** at the top say what gemma may use on its own: 🐍 Python, 📚 Notes, 🎨 Images, 🌐 Internet, ❓ Questions, 🤖 Agent.
 - **Ctrl+N** opens a new chat; chats are in the sidebar and can be searched and grouped.
@@ -41,6 +41,45 @@ numerical integrals, statistics, plots. It runs sandboxed, with no network and n
 run is in a box you can open.`,
     ex: [{ p: "Compute the eigenvalues and eigenvectors of the matrix [[2,1],[1,3]] and check the result.", on: ["tools-toggle"] },
       { p: "Numerically integrate e^(-x^2) between 0 and 3 and compare with the exact value.", on: ["tools-toggle"] }] },
+
+  { id: "data", icon: "📊", title: "Analyzing data", text: `
+Attach a **CSV, Excel, ODS or JSON** file (📎 or drag it): the file stays on your PC and gemma opens it with Python.
+The answer has three parts: **Raw data** (the first rows as they were), **Processed data** (computed tables and
+charts) and **What I make of it** (its reading, anomalies included). It does not clean the data unless you ask. The
+data libraries are needed: if they are missing it offers to install them, or install them from Settings.`,
+    ex: [{ p: "Analyze this file: trend, odd values and a chart.", on: ["tools-toggle"] }] },
+
+  { id: "office", icon: "📝", title: "Word, Excel and PowerPoint documents", text: `
+Ask for a document and gemma creates it with Python: **Word** with real headings and tables, **Excel** with formulas
+(=SUM…) and a frozen first row, **PowerPoint** with a few lines per slide. Below the step you get **Open** (with the
+default program) and **Save…**. You can also attach a Word or PowerPoint file: gemma reads its text and can save an
+edited version.`,
+    ex: [{ p: "Make me an Excel sheet for a monthly budget with income, expenses by category, totals and savings.", on: ["tools-toggle"] },
+      { p: "Make a 5-slide PowerPoint presentation about solar panels.", on: ["tools-toggle"] }] },
+
+  { id: "translate", icon: "🌐", title: "Translating documents", text: `
+Attach a **Word, PowerPoint, Excel, PDF or Markdown** file and ask for a translation: gemma translates the whole
+document piece by piece, keeping headings, tables, bold text and slides, and gives you the translated file with
+**Open** and **Save…**. A PDF becomes a Word document (a PDF's layout cannot be rewritten). 🐍 Python must be on.`,
+    ex: [{ p: "Translate the attached document into Italian.", on: ["tools-toggle"] }] },
+
+  { id: "screen", icon: "🖥", title: "Reading the screen", text: `
+**🖥** below the box: choose what to show (a window, an area or the whole screen; on Linux the system asks) and the
+capture becomes an attached image. Write your question or just send: gemma describes what it sees and what matters
+(an error, a chart, what to click). Nothing is captured until you press 🖥.`, ex: [] },
+
+  { id: "tidypapers", icon: "🗂", title: "Tidying a folder of papers", text: `
+With **🤖 Agent** on a folder of PDFs, ask to tidy them: gemma reads titles, years, DOIs and duplicates, and proposes
+the names (*Author Year - Title.pdf*) and the duplicates for **Doppioni/** in one list to approve. Nothing is deleted
+or overwritten, and **↺ Undo** puts everything back. It can also write the bibliography to a .bib file.`,
+    ex: [{ p: "Tidy the papers in this folder: clear names, duplicates aside and a BibTeX bibliography.", on: ["agent-toggle"] }] },
+
+  { id: "mcp", icon: "🔌", title: "External tools (MCP)", text: `
+MCP is a standard way to give an assistant new tools: a calendar, a database, GitHub, a program of yours. In
+**Settings → External tools** paste the configuration in the same format other assistants use
+(\`{"mcpServers": {"name": {"command": "…", "args": […]}}}\`, or \`"url"\` for an HTTP server) and press **Test** to
+see the tools. gemma uses them when needed; every action asks **Allow / Decline**, except those the server marks as
+read-only. \`"disabled": true\` turns a server off, \`"trust": true\` skips the confirmation.`, ex: [] },
 
   { id: "notes", icon: "📚", title: "Notes", text: `
 With **📚 Notes** gemma searches your documents (PDF, Word, PowerPoint, Markdown, code) in the folders chosen in
@@ -134,7 +173,8 @@ then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollam
 
   { id: "files", icon: "📎", title: "Attachments", text: `
 📎, drag or paste: **images** (gemma looks at them), **PDFs** (text, or pages as images if scanned),
-text and code files.`, ex: [] },
+**data** (CSV, Excel, ODS, JSON: they stay on your PC and gemma opens them with Python), **Word and PowerPoint**
+(text for gemma, editable file), text and code files. 🖥 attaches a screen capture.`, ex: [] },
 
   { id: "chats", icon: "🗂", title: "Chats, categories and export", text: `
 In the sidebar: search chats, **＋ New category**, drag a chat onto a category or use 📁. 🗑 moves

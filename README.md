@@ -1,6 +1,6 @@
 # Studiolo
 
-**A private AI study room on your own computer: chat with local LLMs, read and compare your PDFs and papers, offline.**
+**A private AI assistant on your own computer: chat with local LLMs, run real calculations, analyze data, write Word, Excel and PowerPoint files, translate documents, read your screen and your papers. Offline.**
 
 *English · [Italiano](README.it.md)*
 
@@ -10,9 +10,11 @@
 A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux, Windows and macOS.
 No account and no cloud: chats, memories and documents stay in the app folder, and the model runs on your GPU.
 
-It started as a replacement for a chat client that crashed on bad LaTeX, and grew into a study and work tool:
-it reads big PDFs in parts, compares several scientific papers, writes long reports with a consistency review,
-runs code in a sandbox, searches your notes and the web, generates images and talks.
+It started as a replacement for a chat client that crashed on bad LaTeX, and grew into a general assistant for
+study and work: it computes instead of guessing, analyzes your data, creates and translates Office documents,
+reads big PDFs in parts and compares papers, looks at your screen, works on the files of a folder, connects to other
+programs through MCP, searches your notes and the web, generates images and talks. A short guided setup on the first
+start picks a model that fits your GPU.
 
 The interface is available in **English and Italian** (Settings → Interface language).
 
@@ -22,6 +24,20 @@ The interface is available in **English and Italian** (Settings → Interface la
 ([2310.10944](https://arxiv.org/abs/2310.10944), [2407.03211](https://arxiv.org/abs/2407.03211),
 [2505.08620](https://arxiv.org/abs/2505.08620), [2506.05664](https://arxiv.org/abs/2506.05664)), fills a card for each,
 compares them and answers with page citations. The answers are unedited.*
+
+## What it can do
+
+| Ask for… | What happens |
+|---|---|
+| a calculation, a formula, a unit conversion | the model writes and runs Python (numpy, scipy, sympy) and answers with the computed numbers |
+| an analysis of a CSV or Excel file | first the raw rows, then the processed data (tables, charts), then its own reading, outliers included |
+| a Word report, an Excel sheet, a PowerPoint deck | real `.docx` / `.xlsx` / `.pptx` files with headings, tables and formulas, with **Open** and **Save** buttons |
+| the translation of a document | Word, PowerPoint, Excel, Markdown or PDF translated whole, keeping headings, tables and styles (a PDF becomes a Word file) |
+| "what is on my screen?" | 🖥 lets you pick a window or an area; the model sees it and explains errors, charts or dialogs |
+| tidying a folder of papers | titles, years and DOIs read from the PDFs, clear names (*Author Year - Title.pdf*), duplicates set aside, a BibTeX file; every move needs your OK and can be undone |
+| an app or a simulation | it opens in a side panel; if it throws an error the model gets the error and fixes it (at most twice) |
+| your calendar, a database, GitHub… | through any [MCP](https://modelcontextprotocol.io) server you add in Settings; actions ask for confirmation |
+| questions on your notes, PDFs, papers | answers with file names and page numbers (see below) |
 
 ## Getting reliable answers from documents
 
@@ -47,15 +63,18 @@ When you attach documents, example questions written this way appear above the i
 **Tools the model uses on its own**
 | Tool | What it does |
 |---|---|
-| `run_python` | numpy/matplotlib calculations in a bubblewrap sandbox (no network, home read-only, 60 s) |
+| `run_python` | calculations, data and Office files (numpy, scipy, sympy, pandas, matplotlib, python-docx, openpyxl, python-pptx; installable from Settings) in a bubblewrap sandbox (no network, home read-only); the files it writes come back with Open and Save |
+| `translate_document` | translates a whole attached document keeping its format |
 | `search_notes` | hybrid search (BM25 + embeddinggemma) over your folders: PDF, docx, odt, pptx, Markdown, LaTeX, code, notebooks |
 | `web_search`, `fetch_url` | web search via Tavily, a local SearXNG or DuckDuckGo, only when the Internet switch is on |
 | `generate_image` | local image generation with stable-diffusion.cpp and Z-Image Turbo (Vulkan) |
 | `ask_user` | asks you a multiple-choice question in a small popover (quizzes, guided choices) |
 | `save_memory` | remembers facts about you across chats |
+| MCP tools | the tools of the MCP servers you configure (stdio or HTTP); each call asks first, unless the server marks it read-only |
 
 **Agent mode.** The model works inside one folder you pick: it lists, reads and searches files freely, and asks
-your approval for every edit (shown as a diff) and every command. Every edit can be undone.
+your approval for every edit (shown as a diff), every command and every rename or move. Every change can be undone.
+For folders of PDFs it can scan the papers (title, year, DOI, duplicates) and rename them all in one approved step.
 
 **Plans for demanding tasks.** A quick classifier decides whether a request needs a plan. If so, the model writes
 2–8 steps and each step runs in a fresh assistant with a clean context and the same tools; the final answer
@@ -199,6 +218,12 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 | `studiolo.py` | window, bridge, chat loop, tools, plans, document pipelines |
 | `docs.py` | document store, page splitting, keyword search, shared names across papers |
 | `agent_tools.py` | agent mode file and command tools, confined to the chosen folder |
+| `papers.py` | reading titles, years, DOIs and duplicates from PDFs; planned, undoable renames |
+| `datafile.py` | data and Office attachments: kept on disk, previewed for the model |
+| `translate.py` | document translation that keeps the format |
+| `screen.py` | screen capture (system portal on Linux, screencapture on macOS, PowerShell on Windows) |
+| `mcp_client.py` | MCP client (stdio and streamable HTTP) |
+| `pylibs.py` | checks and installs the Python libraries for calculations, data and documents |
 | `notes.py` | notes index and hybrid search |
 | `research.py` | deep research |
 | `web_tools.py` | web search and page fetching |
@@ -229,8 +254,10 @@ in a WebView that is never shown.
 
 ## Privacy
 
-Everything personal lives in `data/` (chats, memories, settings and API keys, read documents), which is ignored
-by git and left out of shared archives. Web search only happens when you turn the Internet switch on.
+Everything personal lives in `data/` (chats, memories, settings and API keys, read documents, files the model
+created), which is ignored by git and left out of shared archives. Web search only happens when you turn the
+Internet switch on; the screen is captured only when you press 🖥 and choose what to share; MCP servers are programs
+you add yourself, and every action they take asks you first.
 
 ## License
 

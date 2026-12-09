@@ -5,7 +5,7 @@ const GUIDE = [
   { id: "start", icon: "👋", title: "Primi passi", text: `
 Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). gemma risponde mentre scrive; **■** la ferma.
 - Sotto la casella, a destra, scegli il **modello** (in fondo all'elenco *⚙ Gestisci modelli…*) e **💡 Ragiona**;
-  a sinistra ci sono 📎 allegati, 📄 PDF, 🔬 ricerca, 🎙 conversazione e 🎤 dettatura.
+  a sinistra ci sono 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca, 🎙 conversazione e 🎤 dettatura.
 - In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).
 - Gli **interruttori** in alto dicono cosa gemma può usare da sola: 🐍 Python, 📚 Appunti, 🎨 Immagini, 🌐 Internet, ❓ Domande, 🤖 Agente.
 - **Ctrl+N** apre una chat nuova; le chat sono nella barra laterale e si possono cercare e raggruppare.
@@ -43,6 +43,45 @@ integrali numerici, statistiche, grafici. Gira isolato, senza rete e senza poter
 esecuzione è in un riquadro che puoi aprire.`,
     ex: [{ p: "Calcola autovalori e autovettori della matrice [[2,1],[1,3]] e verifica il risultato.", on: ["tools-toggle"] },
       { p: "Integra numericamente e^(-x^2) tra 0 e 3 e confronta con il valore esatto.", on: ["tools-toggle"] }] },
+
+  { id: "data", icon: "📊", title: "Analizzare dati", text: `
+Allega un **CSV, Excel, ODS o JSON** (📎 o trascinalo): il file resta sul PC e gemma lo apre con Python. La risposta ha
+tre parti: **Dati grezzi** (le prime righe com'erano), **Dati elaborati** (tabelle e grafici calcolati) e **Cosa ne
+ricavo** (la sua lettura, con le anomalie). Non pulisce i dati se non glielo chiedi. Servono le librerie per i dati:
+se mancano te lo propone, o le installi da Impostazioni.`,
+    ex: [{ p: "Analizza questo file: andamento, valori strani e un grafico.", on: ["tools-toggle"] }] },
+
+  { id: "office", icon: "📝", title: "Documenti Word, Excel e PowerPoint", text: `
+Chiedi un documento e gemma lo crea con Python: **Word** con titoli e tabelle vere, **Excel** con formule (=SOMMA…)
+e la prima riga bloccata, **PowerPoint** con poche righe per diapositiva. Sotto il passo compaiono **Apri** (con il
+programma predefinito) e **Salva…**. Puoi anche allegare un Word o un PowerPoint: gemma ne legge il testo e può
+salvarne una versione modificata.`,
+    ex: [{ p: "Preparami un foglio Excel per il budget mensile con entrate, spese per categoria, totali e risparmio.", on: ["tools-toggle"] },
+      { p: "Fammi una presentazione PowerPoint di 5 diapositive sui pannelli solari.", on: ["tools-toggle"] }] },
+
+  { id: "translate", icon: "🌐", title: "Tradurre documenti", text: `
+Allega un **Word, PowerPoint, Excel, PDF o Markdown** e chiedi la traduzione: gemma traduce tutto il documento a pezzi,
+mantenendo titoli, tabelle, grassetti e diapositive, e ti dà il file tradotto con **Apri** e **Salva…**. Un PDF
+diventa un documento Word (l'impaginazione di un PDF non si può riscrivere). Serve 🐍 Python acceso.`,
+    ex: [{ p: "Traduci in inglese il documento allegato.", on: ["tools-toggle"] }] },
+
+  { id: "screen", icon: "🖥", title: "Leggere lo schermo", text: `
+**🖥** sotto la casella: scegli cosa mostrare (una finestra, un'area o tutto lo schermo; su Linux lo chiede il
+sistema) e la cattura diventa un'immagine allegata. Scrivi la domanda o invia così: gemma descrive cosa vede e cosa
+conta (un errore, un grafico, cosa cliccare). Niente viene catturato finché non premi 🖥.`, ex: [] },
+
+  { id: "tidypapers", icon: "🗂", title: "Riordinare una cartella di paper", text: `
+Con **🤖 Agente** su una cartella di PDF chiedi di riordinarli: gemma legge titolo, anno, DOI e doppioni, propone i
+nomi (*Cognome Anno - Titolo.pdf*) e i doppioni in **Doppioni/** in un solo elenco da confermare. Niente si cancella,
+niente si sovrascrive, e **↺ Annulla** rimette tutto com'era. Può anche scrivere la bibliografia in un file .bib.`,
+    ex: [{ p: "Riordina gli articoli di questa cartella: nomi chiari, doppioni da parte e bibliografia BibTeX.", on: ["agent-toggle"] }] },
+
+  { id: "mcp", icon: "🔌", title: "Strumenti esterni (MCP)", text: `
+MCP è un modo standard per dare a un assistente nuovi strumenti: calendario, database, GitHub, un programma tuo.
+In **Impostazioni → Strumenti esterni** incolla la configurazione nello stesso formato degli altri assistenti
+(\`{"mcpServers": {"nome": {"command": "…", "args": […]}}}\`, oppure \`"url"\` per un server HTTP) e premi **Prova**
+per vedere gli strumenti. gemma li usa quando servono; ogni azione chiede **Consenti / Rifiuta**, tranne quelle che
+il server dichiara di sola lettura. \`"disabled": true\` spegne un server, \`"trust": true\` non chiede conferma.`, ex: [] },
 
   { id: "notes", icon: "📚", title: "Appunti", text: `
 Con **📚 Appunti** gemma cerca nei tuoi documenti (PDF, Word, PowerPoint, Markdown, codice) nelle cartelle scelte nelle
@@ -136,7 +175,8 @@ gestiscono lì, e «Contesto» va messo uguale a quello del server. Tutto il res
 
   { id: "files", icon: "📎", title: "Allegati", text: `
 📎, trascina o incolla: **immagini** (gemma le guarda), **PDF** (testo, o pagine come immagini se è scansionato),
-file di testo e codice.`, ex: [] },
+**dati** (CSV, Excel, ODS, JSON: restano sul PC e gemma li apre con Python), **Word e PowerPoint** (testo per gemma,
+file modificabile), file di testo e codice. 🖥 allega una cattura dello schermo.`, ex: [] },
 
   { id: "chats", icon: "🗂", title: "Chat, categorie ed esportazione", text: `
 Nella barra laterale: cerca nelle chat, **＋ Nuova categoria**, trascina una chat in una categoria o usa 📁. 🗑 manda
