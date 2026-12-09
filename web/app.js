@@ -1939,8 +1939,81 @@ document.addEventListener("click", (e) => {
   i.dispatchEvent(new Event("input"));
 });
 
+/* ---------- 💡 suggerimenti mentre scrivi: dal testo e da cosa c'è già, l'app propone cosa attivare o allegare.
+   Solo proposte: un clic fa l'azione, nulla si accende da solo. Regole semplici (italiano e inglese), niente modello. */
+const HINTS = [
+  // [id, icona e testo, la richiesta ne ha bisogno?, è già a posto?, azione]
+  ["data", "📊 Allega il file di dati",
+    (t) => /\b(csv|excel|xlsx|ods|dataset|spreadsheet|foglio di calcolo)\b/.test(t) && /(analizz|analy[sz]|grafic|plot|chart|statistic|andament|trend|media\b|average|anomal|outlier|confront|compare)/.test(t) && !/\b(crea|creami|fammi|prepara|preparami|genera|make|create|build)\b.{0,25}\b(excel|foglio|xlsx|spreadsheet|sheet)\b/.test(t),
+    () => state.attachments.some((a) => a.dataPath || DATA_EXT.test(a.name || "")), () => $("#file-input").click()],
+  ["translate", "📎 Allega il documento da tradurre",
+    (t) => /(tradu|translat)/.test(t) && /(document|file|pdf|word|docx|pptx|powerpoint|presentazion|presentation|allegat|attach|paper|articol)/.test(t),
+    () => state.attachments.some((a) => a.file || a.dataPath || a.doc), () => $("#file-input").click()],
+  ["python", "🐍 Accendi Python (calcoli esatti e file Office)",
+    (t) => /(calcol|quanto fa|quanto vale|integra|deriv|equazion|risolvi|matric|autovalor|probabilit|statistic|simula|comput|calculat|solve|equation|eigen|integral|\b(word|excel|powerpoint|docx|xlsx|pptx)\b|tradu|translat|analizz|analy[sz])/.test(t),
+    () => $("#tools-toggle").checked, () => toggleOn("#tools-toggle")],
+  ["web", "🌐 Accendi Internet (informazioni recenti)",
+    (t) => /(\boggi\b|\bieri\b|attualmente|ultim[aei] (notizi|versione|uscit)|notizi|quanto costa|prezz[oi]|meteo|in questo momento|\btoday\b|\blatest\b|\bnews\b|\bprice\b|weather|right now|\b20(2[6-9]|3\d)\b|cerca (su|in) (internet|web|google)|search the web)/.test(t),
+    () => $("#web-toggle").checked, () => toggleOn("#web-toggle")],
+  ["screen", "🖥 Mostra lo schermo",
+    (t) => /(sullo schermo|schermata|questa finestra|che vedo|cosa vedi|on (my|the) screen|screenshot|this window|what i see)/.test(t),
+    () => state.attachments.some((a) => a.mime?.startsWith("image/")), () => $("#screen-btn").click()],
+  ["agent", "🤖 Lavora su una cartella",
+    (t) => /(cartella|folder|\brepo(sitory)?\b|codebase|rinomin|riordin|\bi miei file\b|my files|rename|organi[sz]e (my|the) (files|papers))/.test(t),
+    () => agentOn(), () => toggleOn("#agent-toggle")],
+  ["notes", "📚 Cerca nei tuoi appunti",
+    (t) => /(appunti|miei note|my notes|i miei documenti|my documents)/.test(t),
+    () => $("#notes-toggle").checked && (state.settings.notes_folders || []).length,
+    () => { toggleOn("#notes-toggle"); if (!(state.settings.notes_folders || []).length) send("notes_add_folder"); }],
+  ["images", "🎨 Accendi le immagini",
+    (t) => /(disegna|disegnami|illustrazion|genera (un'?|una )?immagin|crea (un'?|una )?immagin|\bdraw\b|generate an image|create an image|\billustration\b)/.test(t),
+    () => $("#images-toggle").checked && !$("#images-toggle").disabled,
+    () => ($("#images-toggle").disabled ? $("#images-toggle").closest("label").click() : toggleOn("#images-toggle"))],
+  ["research", "🔬 Ricerca approfondita con fonti",
+    (t) => /(ricerca approfondita|stato dell'arte|rassegna|letteratura su|rapporto con (le )?fonti|literature review|state of the art|in-depth research|report with sources)/.test(t),
+    () => !!state.research, () => $("#research-btn").click()],
+];
+const hintsOff = new Set();          // "idchat:idsuggerimento" nascosti con ✕
+function toggleOn(sel) {
+  const t = $(sel);
+  if (t.checked) return;
+  t.checked = true;
+  t.dispatchEvent(new Event("change"));
+}
+function hintsFor(text) {
+  const t = (text || "").toLowerCase();
+  if (t.trim().length < 8) return [];
+  const cid = state.chat?.id || "";
+  return HINTS.filter(([id, , need, done]) => !hintsOff.has(cid + ":" + id) && need(t) && !done()).slice(0, 3);
+}
+function renderHints() {
+  let box = $("#hint-chips");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "hint-chips";
+    $("#attachments").before(box);
+  }
+  const list = state.streaming ? [] : hintsFor($("#input").value);
+  box.innerHTML = list.map(([id, label]) => `<span class="hint"><button type="button" class="doc-p" data-hint="${id}">${esc(tr(label))}</button>` +
+    `<button type="button" class="hint-x" data-hintx="${id}" title="${esc(tr("Non suggerirlo in questa chat"))}">✕</button></span>`).join("");
+  box.hidden = !list.length;
+}
+let hintTimer = 0;
+$("#input").addEventListener("input", () => { clearTimeout(hintTimer); hintTimer = setTimeout(renderHints, 350); });
+document.addEventListener("click", (e) => {
+  const x = e.target.closest("[data-hintx]");
+  if (x) { hintsOff.add((state.chat?.id || "") + ":" + x.dataset.hintx); renderHints(); return; }
+  const b = e.target.closest("[data-hint]");
+  if (!b) return;
+  HINTS.find(([id]) => id === b.dataset.hint)?.[4]();
+  setTimeout(renderHints, 50);
+  $("#input").focus();
+});
+["#tools-toggle", "#web-toggle", "#notes-toggle", "#images-toggle", "#agent-toggle"].forEach((s) => $(s).addEventListener("change", () => setTimeout(renderHints, 50)));
+
 function renderAttachments() {
   renderDocPrompts();
+  renderHints();
   const box = $("#attachments");
   box.innerHTML = "";
   state.attachments.forEach((a, i) => {

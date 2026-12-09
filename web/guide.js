@@ -8,6 +8,7 @@ Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). gemma 
   a sinistra ci sono 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca, 🎙 conversazione e 🎤 dettatura.
 - In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).
 - Gli **interruttori** in alto dicono cosa gemma può usare da sola: 🐍 Python, 📚 Appunti, 🎨 Immagini, 🌐 Internet, ❓ Domande, 🤖 Agente.
+- Non ti ricordi cosa serve? Scrivi la richiesta: sopra la casella compaiono **suggerimenti** ("🐍 Accendi Python", "📊 Allega il file di dati"…). Un clic li attiva, ✕ li nasconde per quella chat; da solo non si accende niente.
 - **Ctrl+N** apre una chat nuova; le chat sono nella barra laterale e si possono cercare e raggruppare.
 - Tutto gira sul tuo PC: nulla esce, tranne quando accendi 🌐 Internet.`,
     ex: [{ p: "Ciao! Cosa sai fare? Rispondi con un elenco breve." }] },

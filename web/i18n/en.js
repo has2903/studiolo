@@ -591,5 +591,15 @@
  "Non vedo una scheda NVIDIA: parto dal modello più leggero.": "I don't see an NVIDIA card: starting with the lightest model.",
  "La tua scheda video:": "Your graphics card:",
  "Ti consiglio": "I recommend",
- "Altri modelli…": "Other models…"
+ "Altri modelli…": "Other models…",
+  "📊 Allega il file di dati": "📊 Attach the data file",
+  "📎 Allega il documento da tradurre": "📎 Attach the document to translate",
+  "🐍 Accendi Python (calcoli esatti e file Office)": "🐍 Turn on Python (exact calculations and Office files)",
+  "🌐 Accendi Internet (informazioni recenti)": "🌐 Turn on Internet (recent information)",
+  "🖥 Mostra lo schermo": "🖥 Show the screen",
+  "🤖 Lavora su una cartella": "🤖 Work on a folder",
+  "📚 Cerca nei tuoi appunti": "📚 Search your notes",
+  "🎨 Accendi le immagini": "🎨 Turn on images",
+  "🔬 Ricerca approfondita con fonti": "🔬 In-depth research with sources",
+  "Non suggerirlo in questa chat": "Don't suggest it in this chat",
 };

@@ -6,6 +6,7 @@ Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line).
   on the left there are 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research, 🎙 conversation and 🎤 dictation.
 - At the top pick the **agent** (the role: Tutor, Programmer…).
 - The **switches** at the top say what gemma may use on its own: 🐍 Python, 📚 Notes, 🎨 Images, 🌐 Internet, ❓ Questions, 🤖 Agent.
+- Can't remember what you need? Type the request: **suggestions** appear above the box ("🐍 Turn on Python", "📊 Attach the data file"…). One click turns them on, ✕ hides them for that chat; nothing turns on by itself.
 - **Ctrl+N** opens a new chat; chats are in the sidebar and can be searched and grouped.
 - Everything runs on your PC: nothing leaves it, except when you turn on 🌐 Internet.`,
     ex: [{ p: "Hi! What can you do? Answer with a short list." }] },
