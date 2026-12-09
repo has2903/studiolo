@@ -2894,7 +2894,7 @@ Al massimo circa {words} parole."""
             elif name == "move_files":
                 pairs = papers.plan_moves(root, moves)
                 base = Path(root).resolve()
-                rel_pairs = [(os.path.relpath(a, base), os.path.relpath(b, base)) for a, b in pairs]
+                rel_pairs = [(Path(os.path.relpath(a, base)).as_posix(), Path(os.path.relpath(b, base)).as_posix()) for a, b in pairs]
                 preview = "\n".join(f"{a}  →  {b}" for a, b in rel_pairs)
             else:
                 if name == "write_file":

@@ -22,7 +22,8 @@ class Scan(unittest.TestCase):
     def test_titles_ids_and_duplicates(self):
         entries, dups = papers.scan(self.dir / "articoli", self.dir)
         by = {Path(e["path"]).name: e for e in entries}
-        self.assertEqual(by["scaricato (1).pdf"]["title"], "Attention Is All You Need for Robotic Grasping")
+        self.assertEqual(by["scaricato (1).pdf"]["title"], "Attention Is All You Need for Robotic Grasping",
+                         "inizio della pagina: " + repr(by["scaricato (1).pdf"].get("start")))
         self.assertEqual((by["scaricato (1).pdf"]["arxiv"], by["scaricato (1).pdf"]["year"]), ("2105.01234", "2021"))
         # titolo dei metadati inutile ("Microsoft Word - …"): si prende dalla prima pagina, saltando la rivista
         self.assertEqual(by["copia di tro.pdf"]["title"], "Optimal Torque Control of Serial Manipulators")

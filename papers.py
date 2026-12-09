@@ -43,7 +43,7 @@ def scan(folder, root=None):
     pdfs = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".pdf")[:MAX_PAPERS]
     out = []
     for p in pdfs:
-        e = {"path": str(p.relative_to(root or folder)), "size": p.stat().st_size, "sha1": _sha1(p)}
+        e = {"path": p.relative_to(root or folder).as_posix(), "size": p.stat().st_size, "sha1": _sha1(p)}
         try:
             e["pages"], meta_title = pdfutil.info(p)
             first = pdfutil.text(p, 1, 2, layout=False)
