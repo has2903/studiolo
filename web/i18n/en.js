@@ -517,5 +517,11 @@
  " righe × ": " rows × ",
  " colonne": " columns",
  "Per leggere ": "To read ",
- " servono le librerie per i dati (pandas, Excel). Le installo? Servono qualche minuto e circa 300 MB.": " the data libraries (pandas, Excel) are needed. Install them? It takes a few minutes and about 300 MB."
+ " servono le librerie per i dati (pandas, Excel). Le installo? Servono qualche minuto e circa 300 MB.": " the data libraries (pandas, Excel) are needed. Install them? It takes a few minutes and about 300 MB.",
+ "Articoli esaminati": "Papers examined",
+ "Spostati o rinominati": "Moved or renamed",
+ "Rimettere i ": "Put the ",
+ " file con i nomi e nelle cartelle di prima?": " files back with their old names and folders?",
+ "Annulla gli spostamenti": "Undo the moves",
+ "gemma vuole spostare o rinominare ": "gemma wants to move or rename "
 };

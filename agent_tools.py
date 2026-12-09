@@ -108,9 +108,38 @@ TOOLS = {
             }, "required": ["command"]},
         },
     },
+    "scan_papers": {
+        "type": "function",
+        "function": {
+            "name": "scan_papers",
+            "description": (
+                "Esamina i PDF (articoli scientifici) di una cartella: per ognuno titolo, anno, DOI o arXiv, numero "
+                "di pagine e l'inizio della prima pagina (autori, rivista), più i gruppi di doppioni (file identici, "
+                "stesso DOI, stesso titolo). Usalo per riordinare articoli, rinominarli, fare una bibliografia."),
+            "parameters": {"type": "object", "properties": {
+                "path": {"type": "string", "description": "Sottocartella relativa; vuoto o '.' = tutta la cartella di lavoro"},
+            }},
+        },
+    },
+    "move_files": {
+        "type": "function",
+        "function": {
+            "name": "move_files",
+            "description": (
+                "Rinomina o sposta file e cartelle dentro la cartella di lavoro, tutti insieme (es. i PDF rinominati "
+                "come «Autore Anno - Titolo.pdf», o i doppioni messi in una cartella «Doppioni»). Le cartelle "
+                "mancanti vengono create; non sovrascrive mai. L'utente approva l'elenco e può annullare. "
+                "Non cancella nulla: per togliere doppioni spostali in una cartella a parte."),
+            "parameters": {"type": "object", "properties": {
+                "moves": {"type": "array", "description": "Gli spostamenti", "items": {"type": "object", "properties": {
+                    "from": {"type": "string", "description": "Percorso attuale, relativo"},
+                    "to": {"type": "string", "description": "Percorso nuovo, relativo"}}, "required": ["from", "to"]}},
+            }, "required": ["moves"]},
+        },
+    },
 }
 NAMES = set(TOOLS)
-NEEDS_APPROVAL = {"write_file": "edit", "edit_file": "edit", "run_command": "run"}
+NEEDS_APPROVAL = {"write_file": "edit", "edit_file": "edit", "run_command": "run", "move_files": "edit"}
 
 HINT = """
 - MODALITÀ AGENTE: lavori sui file della cartella {root}. Strumenti: list_files, read_file, search_files (liberi),
@@ -118,7 +147,11 @@ HINT = """
   Metodo: 1) esplora (list_files, read_file, search_files) prima di toccare qualcosa; 2) fai modifiche piccole e
   mirate con edit_file, copiando old_text esatto da read_file; 3) verifica: compila, esegui o lancia i test con
   run_command e correggi finché funziona; 4) alla fine riassumi in poche righe cosa hai cambiato e come provarlo.
-  I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili."""
+  I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili.
+  Articoli (PDF): scan_papers dà titolo, anno, DOI e doppioni; per rinominare usa «Cognome primo autore Anno - Titolo
+  breve.pdf» (autori dall'inizio della prima pagina) con UN solo move_files per tutti; i doppioni li sposti in
+  «Doppioni/», mai cancellati; la bibliografia la scrivi con write_file in un file .bib (chiave Cognome+Anno,
+  con doi o eprint quando ci sono; quello che non sai lo ometti, non lo inventi)."""
 
 
 class AgentError(Exception):

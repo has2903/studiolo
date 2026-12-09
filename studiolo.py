@@ -36,6 +36,7 @@ from imagegen import ImageGen  # noqa: E402
 import imagegen as imagegen_mod  # noqa: E402
 import pylibs  # noqa: E402
 import datafile  # noqa: E402
+import papers  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -184,6 +185,8 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    "Spostamenti annullati: i file sono tornati com'erano": 'Moves undone: the files are back as they were',
+    '{n} file': '{n} files',
     'Librerie installate: calcoli, dati e documenti sono pronti.': 'Libraries installed: calculations, data and documents are ready.',
     'Il motore si è interrotto senza rispondere (succede quando la scheda video finisce la memoria).': 'The engine stopped without answering (this happens when the graphics card runs out of memory).',
     'Il motore ha finito la memoria: riprovo senza le immagini vecchie…': 'The engine ran out of memory: retrying without the older images…',
@@ -1355,6 +1358,7 @@ class Studio:
         Ritorna (testo dell'ultima risposta, statistiche)."""
         stats, content = {}, ""
         used_tools = nudged = faked = False
+        seen = {}
         after_tool = bool(body["messages"]) and body["messages"][-1].get("role") == "tool"   # es. documenti già letti
         for _ in range(rounds):
             content, calls, stats = self._stream_once(rid, body, st)
@@ -1378,7 +1382,18 @@ class Studio:
             for call in calls:
                 if st["stop"]:
                     break
+                # lo stesso strumento con gli stessi argomenti più volte: il modello gira a vuoto
+                sig = json.dumps(call.get("function", {}), sort_keys=True, default=str)
+                seen[sig] = seen.get(sig, 0) + 1
+                if seen[sig] >= 3:
+                    body["messages"].append({"role": "tool", "tool_name": call.get("function", {}).get("name", ""),
+                                             "content": "Hai già chiamato questo strumento con gli stessi argomenti e il "
+                                             "risultato non cambia. Non richiamarlo: usa quello che sai e concludi, "
+                                             "oppure spiega all'utente cosa manca."})
+                    continue
                 body["messages"].append(self._tool_call(rid, call, st, body))
+            if seen and max(seen.values()) >= 5:
+                break
         else:
             self.send("delta", rid=rid, content=self.ui("\n\n*(troppi passaggi con gli strumenti: interrotto)*"), thinking="")
         return content, stats
@@ -2659,17 +2674,25 @@ Al massimo circa {words} parole."""
         def reply(text):
             return {"role": "tool", "tool_name": name, "content": text}
         root = st.get("workdir")
+        moves = [(str(m.get("from", "")), str(m.get("to", ""))) for m in args.get("moves") or [] if isinstance(m, dict)]
         summary = {"list_files": args.get("path") or ".", "read_file": args.get("path", ""),
                    "search_files": args.get("pattern", ""), "write_file": args.get("path", ""),
-                   "edit_file": args.get("path", ""), "run_command": args.get("command", "")}[name]
+                   "edit_file": args.get("path", ""), "run_command": args.get("command", ""),
+                   "scan_papers": args.get("path") or ".",
+                   "move_files": self.ui("{n} file", n=len(moves))}[name]
         info = {"tool": "fs", "fs": name, "code": str(summary)}
         if not root:
             self.send("tool_start", rid=rid, **info)
             self.send("tool_end", rid=rid, code=1, error=self.ui("nessuna cartella di lavoro"))
             return reply("Nessuna cartella di lavoro: l'utente deve sceglierla (pulsante 📂) e riprovare.")
         try:
-            if name in ("list_files", "read_file", "search_files"):
+            if name in ("list_files", "read_file", "search_files", "scan_papers"):
                 self.send("tool_start", rid=rid, **info)
+                if name == "scan_papers":
+                    entries, dups = papers.scan(agent_tools.resolve(root, args.get("path") or "."), Path(root).resolve())
+                    out = papers.report(entries, dups)
+                    self.send("tool_end", rid=rid, code=0, output=out[:6000])
+                    return reply(out[:60000])
                 if name == "list_files":
                     out = agent_tools.list_files(root, args.get("path") or ".", args.get("depth") or 3)
                 elif name == "read_file":
@@ -2684,6 +2707,11 @@ Al massimo circa {words} parole."""
                 preview = str(args.get("command", "")).strip()
                 if not preview:
                     raise agent_tools.AgentError("comando vuoto")
+            elif name == "move_files":
+                pairs = papers.plan_moves(root, moves)
+                base = Path(root).resolve()
+                rel_pairs = [(os.path.relpath(a, base), os.path.relpath(b, base)) for a, b in pairs]
+                preview = "\n".join(f"{a}  →  {b}" for a, b in rel_pairs)
             else:
                 if name == "write_file":
                     target, before, after = agent_tools.plan_write(root, args.get("path", ""), args.get("content", ""))
@@ -2730,6 +2758,10 @@ Al massimo circa {words} parole."""
                 if len(out) > 8000:
                     out = out[:3000] + "\n...[output troncato]...\n" + out[-4500:]
                 return reply(f"exit code {rc}\n{out or '(nessun output)'}")
+            if name == "move_files":
+                papers.apply_moves(pairs)
+                self.send("tool_end", rid=rid, code=0, approved=approved_by, moves=rel_pairs, workdir=root)
+                return reply(f"Fatto: {len(pairs)} file spostati o rinominati.")
             agent_tools.apply_write(target, after)
             # per ↺ Annulla: il contenuto di prima (se non è enorme)
             undo = before if before is None or len(before) < 400_000 else False
@@ -2752,6 +2784,15 @@ Al massimo circa {words} parole."""
             ap["event"].set()
 
     def do_agent_undo(self, msg):
+        if msg.get("moves"):
+            try:
+                pairs = [(agent_tools.resolve(msg["workdir"], a), agent_tools.resolve(msg["workdir"], b)) for a, b in msg["moves"]]
+                papers.undo_moves(pairs)
+                self.send("agent_undone", step=msg.get("step"), ok=True)
+                self.send("toast", text=self.ui("Spostamenti annullati: i file sono tornati com'erano"))
+            except Exception as e:
+                self.send("toast", text=self.ui("Impossibile annullare: {e}", e=e))
+            return
         try:
             agent_tools.restore(msg["workdir"], msg["path"], msg.get("before"))
             self.send("agent_undone", step=msg.get("step"), ok=True)

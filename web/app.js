@@ -61,12 +61,17 @@ const ASK_HINT = `
   2. l'utente ti chiede di fargli domande, interrogarlo, fare un quiz o guidarlo in una scelta: allora OGNI domanda va fatta con ask_user, una alla volta (le risposte possibili vanno in options, MAI elencate nel testo), e dopo ogni risposta commenta brevemente e passa alla successiva con un'altra chiamata ad ask_user. La matematica nelle opzioni va in LaTeX con $...$.`;
 
 const AGENT_HINT = (root) => `
-- MODALITÀ AGENTE: lavori sui file della cartella ${root}. Strumenti: list_files, read_file, search_files (liberi),
-  write_file, edit_file, run_command (l'utente approva ognuno e può rifiutare: in quel caso chiedi cosa preferisce).
+- MODALITÀ AGENTE: lavori sui file della cartella ${root}. Strumenti: list_files, read_file, search_files,
+  scan_papers (liberi), write_file, edit_file, move_files, run_command (l'utente approva ognuno e può rifiutare: in quel
+  caso chiedi cosa preferisce).
   Metodo: 1) esplora (list_files, read_file, search_files) prima di toccare qualcosa; 2) modifiche piccole e mirate con
   edit_file, copiando old_text esatto da read_file; 3) verifica: compila, esegui o lancia i test con run_command e
   correggi finché funziona; 4) alla fine riassumi in poche righe cosa hai cambiato e come provarlo.
-  I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili.`;
+  I percorsi sono relativi alla cartella di lavoro. Non inventare il contenuto dei file: leggili.
+  Articoli (PDF): scan_papers dà titolo, anno, DOI e doppioni; per rinominare usa «Cognome primo autore Anno - Titolo
+  breve.pdf» (autori dall'inizio della prima pagina) con UN solo move_files per tutti; dei doppioni tieni un
+  esemplare (rinominato) e sposti solo gli altri in «Doppioni/», mai cancellati; la bibliografia la scrivi con write_file in un file .bib (chiave Cognome+Anno,
+  con doi o eprint quando ci sono; quello che non sai lo ometti, non lo inventi).`;
 
 const MODES = {
   generale: { name: tr("Generale"), prompt: "" },
@@ -592,12 +597,13 @@ function assistantApi(m) {
         result = st.error ? `Impossibile leggere: ${st.error}` : `Titolo: ${st.results?.[0]?.title || ""}\n${st.results?.[0]?.snippet || ""}…`;
       } else if (st.tool === "fs") {
         args = st.fs === "run_command" ? { command: st.code_src } : st.fs === "search_files" ? { pattern: st.code_src }
-          : { path: st.code_src };
+          : st.fs === "move_files" ? { moves: (st.moves || []).map(([a, b]) => ({ from: a, to: b })) } : { path: st.code_src };
         let o = st.output || "";
         if (o.length > 2500) o = o.slice(0, 1200) + "\n...\n" + o.slice(-1200);
         result = st.denied ? `L'utente ha rifiutato${st.error ? ": " + st.error : ""}.` : st.error ? `Errore: ${st.error}`
           : st.fs === "run_command" ? `exit code ${st.code}\n${o || "(nessun output)"}`
-          : ["write_file", "edit_file"].includes(st.fs) ? `Fatto: ${st.code_src}${st.undone ? " (poi annullato dall'utente)" : ""}.` : o;
+          : ["write_file", "edit_file"].includes(st.fs) ? `Fatto: ${st.code_src}${st.undone ? " (poi annullato dall'utente)" : ""}.`
+          : st.fs === "move_files" ? `Fatto: ${(st.moves || []).length} file spostati${st.undone ? " (poi annullato dall'utente: sono tornati come prima)" : ""}.` : o;
       } else if (st.tool === "doc") {
         args = st.fn === "search_document" ? { query: st.code_src, document: st.doc } : { pages: st.code_src, document: st.doc };
         result = st.fn === "search_document"
@@ -1252,7 +1258,7 @@ function handleBackend(msg) {
           if (st.tool === "python" && msg.code) offerPylibs(st.output);
           if (st.tool === "fs") {
             if (msg.output !== undefined) st.output = msg.output;
-            for (const k of ["denied", "approved", "path", "before", "workdir"]) if (msg[k] !== undefined) st[k] = msg[k];
+            for (const k of ["denied", "approved", "path", "before", "workdir", "moves"]) if (msg[k] !== undefined) st[k] = msg[k];
             if (st.approve) hideApprove();
           }
           delete st.progress;
@@ -2509,6 +2515,7 @@ document.addEventListener("keydown", (e) => {
 const FS_LABEL = {
   list_files: [tr("Elenco file"), "📁"], read_file: [tr("Letto"), "📄"], search_files: [tr("Cercato nei file"), "🔎"],
   write_file: [tr("Scritto"), "📝"], edit_file: [tr("Modificato"), "✏️"], run_command: [tr("Comando"), "⌨️"],
+  scan_papers: [tr("Articoli esaminati"), "📚"], move_files: [tr("Spostati o rinominati"), "🗂"],
 };
 const agentOn = () => $("#agent-toggle").checked && !!state.chat?.workdir;
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
@@ -2522,17 +2529,19 @@ function fsStepHtml(st, idx) {
   const running = st.code === undefined;
   const status = st.denied ? "rifiutato" : st.undone ? "annullato" : running ? (st.approve ? tr("aspetta la tua conferma…") : "…")
     : st.error ? tr("errore:") + " " + esc(st.error) : st.fs === "run_command" ? (st.code === 0 ? "✓" : L`✗ codice ${st.code}`) : "✓";
-  const isEdit = st.fs === "write_file" || st.fs === "edit_file";
+  const isEdit = st.fs === "write_file" || st.fs === "edit_file" || st.fs === "move_files";
   let body = "";
   if (st.fs === "run_command") {
     body = `<pre><code class="hljs">${hljs.highlight(st.code_src || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>` +
       (st.output ? `<pre class="tool-out">${esc(st.output)}</pre>` : "");
+  } else if (st.fs === "move_files" && st.preview) {
+    body = `<pre class="tool-out">${esc(st.preview)}</pre>`;
   } else if (isEdit && st.preview) {
     body = st.new_file ? `<pre class="tool-out">${esc(st.preview)}</pre>` : `<pre class="diff">${diffHtml(st.preview)}</pre>`;
   } else if (st.output) {
     body = `<pre class="tool-out">${esc(st.output)}</pre>`;
   }
-  const undo = isEdit && !running && !st.error && !st.denied && !st.undone && st.before !== false && st.workdir
+  const undo = isEdit && !running && !st.error && !st.denied && !st.undone && st.before !== false && st.workdir && (st.fs !== "move_files" || st.moves)
     ? L`<button class="fs-undo" data-fsundo="${idx}" title="Rimetti il file com'era prima di questa modifica">↺ Annulla</button>` : "";
   const name = st.fs === "run_command" ? `<code>${esc((st.code_src || "").split("\n")[0].slice(0, 90))}</code>` : `<b>${esc(st.code_src)}</b>`;
   return `<div class="tool-step fs-step${st.denied || st.undone ? " off" : ""}"><details${running && st.fs === "run_command" ? " open" : ""}>` +
@@ -2544,6 +2553,12 @@ async function fsUndo(btn) {
   if (!m) return;
   const st = m.steps[+btn.dataset.fsundo];
   if (!st || st.tool !== "fs") return;
+  if (st.moves) {
+    if (!(await ask(L`Rimettere i ${st.moves.length} file con i nomi e nelle cartelle di prima?`, { ok: tr("Annulla gli spostamenti") }))) return;
+    send("agent_undo", { workdir: st.workdir, moves: st.moves });
+    st.undone = true; saveChat(); fillMessage(msgEl, m, false);
+    return;
+  }
   const what = st.before === null ? L`eliminare ${st.path} (il file l'aveva creato gemma; va nel cestino)` : L`rimettere ${st.path} com'era prima di questa modifica`;
   if (!(await ask(L`Vuoi ${what}?\nLe modifiche fatte dopo a questo file andrebbero perse.`, { ok: tr("Annulla la modifica"), danger: true }))) return;
   send("agent_undo", { workdir: st.workdir, path: st.path, before: st.before });
@@ -2597,9 +2612,10 @@ function showApprove(rid, step) {
   approveState = { rid, step };
   const box = $("#approve-panel");
   const run = step.approve === "run";
-  const title = run ? tr("gemma vuole eseguire questo comando") : step.new_file ? L`gemma vuole creare <b>${esc(step.code_src)}</b>` : L`gemma vuole modificare <b>${esc(step.code_src)}</b>`;
+  const moves = step.fs === "move_files";
+  const title = run ? tr("gemma vuole eseguire questo comando") : moves ? L`gemma vuole spostare o rinominare ${step.code_src}` : step.new_file ? L`gemma vuole creare <b>${esc(step.code_src)}</b>` : L`gemma vuole modificare <b>${esc(step.code_src)}</b>`;
   const body = run ? `<pre><code class="hljs">${hljs.highlight(step.preview || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>`
-    : step.new_file ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
+    : step.new_file || moves ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
   box.innerHTML = `<div class="ask-head"><span class="ask-title">${run ? "⌨️" : "✏️"} ${title} <small class="muted">${tr("in")} ${esc(shortPath(state.chat?.workdir))}</small></span></div>` +
     `<div class="ap-body">${body}</div>` +
     L`<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
