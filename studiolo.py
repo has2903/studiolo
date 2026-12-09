@@ -37,6 +37,7 @@ import imagegen as imagegen_mod  # noqa: E402
 import pylibs  # noqa: E402
 import datafile  # noqa: E402
 import papers  # noqa: E402
+import translate  # noqa: E402
 import web_tools  # noqa: E402
 import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
@@ -190,6 +191,10 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'servono le librerie per i documenti: installale dalle Impostazioni': 'the document libraries are needed: install them from Settings',
+    "nel documento non c'è testo da tradurre": 'there is no text to translate in the document',
+    'formato non supportato (Word, PowerPoint, Excel, PDF, testo, Markdown)': 'unsupported format (Word, PowerPoint, Excel, PDF, text, Markdown)',
+    'file non trovato tra gli allegati: allega il documento e riprova': 'file not found among the attachments: attach the document and try again',
     'Salvato: {p}': 'Saved: {p}',
     'Impossibile salvare: {e}': 'Cannot save: {e}',
     'Impossibile aprire: {e}': 'Cannot open: {e}',
@@ -1187,6 +1192,70 @@ class Studio:
         self.send_chats()
 
     # ---------- chat con strumenti ----------
+    TRANSLATE_TOOL = {
+        "type": "function",
+        "function": {
+            "name": "translate_document",
+            "description": (
+                "Traduce un intero documento allegato (Word, PowerPoint, Excel, PDF, testo, Markdown) in un'altra "
+                "lingua mantenendo il formato, e lo dà all'utente come file da aprire o salvare (un PDF diventa un "
+                "Word). Usalo quando l'utente chiede di tradurre un file: path è il percorso del file allegato."),
+            "parameters": {"type": "object", "properties": {
+                "path": {"type": "string", "description": "Percorso del file, come indicato nel messaggio"},
+                "target_language": {"type": "string", "description": "Lingua di arrivo, es. inglese, francese"},
+            }, "required": ["path", "target_language"]},
+        },
+    }
+    LANG_CODES = {"inglese": "en", "english": "en", "italiano": "it", "italian": "it", "francese": "fr", "french": "fr",
+                  "tedesco": "de", "german": "de", "spagnolo": "es", "spanish": "es", "portoghese": "pt", "cinese": "zh",
+                  "giapponese": "ja", "russo": "ru", "arabo": "ar", "olandese": "nl", "polacco": "pl", "rumeno": "ro"}
+
+    def _translate_call(self, rid, args, st, body):
+        path, lang = str(args.get("path", "")).strip().strip("`"), str(args.get("target_language", "")).strip()
+        self.send("tool_start", rid=rid, tool="translate", code=Path(path).name, lang=lang, path=path)
+
+        def fail(why):
+            self.send("tool_end", rid=rid, code=1, error=why)
+            return {"role": "tool", "tool_name": "translate_document", "content": f"Errore: {why}"}
+        p = Path(path).expanduser()
+        allowed = [DATA / "files", DATA / "outputs"] + ([Path(st["workdir"])] if st.get("workdir") else [])
+        if not (p.is_file() and any(p.resolve().is_relative_to(a.resolve()) for a in allowed)):
+            return fail(self.ui("file non trovato tra gli allegati: allega il documento e riprova"))
+        if p.suffix.lower() not in translate.EXT or not lang:
+            return fail(self.ui("formato non supportato (Word, PowerPoint, Excel, PDF, testo, Markdown)"))
+        py = self.settings.get("python") or default_python()
+        model = body.get("model") or self.settings.get("model")
+
+        def ask(prompt, schema):
+            b = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": False,
+                 "format": schema, "keep_alive": self.settings.get("keep_alive", "5m"),
+                 "options": {"temperature": 0.2, "num_ctx": 16384}}
+            with self.backend.chat(b, timeout=900) as resp:
+                return "".join(d.get("message", {}).get("content", "") for d in resp)
+        try:
+            segs, ext = translate.extract(p, py)
+            if not segs:
+                return fail(self.ui("nel documento non c'è testo da tradurre"))
+            done = translate.translate_segments(
+                segs, lang, ask, on_progress=lambda a, b: self.send("tool_progress", rid=rid, step=a, total=b),
+                should_stop=lambda: st["stop"])
+            code = self.LANG_CODES.get(lang.lower(), lang.lower()[:2])
+            outdir = DATA / "outputs" / uuid.uuid4().hex[:8]
+            outdir.mkdir(parents=True, exist_ok=True)
+            out = outdir / translate.out_name(p, code)
+            translate.write(p, ext, done, out, py)
+        except ModuleNotFoundError:
+            self.send("pylibs", missing=["python-docx", "python-pptx", "openpyxl"])
+            return fail(self.ui("servono le librerie per i documenti: installale dalle Impostazioni"))
+        except (pdfutil.PdfError, RuntimeError, OSError, ValueError) as e:
+            return fail(str(e))
+        item = {"name": out.name, "file": str(out), "size": out.stat().st_size}
+        self.send("tool_end", rid=rid, code=0, images=[item], segments=len(segs))
+        return {"role": "tool", "tool_name": "translate_document", "content": (
+            f"Fatto: {len(segs)} pezzi di testo tradotti in {lang}. Il file «{out.name}» è già mostrato all'utente con i "
+            "pulsanti Apri e Salva" + (" (dal PDF è diventato un documento Word)" if ext == ".pdf" else "") +
+            ". Dillo in una frase; non ricopiare la traduzione nella chat.")}
+
     TOOLS = {"plan": {
         "type": "function",
         "function": {
@@ -1367,6 +1436,8 @@ class Studio:
                 body.setdefault("tools", []).extend(agent_tools.TOOLS.values())
         if tools:
             body.setdefault("tools", []).extend(self.TOOLS[t] for t in tools if t in self.TOOLS)
+        if "python" in tools:
+            body["tools"].append(self.TRANSLATE_TOOL)
         st["plan_check"] = "plan" in tools
         st["docs"] = [d for d in (msg.get("docs") or []) if isinstance(d, dict) and d.get("id")]
         self.streams[rid] = st
@@ -1535,6 +1606,8 @@ class Studio:
             return self._plan_call(rid, args, st, body)
         if name in ("read_document_pages", "search_document"):
             return self._doc_tool(rid, name, args, st, body)
+        if name == "translate_document":
+            return self._translate_call(rid, args, st, body or {})
         if name == "save_memory":
             fact = str(args.get("fact", "")).strip()
             self.send("tool_start", rid=rid, tool="memory", code=fact)
@@ -3149,7 +3222,14 @@ Al massimo circa {words} parole."""
                         self.send("pdf_images", name=msg["name"], images=images)
                         return
                     pages = re.split(r"--- pagina \d+ ---\n?", text)[1:] or [text]
-            self._text_attachment(msg["name"], text, pages, err)
+                # l'originale resta in data/files: serve per tradurlo intero (translate_document)
+                keep = ""
+                if not err:
+                    try:
+                        keep = str(datafile.store(DATA / "files", msg["name"], Path(f.name).read_bytes()))
+                    except OSError:
+                        pass
+            self._text_attachment(msg["name"], text, pages, err, file=keep)
         threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
@@ -3164,16 +3244,17 @@ Al massimo circa {words} parole."""
         """Oltre questi token un allegato non va intero nel messaggio: si legge a parti."""
         return int(int(self.settings.get("num_ctx", 16384)) * 0.45)
 
-    def _text_attachment(self, name, text, pages, err=""):
+    def _text_attachment(self, name, text, pages, err="", file=""):
         """Ogni PDF diventa anche un documento salvato (per pagine): se è piccolo arriva anche il testo, e la chat
         decide al momento dell'invio se gli allegati stanno interi nel messaggio o vanno letti a parti."""
         if not err and text.strip():
             try:
                 info = self.docs.store(name, pages)
+                extra = {"file": file} if file else {}
                 if docmod.tokens(text) > self._big_limit():
-                    self.send("pdf_text", name=name, doc=info)
+                    self.send("pdf_text", name=name, doc=info, **extra)
                 else:
-                    self.send("pdf_text", name=name, doc=info, text=text)
+                    self.send("pdf_text", name=name, doc=info, text=text, **extra)
                 return
             except Exception as e:
                 err = f"impossibile salvare il documento: {e}"

@@ -525,5 +525,9 @@
  "Annulla gli spostamenti": "Undo the moves",
  "gemma vuole spostare o rinominare ": "gemma wants to move or rename ",
  "Salva…": "Save…",
- ": testo estratto, il file resta modificabile": ": text extracted, the file stays editable"
+ ": testo estratto, il file resta modificabile": ": text extracted, the file stays editable",
+ "file originale": "original file",
+ "leggo il documento…": "reading the document…",
+ "🌐 Traduzione di «": "🌐 Translating «",
+ "» in ": "» into "
 };

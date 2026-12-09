@@ -38,6 +38,7 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 
 const TOOLS_HINT = `
 - File di dati allegati (CSV, Excel…): nel messaggio vedi il percorso, le colonne e le prime righe. Rispondi in tre parti, con questi titoli: **Dati grezzi** (com'è fatto il file e le prime righe, così come sono, in una tabella), **Dati elaborati** (con run_python e pandas leggi il file dal percorso: statistiche, tabelle riassuntive e i grafici utili; cerca sempre i valori anomali (picchi isolati, salti, mancanti, doppioni) e indicali con riga e valore (un singolo punto molto diverso dai vicini è di solito un errore di misura: confrontalo con i punti accanto e dillo); non scartare né correggere dati senza dirlo, e se lo fai spiega cosa hai tolto e perché; descrivi l'andamento con i valori stampati, non con il minimo e il massimo se un valore anomalo li falsa), **Cosa ne ricavo** (la tua lettura: andamenti, anomalie, conclusioni e cosa approfondire).
+- Traduzioni: per tradurre un intero documento allegato (Word, PowerPoint, Excel, PDF) usa translate_document con il percorso del file indicato nel messaggio: il formato resta e l'utente riceve il file. Per un testo breve scritto in chat traduci direttamente.
 - Documenti Office: se l'utente vuole un documento Word, un foglio Excel o una presentazione PowerPoint, crealo con run_python (python-docx, openpyxl, python-pptx) salvandolo nella cartella corrente con un nome chiaro: l'utente lo vede con i pulsanti Apri e Salva. Curalo come un professionista: titoli e stili veri (non testo in grassetto), tabelle con intestazione e larghezze adatte, in Excel formule vere (=SOMMA…) dove ci sono calcoli e la prima riga bloccata, in PowerPoint un titolo e pochi punti brevi per diapositiva. Dentro Word, Excel e PowerPoint niente LaTeX né Markdown ($, **, #): formule in testo semplice (P = V·I, ΔT) o con le equazioni di Word, grassetto con gli stili veri. Per modificare un documento allegato aprilo dal percorso indicato e salva la versione nuova con un nome diverso. Poi riassumi cosa contiene.
 - Hai lo strumento run_python (Python con numpy, scipy, sympy, pandas e matplotlib, senza rete). I numeri non li stimi: ogni calcolo non banale (formule con dati, unità di misura, coppie e forze, matrici, equazioni, statistica, conversioni) lo esegui con run_python e nella risposta usi esattamente i valori stampati, con le unità. Se il calcolo è lungo, una sola esecuzione che stampa tutti i risultati. Poi spiega il risultato.`;
 
@@ -105,6 +106,7 @@ function expandSteps(m, forExport) {
         : `\n\n[Immagine generata con generate_image e mostrata all'utente: «${st.code_src}», formato ${st.image.size}, seed ${st.image.seed}]\n\n`;
     }
     if (st.tool === "memory") return `\n[Ricordo salvato: ${st.code_src}]\n`;
+    if (st.tool === "translate") return `\n\n[Traduzione di ${st.code_src} in ${st.lang || "?"}${st.error ? " non riuscita: " + st.error : ""}]\n\n`;
     if (st.tool === "ask") return `\n\n[Domanda all'utente: «${st.code_src}» → ${st.answer || "nessuna risposta"}]\n\n`;
     if (st.tool === "web") return `\n\n[Ricerca su internet: «${st.code_src}» → ${(st.results || []).map((r) => r.url).join(", ") || "nessun risultato"}]\n\n`;
     if (st.tool === "page") return `\n\n[Pagina letta: ${st.code_src}]\n\n`;
@@ -429,6 +431,12 @@ function stepHtml(st, idx) {
       `<div class="img-progress"><div style="width:${pct}%"></div></div>${prompt}</div>`;
   }
   if (st.tool === "memory") return L`<div class="tool-step memory">🧠 Ricordato: «${esc(st.code_src)}»</div>`;
+  if (st.tool === "translate") {
+    const pct = st.progress ? Math.round(100 * st.progress[0] / st.progress[1]) : 0;
+    const status = st.code === undefined ? (st.progress ? `${pct}%` : tr("leggo il documento…")) : st.code === 0 ? "✓" : "✗ " + esc(st.error || "");
+    return L`<div class="tool-step translate"><div class="img-head">🌐 Traduzione di «${esc(st.code_src)}» in ${esc(st.lang || "")} <span class="muted">${status}</span></div>` +
+      (st.code === undefined ? `<div class="img-progress"><div style="width:${pct}%"></div></div>` : "") + `${outputFilesHtml(st.images)}</div>`;
+  }
   if (st.tool === "ask") {
     const ans = st.answer ? `<span class="ask-answer">${mathText(st.answer)}</span>`
       : st.code === undefined ? L`<span class="muted">aspetto la tua risposta…</span>` : L`<span class="muted">nessuna risposta</span>`;
@@ -585,7 +593,7 @@ const FAKE_TOOL_RE = /\n*\[(?:Immagine generata con generate_image|Python esegui
 /* Un messaggio dell'assistente per la cronologia mandata al modello: gli strumenti usati diventano vere
    chiamate (tool_calls + risposta "tool"), non testo, così il modello non impara a scriverli a parole. */
 function assistantApi(m) {
-  const NAMES = { plan: "create_plan", ask: "ask_user", image: "generate_image", memory: "save_memory", notes: "search_notes", web: "web_search", page: "fetch_url" };
+  const NAMES = { translate: "translate_document", plan: "create_plan", ask: "ask_user", image: "generate_image", memory: "save_memory", notes: "search_notes", web: "web_search", page: "fetch_url" };
   const msgs = [];
   const parts = (m.content || "").replace(FAKE_TOOL_RE, "\n\n").split(/KXTOOL(\d+)KX/);
   let text = parts[0];
@@ -600,6 +608,10 @@ function assistantApi(m) {
           : `Errore nella generazione${st.error ? ": " + st.error : ""}.`;
       } else if (st.tool === "memory") {
         args = { fact: st.code_src }; result = "Ricordo salvato.";
+      } else if (st.tool === "translate") {
+        const f = (st.images || []).find((i) => i.file);
+        args = { path: st.path || st.code_src, target_language: st.lang || "" };
+        result = f ? `Fatto: file «${f.name}» mostrato all'utente con Apri e Salva.` : `Errore${st.error ? ": " + st.error : ""}.`;
       } else if (st.tool === "ask") {
         args = { question: st.code_src, options: st.options || [] };
         result = st.answer ? `Risposta dell'utente: ${st.answer}` : "L'utente non ha risposto.";
@@ -650,6 +662,8 @@ function assistantApi(m) {
         let o = st.output || "";
         if (o.length > 1500) o = o.slice(0, 600) + "\n...\n" + o.slice(-800);
         result = `exit code ${st.code ?? 0}\n${o || "(nessun output)"}`;
+        const made = (st.images || []).filter((i) => i.file).map((i) => i.name);
+        if (made.length) result += `\n[File creati, che l'utente vede con i pulsanti Apri e Salva: ${made.join(", ")}]`;
       }
       msgs.push({ role: "assistant", content: text.trim(), tool_calls: [{ function: { name, arguments: args } }] });
       msgs.push({ role: "tool", tool_name: name, content: result });
@@ -728,6 +742,8 @@ function sendMessage(override) {
   }
   const docs = state.attachments.filter((a) => a.doc && a.text === undefined).map((a) => a.doc);
   for (const d of docs) text += L`\n\n📄 **${d.name}** — documento grande (${d.pages} pagine): letto a parti`;
+  // il percorso dell'originale, per tradurlo intero con translate_document
+  for (const a of state.attachments.filter((a) => a.file)) text += `\n(${tr("file originale")}: \`${a.file}\`)`;
   const attachments = state.attachments.filter((a) => a.mime?.startsWith("image/"))
     .map(({ name, mime, data }) => ({ name, mime, data }));
   const um = { role: "user", content: text, attachments, time: Date.now() };
@@ -1251,7 +1267,7 @@ function handleBackend(msg) {
         const step = { code_src: msg.code, output: "", tool: msg.tool || "python" };
         if (msg.options) { step.options = msg.options; step.multiple = !!msg.multiple; }
         if (msg.plan) step.plan = msg.plan.map((p) => ({ ...p, status: "todo" }));
-        for (const k of ["title", "fn", "doc"]) if (msg[k]) step[k] = msg[k];
+        for (const k of ["title", "fn", "doc", "lang", "path"]) if (msg[k]) step[k] = msg[k];
         if (msg.plan_kind) step.kind = msg.plan_kind;
         if (msg.fs) Object.assign(step, { fs: msg.fs, preview: msg.preview, approve: msg.approve, new_file: msg.new_file });
         m.steps.push(step);
@@ -1323,14 +1339,14 @@ function handleBackend(msg) {
       if (msg.error) { toast(`${msg.name}: ${msg.error}`, 5000); break; }
       if (msg.doc && msg.text !== undefined) {
         // sta nel messaggio; se insieme agli altri allegati diventa troppo, all'invio passa alla lettura a parti
-        state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, doc: msg.doc });
+        state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text, doc: msg.doc, file: msg.file });
         renderAttachments();
         toast(L`${msg.name}: testo estratto (~${Math.round(msg.text.length / 3.5)} token)`);
         break;
       }
       if (msg.doc) {
         // troppo grande per stare intero nel messaggio: gemma lo leggerà a parti quando invii
-        state.attachments.push({ name: msg.name, mime: "text/plain", doc: msg.doc });
+        state.attachments.push({ name: msg.name, mime: "text/plain", doc: msg.doc, file: msg.file });
         renderAttachments();
         toast(L`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria di gemma: lo leggerà a parti quando invii`, 7000);
         break;
