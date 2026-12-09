@@ -50,6 +50,9 @@ class Outputs(unittest.TestCase):
             self.assertTrue(Path(f["file"]).is_file())
             self.assertTrue(Path(f["file"]).resolve().is_relative_to((self.data / "outputs").resolve()))
         self.assertNotIn("main.py", files)
+        rc, items = self.h.exec_code("python", "import os; os.makedirs('.cache/x', exist_ok=True); open('.cache/x/a.json','w').write('{}')",
+                                     lambda s, t: None, key="k3", sandbox=True, timeout=60)
+        self.assertFalse([i for i in items if "file" in i], "le cache nascoste non sono file per l'utente")
         # aprire o salvare: solo file di data/outputs
         opened = []
         self.h.open_uri = opened.append

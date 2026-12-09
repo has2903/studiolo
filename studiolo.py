@@ -3203,6 +3203,7 @@ Al massimo circa {words} parole."""
             # e compaiono come file da aprire o salvare
             made = [f for f in work.rglob("*") if f.is_file() and f.suffix.lower() in OUTPUT_EXT
                     and "__pycache__" not in f.parts and f.name not in (fname, "sitecustomize.py")
+                    and not any(x.startswith(".") for x in f.relative_to(work).parts)   # cache (.cache/matplotlib…)
                     and f.stat().st_size < 200_000_000]
             if made:
                 keep = DATA / "outputs" / work.name.replace("studiolo-run-", "")
