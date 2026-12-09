@@ -17,9 +17,26 @@ class PdfError(Exception):
         self.kind = kind
 
 
+_POPPLER = {}
+
+
 def _poppler(tool):
+    """Il programma di poppler, se c'è. Non un pdftotext qualunque: quello di xpdf (che arriva con alcuni
+    programmi su Windows) mette più righe del PDF su una riga sola."""
     # STUDIOLO_PDF=pdfium: prova la strada di Windows e macOS anche dove poppler c'è
-    return None if os.environ.get("STUDIOLO_PDF") == "pdfium" else shutil.which(tool)
+    if os.environ.get("STUDIOLO_PDF") == "pdfium":
+        return None
+    if tool not in _POPPLER:
+        path = shutil.which(tool)
+        if path:
+            try:
+                r = subprocess.run([path, "-v"], capture_output=True, text=True, timeout=10)
+                if "poppler" not in (r.stdout + r.stderr).lower():
+                    path = None
+            except (OSError, subprocess.TimeoutExpired):
+                path = None
+        _POPPLER[tool] = path
+    return _POPPLER[tool]
 
 
 def _pdfium():

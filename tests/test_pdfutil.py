@@ -10,7 +10,7 @@ import fakes  # noqa: F401  (mette la cartella dell'app nel percorso)
 import pdfutil
 
 FIX = Path(__file__).with_name("fixtures")
-WAYS = [w for w, ok in (("poppler", shutil.which("pdftotext") and shutil.which("pdftoppm") and shutil.which("pdfinfo")),
+WAYS = [w for w, ok in (("poppler", pdfutil._poppler("pdftotext") and pdfutil._poppler("pdftoppm") and pdfutil._poppler("pdfinfo")),
                         ("pdfium", importlib.util.find_spec("pypdfium2"))) if ok]
 
 
