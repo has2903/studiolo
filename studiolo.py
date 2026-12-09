@@ -182,6 +182,9 @@ UI_EN = {
     "Confronto non riuscito ({err}).": "Comparison failed ({err}).",
     "Passo {n}": "Step {n}",
     "Impostazioni salvate": "Settings saved",
+    'Il motore si è interrotto senza rispondere (succede quando la scheda video finisce la memoria).': 'The engine stopped without answering (this happens when the graphics card runs out of memory).',
+    'Il motore ha finito la memoria: riprovo senza le immagini vecchie…': 'The engine ran out of memory: retrying without the older images…',
+    'La scheda video ha finito la memoria. Compatta la chat (📝 nel menu della chat), apri una chat nuova o scegli un contesto più piccolo nelle Impostazioni.': 'The graphics card ran out of memory. Compact the chat (📝 in the chat menu), start a new chat or pick a smaller context in Settings.',
     "Generazione di immagini pronta: accendi 🎨 Immagini.": "Image generation is ready: turn on 🎨 Images.",
     "Installazione non riuscita: {e}": "Installation failed: {e}",
     "Impossibile leggere i modelli: {e}": "Could not read the models: {e}",
@@ -1368,9 +1371,43 @@ class Studio:
             args["format"] = m.group(2)
         return {"function": {"name": "generate_image", "arguments": args}}
 
+    OOM_RE = re.compile(r"out of memory|cudaMalloc failed|runtime OOM|failed to allocate|ErrorOutOfDeviceMemory", re.I)
+
+    @staticmethod
+    def _drop_old_images(body):
+        """Toglie le immagini da tutti i messaggi tranne la domanda appena fatta: meno memoria per la scheda video.
+        Ritorna True se ha tolto qualcosa."""
+        msgs = body.get("messages", [])
+        old = [m for m in msgs[:-1] if m.get("images")]
+        for m in old:
+            n = len(m.pop("images"))
+            m["content"] = f"[{n} immagine/i allegate qui dall'utente, non più inviate per risparmiare memoria]\n" + (m.get("content") or "")
+        return bool(old)
+
     def _stream_once(self, rid, body, st):
+        """Una richiesta, ripetuta una volta se il motore cade senza aver scritto nulla (di solito memoria della
+        scheda video esaurita, con chat lunghe e immagini): la seconda volta senza le immagini vecchie."""
+        try:
+            return self._stream_once_raw(rid, body, st)
+        except (urllib.error.HTTPError, RuntimeError) as e:
+            text = e.read().decode(errors="replace")[:2000] if isinstance(e, urllib.error.HTTPError) else str(e)
+            if st["stop"] or st.get("wrote") or st.get("retried") or not (self.OOM_RE.search(text) or "senza rispondere" in text):
+                if self.OOM_RE.search(text):
+                    raise RuntimeError(self.ui("La scheda video ha finito la memoria. Compatta la chat (📝 nel menu della chat), "
+                                               "apri una chat nuova o scegli un contesto più piccolo nelle Impostazioni.")) from None
+                if isinstance(e, urllib.error.HTTPError):
+                    raise RuntimeError(f"HTTP {e.code}: {text[:500]}") from None
+                raise
+            st["retried"] = True
+            self._drop_old_images(body)
+            self.send("toast", text=self.ui("Il motore ha finito la memoria: riprovo senza le immagini vecchie…"))
+            time.sleep(3)                     # Ollama intanto libera e ricarica il modello
+            return self._stream_once(rid, body, st)
+
+    def _stream_once_raw(self, rid, body, st):
         """Una richiesta in streaming. Ritorna (testo, tool_calls, statistiche)."""
-        stats, calls, full = {}, [], []
+        stats, calls, full, done = {}, [], [], False
+        st["wrote"] = False
         with self.backend.chat(body, timeout=600) as resp:
             st["resp"] = resp
             buf_c, buf_t, last = [], [], 0.0
@@ -1389,13 +1426,19 @@ class Studio:
                     calls.extend(m["tool_calls"])
                 now = time.monotonic()
                 if (buf_c or buf_t) and (now - last > 0.05 or d.get("done")):
+                    st["wrote"] = True
                     self.send("delta", rid=rid, content="".join(buf_c), thinking="".join(buf_t))
                     buf_c, buf_t, last = [], [], now
                 if d.get("done"):
+                    done = True
                     stats = {k: d.get(k) for k in ("eval_count", "eval_duration", "prompt_eval_count")}
             if buf_c or buf_t:
+                st["wrote"] = True
                 self.send("delta", rid=rid, content="".join(buf_c), thinking="".join(buf_t))
         st["resp"] = None
+        if not done and not st["stop"]:
+            # Ollama a volte chiude la risposta a metà (es. memoria esaurita mentre legge un'immagine) senza dire nulla
+            raise RuntimeError(self.ui("Il motore si è interrotto senza rispondere (succede quando la scheda video finisce la memoria)."))
         return "".join(full), calls, stats
 
     def _tool_call(self, rid, call, st, body=None):

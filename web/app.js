@@ -525,6 +525,11 @@ function apiMessages(upto) {
       "compattati per fare spazio e questa è la tua memoria di quella parte, usala come se li avessi letti:\n" + cp.summary;
   }
   const out = [{ role: "system", content: sys }];
+  // le immagini allegate vanno al modello solo nell'ultimo messaggio che ne ha: ognuna costa contesto e memoria
+  // della scheda video a ogni domanda, e in una chat lunga anche due immagini bastano a esaurirla (gemma4:26b con
+  // 12 GB e 40k di contesto); il modello ne ha già scritto nelle sue risposte
+  const imgMsgs = list.filter((m) => m.role === "user" && (m.attachments || []).some((a) => a.mime?.startsWith("image/")));
+  const oldImg = new Set(imgMsgs.slice(0, -1));
   const headCap = (Number(state.settings.num_ctx) || 16384) * 0.12 * 3.5;
   for (const m0 of list) {
     // un messaggio iniziale enorme (es. un file incollato) viene accorciato nel mezzo, per lasciare spazio al resto
@@ -538,7 +543,8 @@ function apiMessages(upto) {
     const imgs = (m.attachments || []).filter((a) => a.mime?.startsWith("image/")).map((a) => a.data);
     // l'immagine della pagina solo per l'ultima domanda: le vecchie pagine restano come testo (meno contesto)
     if (m.pdf?.image && m === state.chat.messages.slice(0, upto).filter((x) => x.role === "user").at(-1)) imgs.push(m.pdf.image);
-    if (imgs.length) item.images = imgs;
+    if (imgs.length && oldImg.has(m0)) item.content = `[${imgs.length} immagine/i allegate qui, già viste: non più inviate per risparmiare memoria]\n` + item.content;
+    else if (imgs.length) item.images = imgs;
     out.push(item);
   }
   return out;
