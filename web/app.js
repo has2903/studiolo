@@ -315,8 +315,18 @@ async function finalizeBlocks(root) {
 /* ------------------------------------------------------------------ */
 
 const messagesEl = $("#messages");
-const nearBottom = () => messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 120;
-const scrollBottom = () => { messagesEl.scrollTop = messagesEl.scrollHeight; };
+/* seguire il testo nuovo: sì finché sei in fondo; appena scorri in su, la chat resta dove l'hai messa
+   (prima bastava non allontanarsi più di 120 px tra un aggiornamento e l'altro per essere riportati giù) */
+let followChat = true, lastScrollTop = 0;
+const scrollBottom = () => { followChat = true; messagesEl.scrollTop = messagesEl.scrollHeight; lastScrollTop = messagesEl.scrollTop; };
+messagesEl.addEventListener("wheel", (e) => { if (e.deltaY < 0 && !e.ctrlKey) followChat = false; }, { passive: true });
+messagesEl.addEventListener("keydown", (e) => { if (["PageUp", "ArrowUp", "Home"].includes(e.key)) followChat = false; });
+messagesEl.addEventListener("scroll", () => {
+  const top = messagesEl.scrollTop;
+  if (top < lastScrollTop - 2) followChat = false;          // barra trascinata, touchpad, tastiera
+  if (messagesEl.scrollHeight - top - messagesEl.clientHeight < 40) followChat = true;   // tornato in fondo
+  lastScrollTop = top;
+}, { passive: true });
 
 function messageEl(m, index) {
   const el = document.createElement("div");
@@ -361,6 +371,11 @@ function fillMessage(el, m, streaming) {
     html += contentHtml(m, !!streaming);
   }
   bubble.innerHTML = html;
+  // i riquadri aperti o chiusi a mano restano così anche se la risposta si ridisegna mentre arriva
+  if (el._open) bubble.querySelectorAll("details").forEach((d, i) => {
+    const v = el._open.get(detailsKey(d, i));
+    if (v !== undefined) d.open = v;
+  });
 
   const meta = $(".meta", el);
   if (streaming) { meta.innerHTML = ""; return; }
@@ -377,6 +392,17 @@ function fillMessage(el, m, streaming) {
   finalizeBlocks(bubble);
   decorateVersions(bubble, m);
 }
+
+function detailsKey(d, i) { return i + ":" + ($(":scope > summary", d)?.textContent || "").slice(0, 14); }
+document.addEventListener("click", (e) => {
+  const sum = e.target.closest("summary");
+  const d = sum?.parentElement;
+  if (!(d instanceof HTMLDetailsElement) || e.target.closest("a, button")) return;
+  const msgEl = d.closest(".msg"), bubble = d.closest(".bubble");
+  if (!msgEl || !bubble) return;
+  const i = [...bubble.querySelectorAll("details")].indexOf(d);
+  (msgEl._open ||= new Map()).set(detailsKey(d, i), !d.open);   // il clic sta per aprirlo o chiuderlo
+}, true);
 
 function hostOf(u) { try { return new URL(u).hostname; } catch { return u; } }
 
@@ -1111,10 +1137,13 @@ function scheduleStreamRender() {
   s.pending = true;
   requestAnimationFrame(() => {
     if (state.streaming !== s) return;
-    s.pending = false;
-    const stick = nearBottom();
+    const t0 = performance.now();
     fillMessage(s.el, state.chat.messages[s.index], s.alt ? "alt" : true);
-    if (stick) scrollBottom();
+    if (followChat) scrollBottom();
+    // ragionamenti lunghi: ridisegnare tutto a ogni frame blocca la finestra; se costa, si aspetta un po' di più
+    const cost = performance.now() - t0;
+    if (cost > 25) setTimeout(() => { s.pending = false; if (state.streaming === s) scheduleStreamRender(); }, Math.min(1000, cost * 4));
+    else s.pending = false;
   });
 }
 
@@ -1246,9 +1275,8 @@ function handleBackend(msg) {
         if (msg.error || msg.stopped || !convFeed(m.content, true)) send("conv_listen");
         if (msg.error) toast(tr("Errore: ") + msg.error, 5000);
       }
-      const stick = nearBottom();
       fillMessage(s.el, main, false);
-      if (stick) scrollBottom();
+      if (followChat) scrollBottom();
       // una risposta con un'app HTML la apre subito nel pannello accanto, come gli artifact
       if (!msg.error && !msg.stopped) {
         const blk = [...s.el.querySelectorAll('.bubble .codeblock[data-kind="html"]')].filter((b) => !b.closest(".thinking, .doc-preview")).pop();
