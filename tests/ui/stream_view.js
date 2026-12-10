@@ -40,3 +40,18 @@ ok(el.scrollHeight - el.scrollTop - el.clientHeight < 5, "tornato in fondo: segu
 fromBackend({ kind: "done", rid, stats: {} }); await wait(30);
 py = [...document.querySelectorAll(".msg:last-child .tool-step details")].pop();
 ok(py.open && !document.querySelector(".msg:last-child details.thinking").open, "a risposta finita le scelte restano");
+
+// un piano: mentre il passo 2 scrive, apro il passo 1 già finito; poi sopra compare il ragionamento
+$("#input").value = "piano"; sendMessage();
+const rid2 = sent.filter((x) => x.op === "chat").at(-1).rid;
+fromBackend({ kind: "tool_start", rid: rid2, tool: "plan", code: "obiettivo", plan: [{ title: "Primo passo", brief: "a" }, { title: "Secondo passo", brief: "b" }] });
+const m2 = state.chat.messages.at(-1), pst = m2.steps.find((x) => x.tool === "plan");
+if (pst?.plan) { pst.plan[0].status = "done"; pst.plan[0].sub = { content: "fatto il primo", thinking: "", steps: [] }; pst.plan[1].status = "running"; }
+await (async () => { fromBackend({ kind: "delta", rid: rid2 + ":w1", content: "scrivo…", thinking: "" }); await wait(30); })();
+let p1 = document.querySelector('.msg:last-child details[data-plan="0"]');
+ok(p1 && !p1.open, "passo finito chiuso");
+p1.querySelector("summary").click();
+for (let i = 0; i < 3; i++) { fromBackend({ kind: "delta", rid: rid2 + ":w1", content: " ancora", thinking: "" }); await wait(30); }
+fromBackend({ kind: "delta", rid: rid2, content: "", thinking: "ragiono sopra" }); await wait(30);
+p1 = document.querySelector('.msg:last-child details[data-plan="0"]');
+ok(p1.open, "il passo vecchio aperto resta aperto mentre un altro scrive (anche con un riquadro nuovo sopra)");

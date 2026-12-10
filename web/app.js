@@ -372,10 +372,10 @@ function fillMessage(el, m, streaming) {
   }
   bubble.innerHTML = html;
   // i riquadri aperti o chiusi a mano restano così anche se la risposta si ridisegna mentre arriva
-  if (el._open) bubble.querySelectorAll("details").forEach((d, i) => {
-    const v = el._open.get(detailsKey(d, i));
+  if (el._open) for (const [d, k] of detailsKeys(bubble)) {
+    const v = el._open.get(k);
     if (v !== undefined) d.open = v;
-  });
+  }
 
   const meta = $(".meta", el);
   if (streaming) { meta.innerHTML = ""; return; }
@@ -393,15 +393,25 @@ function fillMessage(el, m, streaming) {
   decorateVersions(bubble, m);
 }
 
-function detailsKey(d, i) { return i + ":" + ($(":scope > summary", d)?.textContent || "").slice(0, 14); }
+// la chiave di un riquadro: l'inizio del suo titolo (senza le icone di stato, che cambiano) e quante volte è già
+// comparso prima; così non si confonde quando sopra appare un riquadro nuovo (ragionamento, passo)
+function detailsKeys(bubble) {
+  const seen = new Map();
+  return [...bubble.querySelectorAll("details")].map((d) => {
+    const t = ($(":scope > summary", d)?.textContent || "").replace(/^[\s○✱✓✗■]+/, "").slice(0, 24);
+    const n = seen.get(t) || 0;
+    seen.set(t, n + 1);
+    return [d, t + "#" + n];
+  });
+}
 document.addEventListener("click", (e) => {
   const sum = e.target.closest("summary");
   const d = sum?.parentElement;
   if (!(d instanceof HTMLDetailsElement) || e.target.closest("a, button")) return;
   const msgEl = d.closest(".msg"), bubble = d.closest(".bubble");
   if (!msgEl || !bubble) return;
-  const i = [...bubble.querySelectorAll("details")].indexOf(d);
-  (msgEl._open ||= new Map()).set(detailsKey(d, i), !d.open);   // il clic sta per aprirlo o chiuderlo
+  const k = detailsKeys(bubble).find(([x]) => x === d)?.[1];
+  if (k) (msgEl._open ||= new Map()).set(k, !d.open);   // il clic sta per aprirlo o chiuderlo
 }, true);
 
 function hostOf(u) { try { return new URL(u).hostname; } catch { return u; } }
