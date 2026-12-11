@@ -205,6 +205,7 @@ header .icon-btn:hover { background: var(--raised); color: var(--text); }
 .msg .meta button { height: var(--h-sm); padding: 0 var(--s2); font-size: 12px; background: none; border: none; color: var(--muted); border-radius: var(--r-sm); }
 .msg .meta button:hover { color: var(--text); background: var(--raised); }
 .msg.user .meta { justify-content: flex-end; }
+.msg .wait-note { color: var(--muted, inherit); opacity: .75; font-size: .92em; margin-bottom: var(--s2); }
 .msg .error { color: var(--err); white-space: pre-wrap; margin-top: var(--s2); padding: var(--s2) var(--s3);
   border: 1px solid color-mix(in srgb, var(--err) 35%, transparent); border-radius: var(--r); background: color-mix(in srgb, var(--err) 8%, transparent); }
 .msg img.attached { max-width: 220px; max-height: 220px; border-radius: var(--r); margin: var(--s1) var(--s1) var(--s1) 0; display: inline-block; }

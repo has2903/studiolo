@@ -163,6 +163,7 @@ def _cc_cmd(compiler, std, f):
 
 # testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
 UI_EN = {
+    "Carico il modello in memoria… dopo l'avvio del computer può volerci un minuto.": "Loading the model into memory… right after the computer starts this can take a minute.",
     "Documento": "Document",
     "Controllo di coerenza": "Consistency check",
     "Un revisore legge tutto il documento e cerca contraddizioni, ripetizioni, termini o notazioni diversi, salti tra le sezioni e richieste dell'obiettivo mancanti.":
@@ -385,6 +386,43 @@ class Engine:
             if self.proc.poll() is not None:
                 return False, "Ollama si è chiuso subito: vedi data/ollama.log"
         return False, "Ollama non risponde: vedi data/ollama.log"
+
+    def model_blobs(self, name):
+        """I file grandi (pesi, proiettore, bozza) di un modello Ollama installato in locale."""
+        n, _, tag = name.partition(":")
+        parts = n.split("/")
+        if len(parts) == 1:
+            parts = ["registry.ollama.ai", "library"] + parts
+        elif "." not in parts[0]:
+            parts = ["registry.ollama.ai"] + parts
+        root = Path(self.settings.get("models_dir") or Path.home() / ".ollama/models")
+        try:
+            layers = json.loads((root / "manifests" / Path(*parts) / (tag or "latest")).read_text())["layers"]
+        except (OSError, ValueError, KeyError):
+            return []
+        return [root / "blobs" / l["digest"].replace(":", "-") for l in layers if l.get("size", 0) > 50_000_000]
+
+    def loaded(self, name):
+        try:
+            with urllib.request.urlopen(self.url("/api/ps"), timeout=3) as r:
+                return any(m.get("name") == name or m.get("model") == name for m in json.load(r).get("models", []))
+        except Exception:
+            return None
+
+    def prefetch(self, name, stop=lambda: False):
+        """Prima domanda con il modello non in memoria: legge i suoi file in sequenza nella cache del disco.
+        È molto più veloce dei salti di mmap con cui il motore leggerebbe a pezzi i pesi che restano sulla CPU."""
+        blobs = [b for b in self.model_blobs(name) if b.exists()]
+        try:
+            avail = next(int(l.split()[1]) * 1024 for l in open("/proc/meminfo") if l.startswith("MemAvailable:"))
+        except (OSError, StopIteration, ValueError):
+            return
+        if not blobs or sum(b.stat().st_size for b in blobs) > avail * 0.8:
+            return
+        for b in blobs:
+            with open(b, "rb", buffering=0) as f:
+                while not stop() and f.read(16 << 20):
+                    pass
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -1576,6 +1614,10 @@ class Studio:
         st = self.streams[rid]
         stats = {}
         try:
+            eng = getattr(self, "engine", None)
+            if eng and self.settings.get("backend", "ollama") == "ollama" and eng.loaded(body["model"]) is False:
+                self.send("wait_note", rid=rid, text=self.ui("Carico il modello in memoria… dopo l'avvio del computer può volerci un minuto."))
+                eng.prefetch(body["model"], lambda: st["stop"])
             if st.get("mcp"):
                 self._mcp_prepare(body)
             if st.get("docs"):

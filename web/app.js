@@ -347,6 +347,7 @@ function contentHtml(m, streaming) {
   if (m.steps?.length) {
     body = body.replace(/<p>\s*KXTOOL(\d+)KX\s*<\/p>|KXTOOL(\d+)KX/g, (_, a, b) => stepHtml(m.steps[+(a ?? b)], +(a ?? b)));
   }
+  if (streaming && m.waitNote && !m.content && !m.thinking?.trim() && !m.steps?.length) html += `<div class="wait-note">${esc(m.waitNote)}</div>`;
   html += `<div class="md${streaming ? " typing" : ""}">${body}</div>`;
   if (m.error) html += `<div class="error">⚠ ${esc(m.error)}</div>`;
   return html;
@@ -1251,6 +1252,13 @@ function handleBackend(msg) {
         .then((y) => y && send("engine_update"));
       break;
     }
+    case "wait_note": {
+      const s = state.streaming;
+      if (!s || s.rid !== msg.rid) return;
+      target(s).waitNote = msg.text;
+      scheduleStreamRender();
+      break;
+    }
     case "delta": {
       const s = state.streaming;
       if (!s || s.rid !== msg.rid) return;
@@ -1270,6 +1278,7 @@ function handleBackend(msg) {
       if (msg.error) m.error = msg.error;
       if (msg.stopped) m.stopped = true;
       if (msg.stats) m.stats = msg.stats;
+      delete m.waitNote;
       if (!m.thinking?.trim()) delete m.thinking;
       if (!m.steps?.length) delete m.steps;
       const main = state.chat.messages[s.index];
