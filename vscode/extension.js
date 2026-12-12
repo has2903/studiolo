@@ -226,8 +226,7 @@ const tabs = new Set();   // { panel, session }
 let lastTab = null;       // l'ultima scheda attiva: lì finisce la selezione
 
 function setupTab(ctx, p, chatId) {
-  p.iconPath = { light: vscode.Uri.file(path.join(ctx.extensionPath, "media", "btn-light.svg")),
-                 dark: vscode.Uri.file(path.join(ctx.extensionPath, "media", "btn-dark.svg")) };
+  p.iconPath = vscode.Uri.file(path.join(ctx.extensionPath, "media", "logo.svg"));   // il logo a colori
   const tab = { panel: p, session: null };
   tab.session = new Session(ctx, p.webview, {
     chatId,
@@ -375,7 +374,9 @@ function activate(ctx) {
   }));
 
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  item.text = "$(comment-discussion) Studiolo";
+  // la barra di stato accetta solo icone di un font, a un colore: il logo (media/studiolo.woff) nel viola del logo
+  item.text = "$(studiolo-logo) Studiolo";
+  item.color = "#9a7bff";
   item.tooltip = "Apri Studiolo (Ctrl+Alt+J)";
   item.command = "studiolo.open";
   item.show();

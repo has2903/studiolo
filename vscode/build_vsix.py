@@ -14,7 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-FILES = ["package.json", "extension.js", "README.md", "media/icon.png", "media/activity.svg", "media/btn-light.svg", "media/btn-dark.svg"]
+FILES = ["package.json", "extension.js", "README.md", "media/icon.png", "media/activity.svg", "media/logo.svg", "media/studiolo.woff"]
 
 
 def manifest(pkg):
@@ -48,6 +48,7 @@ CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
   <Default Extension=".md" ContentType="text/markdown"/>
   <Default Extension=".png" ContentType="image/png"/>
   <Default Extension=".svg" ContentType="image/svg+xml"/>
+  <Default Extension=".woff" ContentType="font/woff"/>
   <Default Extension=".vsixmanifest" ContentType="text/xml"/>
 </Types>
 """
