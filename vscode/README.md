@@ -13,6 +13,11 @@ Studiolo dentro l'editor, come Claude Code: la stessa chat dell'app, con Gemma i
   non dice dove sei: gemma riceve il file intero fino a 300 righe (⧉ dice «tutto»), altrimenti le prime 300, o la zona
   del sorgente se è aperto accanto. Per il resto gemma legge il file da sola con `read_open_file` (solo quel file, solo
   lettura, anche con l'Agente spento). Un clic su ⧉ lo esclude dalla domanda.
+- **Motore e modello a mano**: il pallino accanto al nome del modello è verde se il modello è in memoria, vuoto se
+  si caricherà alla prima domanda, giallo mentre si carica o il motore parte, rosso se il motore è spento. Un clic
+  apre i comandi: ▶ Avvia / ⏻ Ferma il motore, **Carica in memoria** / **Togli dalla memoria** il modello. Caricato a
+  mano resta in memoria finché non lo togli (anche chiudendo la scheda o VS Code); altrimenti si toglie da solo 5
+  minuti dopo l'ultima risposta. Da solo non carica mai niente.
 - **Scheda stretta**: gli interruttori (Python, Appunti, Internet…) stanno nel menu **🧰** in alto; schermo, PDF,
   ricerca e conversazione a voce in **⋯** accanto al microfono.
 - **Agente sulla cartella aperta**: le chat nuove partono con la cartella del progetto; accendi 🤖 Agente per fargli
