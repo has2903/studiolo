@@ -999,3 +999,5 @@ button.danger:not(.primary) { color: var(--err); border-color: color-mix(in srgb
 .up-x:hover { color: var(--text); background: var(--raised); }
 .up-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 #up-go:disabled { opacity: .5; }
+.up-btns { align-items: center; }
+.up-btns a.btn, .up-btns button { margin: 0; height: var(--h); padding: 0 var(--s3); border-radius: var(--r); font-size: inherit; box-sizing: border-box; }
