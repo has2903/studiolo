@@ -703,4 +703,6 @@
   "Mettere nel cestino «": "Move «",
   "»?": "» to the trash?",
   "Impostazioni e ricordi: da non togliere.": "Settings and memories: do not remove.",
+  "Clic: avvia o ferma il motore, carica o togli il modello": "Click: start or stop the engine, load or remove the model",
+  "📌 Resta in memoria finché non lo togli (anche chiudendo Studiolo).": "📌 Stays in memory until you remove it (even if you close Studiolo).",
 };

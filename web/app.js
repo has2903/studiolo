@@ -3818,7 +3818,7 @@ function renderEnginePop() {
       `<button data-eng="${e.engOn ? "stop" : "start"}" ${state.enginePending ? "disabled" : ""}>${e.engOn ? tr("⏻ Ferma") : tr("▶ Avvia")}</button></div>` +
     `<div class="erow">${dot(modCls)}<b>${esc(e.model || tr("Modello"))}</b><span class="muted">${esc(state.modelPending ? tr("carico…") : e.loaded ? tr("in memoria") : tr("non in memoria"))}</span>` +
       `<button data-eng="${e.loaded ? "release" : "load"}" ${state.modelPending || !e.model ? "disabled" : ""}>${e.loaded ? tr("Togli dalla memoria") : tr("Carica in memoria")}</button></div>` +
-    `<div class="enote muted">${e.pinned ? tr("📌 Resta in memoria finché non lo togli (anche chiudendo la scheda).")
+    `<div class="enote muted">${e.pinned ? (window.STUDIOLO_VSCODE ? tr("📌 Resta in memoria finché non lo togli (anche chiudendo la scheda).") : tr("📌 Resta in memoria finché non lo togli (anche chiudendo Studiolo)."))
       : tr("Senza caricarlo a mano si toglie da solo 5 minuti dopo l'ultima risposta.")}</div>`;
 }
 function toggleEnginePop(e) {
@@ -3847,7 +3847,7 @@ function toggleEnginePop(e) {
   if (show) {
     renderEnginePop();
     pollModelStatus();
-    const r = $("#model-dot").getBoundingClientRect();
+    const r = (e.currentTarget || $("#model-dot")).getBoundingClientRect();
     pop.style.left = Math.max(8, Math.min(r.left - 40, innerWidth - pop.offsetWidth - 8)) + "px";
     pop.style.top = Math.max(8, r.top - pop.offsetHeight - 10) + "px";
   }
@@ -3898,6 +3898,11 @@ function vscMenu() {
 }
 if (window.STUDIOLO_VSCODE) {
   setupVSCode(); compactVSCode(); renderIde(); vscMenu(); setupModelDot();
+} else {
+  setupModelDot();      // anche nell'app: il pallino accanto al modello, e lo stato del motore in basso a sinistra apre gli stessi comandi
+  $("#engine-status").classList.add("clickable");
+  $("#engine-status").title = tr("Clic: avvia o ferma il motore, carica o togli il modello");
+  $("#engine-status").addEventListener("click", toggleEnginePop);
 }
 
 send("init");
