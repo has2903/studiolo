@@ -121,7 +121,7 @@ settings with the app. Install it from the app: **Settings → ＋ Add to VS Cod
 ## Engines
 
 By default Studiolo runs its own **Ollama** (downloaded by the installer, on port 11435). If you already use another
-local server, pick it in **Settings → Engine**:
+local server, pick it in **Settings → Model → Engine**:
 
 | Engine | Default address |
 |---|---|
@@ -177,7 +177,7 @@ for voice, run from source as below.
 
 1. Install [Ollama](https://ollama.com/download), start it and download a model, for example
    `ollama pull gemma4:e4b` (or `gemma4:26b` with 16 GB of VRAM). LM Studio or another OpenAI-compatible server
-   also works: pick it in **Settings → Engine**.
+   also works: pick it in **Settings → Model → Engine**.
 2. Install Python 3.11 or newer. On Windows use the installer from [python.org](https://www.python.org/downloads/)
    and tick **"Add python.exe to PATH"**; on macOS use python.org or `brew install python`.
 3. Download Studiolo (**Code → Download ZIP** on GitHub, then unzip it) or clone it, and install its few libraries:

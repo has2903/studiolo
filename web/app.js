@@ -2697,7 +2697,7 @@ function renderModelsDlg(info) {
   if (info.error) { $("#md-list").innerHTML = L`<p class="muted">Motore non raggiungibile: ${esc(info.error)}</p>`; return; }
   if (info.external) {     // LM Studio, llama.cpp, Jan…: i modelli si gestiscono nel loro programma
     $("#md-engine").innerHTML = L`<div><b>Motore</b> ${esc(info.name)}<div class="muted small">${esc(info.url)}</div></div>` +
-      L`<p class="muted small">Con un server esterno i modelli si scaricano e si caricano nel suo programma; qui vedi quelli che offre. Per tornare al motore integrato: Impostazioni → Motore.</p>` +
+      L`<p class="muted small">Con un server esterno i modelli si scaricano e si caricano nel suo programma; qui vedi quelli che offre. Per tornare al motore integrato: Impostazioni → Modello → Motore.</p>` +
       L`<div class="md-eng-btns"><button type="button" data-md="refresh">↻</button></div>`;
     $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row"><div class="md-name"><b>${esc(m.name)}</b>` +
       `${m.name === state.settings.model ? L` <span class="pill">predefinito</span>` : ""}</div></div>`).join("") || L`<p class="muted">Il server non offre modelli: caricane uno nel suo programma.</p>`;
@@ -3351,7 +3351,10 @@ function engineFields() {
 }
 $("#s-engine").addEventListener("change", engineFields);
 $("#open-settings").addEventListener("click", () => {
+  const ka = $("#s-keep_alive"), kv = String(state.settings.keep_alive ?? "5m");
+  if (![...ka.options].some((o) => o.value === kv)) ka.add(new Option(kv, kv));   // un valore scritto a mano resta
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
+  if (!ka.value) ka.value = "5m";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
   $("#s-preview_autofix").checked = state.settings.preview_autofix !== false;
   $("#s-update_check").checked = state.settings.update_check !== false;
@@ -3361,7 +3364,53 @@ $("#open-settings").addEventListener("click", () => {
   $("#s-system").placeholder = DEFAULT_SYSTEM;
   send("voices_info");
   ttsLabels();
+  $("#s-search").value = ""; setSearch(""); setTab(state.setTab || "general");
   $("#settings").showModal();
+});
+/* schede e ricerca nelle Impostazioni */
+function setTab(name) {
+  state.setTab = name;
+  document.querySelectorAll("#set-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll("#settings .set-pane").forEach((p) => p.classList.toggle("on", p.dataset.pane === name));
+  $(".set-panes").scrollTop = 0;
+}
+$("#set-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]");
+  if (!b) return;
+  if ($("#s-search").value) { $("#s-search").value = ""; setSearch(""); }
+  setTab(b.dataset.tab);
+});
+function setSearch(q) {
+  const dlg = $("#settings");
+  q = q.trim().toLowerCase();
+  dlg.classList.toggle("searching", !!q);
+  document.querySelectorAll("#set-tabs button").forEach((b) => b.classList.toggle("on", !q && b.dataset.tab === (state.setTab || "general")));
+  let any = false;
+  for (const pane of document.querySelectorAll("#settings .set-pane")) {
+    let hits = 0;
+    for (const it of pane.querySelectorAll(".set-item")) {
+      // il testo visibile e anche le voci dei menu a tendina (es. «Piper», «LM Studio»)
+      const vis = it.cloneNode(true);
+      vis.querySelectorAll("[hidden]").forEach((h) => h.remove());   // non le parti nascoste (es. la chiave dei server OpenAI)
+      const text = (vis.textContent + " " + [...it.querySelectorAll("input[placeholder]")].map((i) => i.placeholder).join(" ")).toLowerCase();
+      const hit = !q || text.includes(q);
+      it.hidden = !hit;
+      if (hit) hits++;
+    }
+    pane.classList.toggle("empty", !!q && !hits);
+    for (const d of pane.querySelectorAll(".set-adv")) {
+      if (q) { d.dataset.was ??= d.open ? "1" : ""; d.open = [...d.querySelectorAll(".set-item")].some((i) => !i.hidden); d.hidden = !d.open; }
+      else { if (d.dataset.was !== undefined) { d.open = !!d.dataset.was; delete d.dataset.was; } d.hidden = false; }
+    }
+    if (hits) any = true;
+  }
+  $("#set-none").hidden = !q || any;
+  $(".set-panes").scrollTop = 0;
+}
+$("#s-search").addEventListener("input", (e) => setSearch(e.target.value));
+$("#s-search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") e.preventDefault();                 // Invio non salva né chiude
+  if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; setSearch(""); }
 });
 // librerie Python per calcoli, dati e documenti: si installano dall'app (Impostazioni, o quando ne manca una)
 const PYLIBS_MODS = ["numpy", "scipy", "sympy", "matplotlib", "pandas", "openpyxl", "odf", "docx", "pptx", "pypdf"];
@@ -3561,7 +3610,7 @@ $("#s-share-copy").addEventListener("click", async () => {
 });
 $("#s-save").addEventListener("click", (e) => {
   const mcpErr = mcpConfigError($("#s-mcp").value);
-  if (mcpErr) { e.preventDefault(); $("#mcp-status").textContent = mcpErr; $("#s-mcp").focus(); return; }
+  if (mcpErr) { e.preventDefault(); setTab("tools"); $("#s-mcp").closest("details").open = true; $("#mcp-status").textContent = mcpErr; $("#s-mcp").focus(); return; }
   const s = {};
   for (const [k, id] of FIELDS) {
     const v = document.getElementById(id).value;

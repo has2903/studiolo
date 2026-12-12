@@ -596,7 +596,7 @@ Ollama. Scheda NVIDIA consigliata su Windows (gemma4:26b vuole circa 12 GB di me
 su Mac il modello usa la memoria condivisa: 16 GB per gemma4:e4b, 32 GB o più per gemma4:26b.
 
 1. Installa **Ollama** da ollama.com/download, avvialo e scarica un modello (`ollama pull gemma4:e4b`), oppure usa
-   LM Studio o un altro server da **Impostazioni → Motore**.
+   LM Studio o un altro server da **Impostazioni → Modello → Motore**.
 2. Installa Python 3.11 o più nuovo: su Windows da python.org, spuntando **"Add python.exe to PATH"**; su Mac da
    python.org o con `brew install python`.
 3. Scarica Studiolo (su GitHub **Code → Download ZIP**, poi estrai) o clonalo, e nella cartella:

@@ -79,7 +79,7 @@ niente si sovrascrive, e **↺ Annulla** rimette tutto com'era. Può anche scriv
 
   { id: "mcp", icon: "🔌", title: "Strumenti esterni (MCP)", text: `
 MCP è un modo standard per dare a un assistente nuovi strumenti: calendario, database, GitHub, un programma tuo.
-In **Impostazioni → Strumenti esterni** incolla la configurazione nello stesso formato degli altri assistenti
+In **Impostazioni → Strumenti → Avanzate → Strumenti esterni** incolla la configurazione nello stesso formato degli altri assistenti
 (\`{"mcpServers": {"nome": {"command": "…", "args": […]}}}\`, oppure \`"url"\` per un server HTTP) e premi **Prova**
 per vedere gli strumenti. Il modello li usa quando servono; ogni azione chiede **Consenti / Rifiuta**, tranne quelle che
 il server dichiara di sola lettura. \`"disabled": true\` spegne un server, \`"trust": true\` non chiede conferma.`, ex: [] },
@@ -147,7 +147,7 @@ che…", oppure gestirli in **Impostazioni → Memoria**.`,
 
   { id: "msg", icon: "⇄", title: "Sotto ogni messaggio", text: `
 - **Copia**, **Rigenera** (nuova risposta), **⇄ Confronta** (la stessa domanda a un altro modello, affiancata).
-- **🔊 Leggi** legge la risposta ad alta voce (Piper, voce naturale, oppure espeak): voce e velocità in Impostazioni → *Voce che legge*.
+- **🔊 Leggi** legge la risposta ad alta voce (Piper, voce naturale, oppure espeak): voce e velocità in Impostazioni → Voce → *Voce che legge*.
 - Sui tuoi messaggi: **Modifica** e rimanda.`, ex: [] },
 
   { id: "voice", icon: "🎤", title: "Dettatura", text: `
@@ -159,7 +159,7 @@ che…", oppure gestirli in **Impostazioni → Memoria**.`,
 **a voce** (Piper, voce naturale) mentre scrive, poi ti riascolta. Puoi **interromperla parlando**. In questa
 modalità il modello risponde breve e parlato; la chat resta scritta come sempre. **■ Termina** nella barra blu.
 Consiglio: con le casse alte usa le cuffie, così la sua voce non viene scambiata per la tua.
-La voce si sceglie in Impostazioni → *Voce che legge* (Paola, Riccardo, voci inglesi; si scaricano lì).`,
+La voce si sceglie in Impostazioni → Voce → *Voce che legge* (Paola, Riccardo, voci inglesi; si scaricano lì).`,
     ex: [{ p: "Facciamo un ripasso a voce di termodinamica: fammi una domanda alla volta e correggimi." }] },
 
   { id: "models", icon: "⬇", title: "Modelli e motore", text: `
@@ -171,7 +171,7 @@ sta nella tua scheda; **Scarica** con un clic, con barra di avanzamento. **Rendi
 poi Alpaca si può disinstallare. **Controlla aggiornamenti** scarica l'ultima versione di Ollama da GitHub.
 
 **Altri motori:** se usi già **LM Studio**, **llama.cpp server**, **Jan** o **vLLM**, scegli il programma in
-**Impostazioni → Motore** (l'indirizzo si compila da solo). Avvialo e caricaci un modello prima; i modelli si
+**Impostazioni → Modello → Motore** (l'indirizzo si compila da solo). Avvialo e caricaci un modello prima; i modelli si
 gestiscono lì, e «Contesto» va messo uguale a quello del server. Tutto il resto (strumenti, documenti, immagini) funziona uguale.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Allegati", text: `
@@ -184,9 +184,9 @@ Nella barra laterale: cerca nelle chat, **＋ Nuova categoria**, trascina una ch
 una chat nel cestino (e ti chiede se togliere anche gli allegati che usava solo lei). **⤓ Esporta** in alto salva la chat
 in Markdown o PDF, con formule e immagini.
 
-**⚙ Impostazioni → 🗂 Dati…** spiega la cartella dei dati: quanto occupa ogni parte, quale chat usa ogni allegato, e
+**⚙ Impostazioni → App e dati → 🗂 Dati…** spiega la cartella dei dati: quanto occupa ogni parte, quale chat usa ogni allegato, e
 quelli che non usa più nessuna chat, da mettere nel cestino con un clic. All'apertura Studiolo controlla se c'è una versione nuova su GitHub: **Aggiorna** la scarica e riapre l'app aggiornata, ✕ chiude
-l'avviso (il controllo si spegne in **⚙ Impostazioni → Aggiornamenti**). **⚙ Impostazioni → Disinstalla…** toglie Studiolo dal PC:
+l'avviso (il controllo si spegne in **⚙ Impostazioni → Generale → Aggiornamenti**). **⚙ Impostazioni → App e dati → Disinstalla…** toglie Studiolo dal PC:
 scegli tu se cancellare anche chat, modelli scaricati e motore. Nella cartella i nomi sono leggibili: le chat
 sono «2026-12-12 Titolo [codice].json», gli allegati «2026-12-12 relazione.pdf/».`, ex: [] },
 
@@ -255,13 +255,13 @@ leggi il riassunto o lo annulli. Clic sulla barretta = **compatta ora**. Se scri
 appena ha finito (10-30 secondi).`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Condividere l'app", text: `
-Impostazioni → Condividi l'app: **⧉ Copia link** copia l'indirizzo di Studiolo su GitHub, **🔗 Apri** lo apre nel browser.
+Impostazioni → App e dati → Condividi l'app: **⧉ Copia link** copia l'indirizzo di Studiolo su GitHub, **🔗 Apri** lo apre nel browser.
 Lì chi lo riceve trova le versioni pronte per Windows e macOS, \`installa.sh\` per Linux e le istruzioni. Le tue chat,
 i ricordi, le impostazioni e le chiavi restano sul tuo PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
 Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.
-Si installa con un clic: **⚙ Impostazioni → Studiolo in VS Code → ＋ Aggiungi a VS Code** (trova da solo VS Code o VSCodium, anche in Flatpak); **Togli da VS Code** la rimuove.
+Si installa con un clic: **⚙ Impostazioni → App e dati → Studiolo in VS Code → ＋ Aggiungi a VS Code** (trova da solo VS Code o VSCodium, anche in Flatpak); **Togli da VS Code** la rimuove.
 - **Ctrl+Alt+J** (o il pulsante sopra il file, o "Studiolo" nella barra di stato) apre Studiolo in una **scheda dell'editor** accanto al file: la trascini a destra, a sinistra o in un'altra finestra, come Claude Code. *Studiolo: Apri in una scheda nuova* ne apre un'altra.
 - Niente elenco di tutte le chat: **🕘** in alto mostra le chat della cartella aperta (con la spunta anche le altre), **＋** ne apre una nuova. Dopo un riavvio di VS Code le schede tornano sulla loro chat.
 - **Il modello vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede (la selezione, o le righe sullo schermo). Un clic lo esclude dalla domanda. Tasto destro sul codice → *Chiedi a Studiolo della selezione* lo copia nella casella.

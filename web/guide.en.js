@@ -77,7 +77,7 @@ or overwritten, and **↺ Undo** puts everything back. It can also write the bib
 
   { id: "mcp", icon: "🔌", title: "External tools (MCP)", text: `
 MCP is a standard way to give an assistant new tools: a calendar, a database, GitHub, a program of yours. In
-**Settings → External tools** paste the configuration in the same format other assistants use
+**Settings → Tools → Advanced → External tools** paste the configuration in the same format other assistants use
 (\`{"mcpServers": {"name": {"command": "…", "args": […]}}}\`, or \`"url"\` for an HTTP server) and press **Test** to
 see the tools. The model uses them when needed; every action asks **Allow / Decline**, except those the server marks as
 read-only. \`"disabled": true\` turns a server off, \`"trust": true\` skips the confirmation.`, ex: [] },
@@ -145,7 +145,7 @@ that…", or manage them in **Settings → Memory**.`,
 
   { id: "msg", icon: "⇄", title: "Below every message", text: `
 - **Copy**, **Regenerate** (a new answer), **⇄ Compare** (the same question to another model, side by side).
-- **🔊 Read aloud** reads the answer out loud (Piper, a natural voice, or espeak): voice and speed in Settings → *Reading voice*.
+- **🔊 Read aloud** reads the answer out loud (Piper, a natural voice, or espeak): voice and speed in Settings → Voice → *Reading voice*.
 - On your own messages: **Edit** and resend.`, ex: [] },
 
   { id: "voice", icon: "🎤", title: "Dictation", text: `
@@ -157,7 +157,7 @@ that…", or manage them in **Settings → Memory**.`,
 **aloud** (Piper, a natural voice) as it writes, then listens again. You can **interrupt it by speaking**. In this
 mode the model answers briefly, in spoken style; the chat is still written as usual. **■ End** in the blue bar.
 Tip: with loud speakers use headphones, so its voice isn't mistaken for yours.
-The voice is chosen in Settings → *Reading voice* (Italian and English voices; they are downloaded there).`,
+The voice is chosen in Settings → Voice → *Reading voice* (Italian and English voices; they are downloaded there).`,
     ex: [{ p: "Let's review thermodynamics out loud: ask me one question at a time and correct me." }] },
 
   { id: "models", icon: "⬇", title: "Models and engine", text: `
@@ -169,7 +169,7 @@ fits your GPU; **Download** with one click, with a progress bar. **Make independ
 then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollama from GitHub.
 
 **Other engines:** if you already use **LM Studio**, **llama.cpp server**, **Jan** or **vLLM**, pick it in
-**Settings → Engine** (the address fills itself in). Start it and load a model first; models are managed there, and
+**Settings → Model → Engine** (the address fills itself in). Start it and load a model first; models are managed there, and
 «Context» should match the server's. Everything else (tools, documents, images) works the same.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Attachments", text: `
@@ -182,9 +182,9 @@ In the sidebar: search chats, **＋ New category**, drag a chat onto a category 
 a chat to the trash (and asks whether to remove the attachments only it used). **⤓ Export** at the top saves the chat
 as Markdown or PDF, with formulas and images.
 
-**⚙ Settings → 🗂 Data…** explains the data folder: how much space each part takes, which chat uses each attachment,
+**⚙ Settings → App and data → 🗂 Data…** explains the data folder: how much space each part takes, which chat uses each attachment,
 and the ones no chat uses any more, to move to the trash with one click. At startup Studiolo checks GitHub for a new version: **Update** downloads it and reopens the app updated, ✕ closes the
-notice (turn the check off in **⚙ Settings → Updates**). **⚙ Settings → Uninstall…** removes Studiolo from
+notice (turn the check off in **⚙ Settings → General → Updates**). **⚙ Settings → App and data → Uninstall…** removes Studiolo from
 the PC: you choose whether to delete chats, downloaded models and the engine too. Names in the folder are readable: chats are
 "2026-12-12 Title [code].json", attachments "2026-12-12 report.pdf/".`, ex: [] },
 
@@ -253,13 +253,13 @@ shows the summary or undoes it. Click the bar = **compact now**. If you write wh
 as soon as it's done (10-30 seconds).`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Sharing the app", text: `
-Settings → Share the app: **⧉ Copy link** copies the address of Studiolo on GitHub, **🔗 Open** opens it in the browser.
+Settings → App and data → Share the app: **⧉ Copy link** copies the address of Studiolo on GitHub, **🔗 Open** opens it in the browser.
 There the recipient finds ready builds for Windows and macOS, \`installa.sh\` for Linux and the instructions. Your chats,
 memories, settings and keys stay on your PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
 Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.
-Install it with one click: **⚙ Settings → Studiolo in VS Code → ＋ Add to VS Code** (finds VS Code or VSCodium by itself, Flatpak too); **Remove from VS Code** takes it away.
+Install it with one click: **⚙ Settings → App and data → Studiolo in VS Code → ＋ Add to VS Code** (finds VS Code or VSCodium by itself, Flatpak too); **Remove from VS Code** takes it away.
 - **Ctrl+Alt+J** (or the button above the file, or "Studiolo" in the status bar) opens Studiolo in an **editor tab** next to the file: drag it left, right or into another window, like Claude Code. *Studiolo: Open in a new tab* opens another one.
 - No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - **The model sees the open file**, like Claude Code: under the message box **⧉ file:lines** shows what it sees (the selection, or the lines on screen). Click it to leave it out of the question. Right-click the code → *Chiedi a Studiolo della selezione* copies it into the box.

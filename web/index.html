@@ -132,10 +132,29 @@
 
 <dialog id="settings">
   <form method="dialog">
-    <h2>Impostazioni</h2>
-    <div class="set-models"><div><b>Modelli e motore</b><div class="muted small">Scarica, cerca, elimina modelli; motore Ollama e aggiornamenti</div></div>
-      <button type="button" id="s-open-models">⚙ Gestisci modelli…</button></div>
-    <div class="engine-box"><b>Motore</b> <small class="muted">(chi fa girare il modello)</small>
+    <div class="set-head"><h2>Impostazioni</h2>
+      <input id="s-search" type="search" autofocus placeholder="Cerca nelle impostazioni" autocomplete="off"></div>
+    <div class="set-body">
+    <nav class="set-tabs" id="set-tabs">
+      <button type="button" data-tab="general" class="on">⚙ Generale</button>
+      <button type="button" data-tab="model">🧠 Modello</button>
+      <button type="button" data-tab="tools">🧰 Strumenti</button>
+      <button type="button" data-tab="voice">🎙 Voce</button>
+      <button type="button" data-tab="memory">💭 Memoria</button>
+      <button type="button" data-tab="app">📦 App e dati</button>
+    </nav>
+    <div class="set-panes">
+    <section class="set-pane on" data-pane="general"><h3>Generale</h3>
+    <div class="set-item"><label>Lingua dell'interfaccia
+      <select id="s-ui_lang"><option value="it">Italiano</option><option value="en">English</option></select></label></div>
+    <div class="set-item"><div class="set-models"><div><b>Aggiornamenti</b><div class="muted small" id="up-version"></div></div>
+      <span class="share-btns"><label class="row-check"><input type="checkbox" id="s-update_check"> All'avvio</label><button type="button" id="s-update-now">Controlla ora</button></span></div></div>
+    <div class="set-item"><div class="notes-row"><span class="muted">Prima volta con Studiolo?</span><button type="button" id="s-welcome">Rivedi la guida iniziale</button></div></div>
+    </section>
+    <section class="set-pane" data-pane="model"><h3>Modello</h3>
+    <div class="set-item"><div class="set-models"><div><b>Modelli e motore</b><div class="muted small">Scarica, cerca, elimina modelli; motore Ollama e aggiornamenti</div></div>
+      <button type="button" id="s-open-models">⚙ Gestisci modelli…</button></div></div>
+    <div class="set-item"><div class="engine-box"><b>Motore</b> <small class="muted">(chi fa girare il modello)</small>
       <label><select id="s-engine">
         <option value="ollama">Ollama integrato (consigliato)</option>
         <option value="lmstudio">LM Studio</option>
@@ -150,35 +169,38 @@
           <input id="s-openai_key" type="password" autocomplete="off"></label>
         <p class="muted small">Avvia prima il server e caricaci un modello. Imposta qui sotto «Contesto» uguale a quello del server: l'app lo usa per capire quanto testo può mandare.</p>
       </div>
-    </div>
-    <div class="set-models"><div><b>Dati e spazio</b><div class="muted small">Cosa c'è nella cartella dei dati, quanto occupa, quali allegati non usa più nessuna chat</div></div>
-      <button type="button" id="s-open-data">🗂 Dati…</button></div>
-    <div class="set-models" id="vsc-row"><div><b>Studiolo in VS Code</b><div class="muted small" id="vsc-status">Studiolo dentro VS Code, come assistente di programmazione: stesse chat, stesse impostazioni.</div></div>
-      <span class="share-btns"><button type="button" id="s-vscode-rm" hidden>Togli da VS Code</button><button type="button" id="s-vscode">＋ Aggiungi a VS Code</button></span></div>
-    <div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Manda il link di Studiolo su GitHub: lì ci sono le versioni per Windows, macOS e Linux e come installarle. Le tue chat e impostazioni restano qui.</div></div>
-      <span class="share-btns"><button type="button" id="s-share-copy">⧉ Copia link</button><button type="button" id="s-share">🔗 Apri</button></span></div>
-    <div class="set-models" id="uninst-row"><div><b>Disinstalla Studiolo</b><div class="muted small">Toglie il programma da questo PC; scegli tu se cancellare anche chat, modelli e motore.</div></div>
-      <button type="button" id="s-uninstall" class="danger">Disinstalla…</button></div>
-    <label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
-      <textarea id="s-system" rows="6"></textarea></label>
-    <div class="grid">
-      <label>Temperatura <input id="s-temperature" type="number" step="0.05" min="0" max="2"></label>
-      <label>Contesto (token) <input id="s-num_ctx" type="number" step="1024" min="2048"></label>
-      <label>Tieni il modello in memoria <input id="s-keep_alive" placeholder="5m, 30m, 0"></label>
-      <label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label>
-    </div>
-    <div class="set-models"><div><b>Aggiornamenti</b><div class="muted small" id="up-version"></div></div>
-      <span class="share-btns"><label class="row-check"><input type="checkbox" id="s-update_check"> All'avvio</label><button type="button" id="s-update-now">Controlla ora</button></span></div>
-    <label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo (al massimo 2 volte)</label>
-    <div class="mem-box"><b>Memoria</b> <small class="muted">(cose che il modello sa di te in tutte le chat)</small>
-      <div id="mem-list"></div>
-      <div class="mem-add"><input id="mem-input" placeholder="Es.: studio Ingegneria al PoliMi"><button type="button" id="mem-add">Aggiungi</button></div>
-    </div>
-    <label>Lingua dell'interfaccia
-      <select id="s-ui_lang"><option value="it">Italiano</option><option value="en">English</option></select></label>
-    <label>Lingua della dettatura
-      <select id="s-dictation_lang"><option value="auto">Automatica (italiano o inglese)</option><option value="it">Italiano</option><option value="en">Inglese</option></select></label>
-    <div class="tts-box"><b>Voce che legge</b> <small class="muted">(🔊 Leggi e 🎙 conversazione)</small>
+    </div></div>
+    <div class="set-item"><label>Tieni il modello in memoria <small class="muted">(dopo l'ultima risposta; con il pallino accanto al modello lo carichi e lo togli a mano)</small>
+      <select id="s-keep_alive"><option value="5m">5 minuti</option><option value="30m">30 minuti</option><option value="2h">2 ore</option>
+        <option value="-1">Finché non lo togli</option><option value="0">Toglilo subito</option></select></label></div>
+    <details class="set-adv"><summary>Avanzate</summary>
+    <div class="grid"><div class="set-item"><label>Contesto (token) <input id="s-num_ctx" type="number" step="1024" min="2048"></label></div><div class="set-item"><label>Temperatura <input id="s-temperature" type="number" step="0.05" min="0" max="2"></label></div></div>
+    <div class="set-item"><label>Indirizzo Ollama <input id="s-host"></label></div>
+    <div class="set-item"><label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
+      <textarea id="s-system" rows="6"></textarea></label></div>
+    </details>
+    </section>
+    <section class="set-pane" data-pane="tools"><h3>Strumenti</h3>
+    <div class="set-item"><label>Cartelle degli appunti <small class="muted">(una per riga; PDF, Word, PowerPoint, Markdown, testo, codice, notebook)</small>
+      <textarea id="s-notes" rows="3"></textarea></label>
+    <div class="notes-row"><span id="notes-status" class="muted">—</span><button type="button" id="notes-reindex">Aggiorna indice</button></div></div>
+    <div class="set-item"><label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
+      <input id="s-web_key" type="password" autocomplete="off"></label>
+    <div class="muted small" id="web-quota-set" hidden></div></div>
+    <div class="set-item"><label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo (al massimo 2 volte)</label></div>
+    <details class="set-adv"><summary>Avanzate</summary>
+    <div class="set-item"><label>Interprete Python per ▶ <input id="s-python"></label>
+    <div id="s-pylibs" class="muted pylibs"></div></div>
+    <div class="set-item"><label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label></div>
+    <div class="set-item"><label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno al modello nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione il modello chiede conferma)</small>
+      <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
+    <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div></div>
+    </details>
+    </section>
+    <section class="set-pane" data-pane="voice"><h3>Voce</h3>
+    <div class="set-item"><label>Lingua della dettatura
+      <select id="s-dictation_lang"><option value="auto">Automatica (italiano o inglese)</option><option value="it">Italiano</option><option value="en">Inglese</option></select></label></div>
+    <div class="set-item"><div class="tts-box"><b>Voce che legge</b> <small class="muted">(🔊 Leggi e 🎙 conversazione)</small>
       <label>Motore
         <select id="s-tts_engine"><option value="piper">Piper: voce naturale</option><option value="espeak">espeak: voce robotica, leggerissima</option></select></label>
       <label class="piper-only">Voce
@@ -194,20 +216,27 @@
           <optgroup label="Altro"><option value="klatt">Klatt (più morbida)</option><option value="whisper">Sussurro</option><option value="whisperf">Sussurro femminile</option><option value="robosoft">Robot</option></optgroup>
         </select></label>
       <div class="tts-row"><button type="button" id="tts-test">▶ Ascolta</button><button type="button" id="tts-reset">Valori iniziali</button></div>
+    </div></div>
+    </section>
+    <section class="set-pane" data-pane="memory"><h3>Memoria</h3>
+    <div class="set-item"><div class="mem-box"><b>Memoria</b> <small class="muted">(cose che il modello sa di te in tutte le chat)</small>
+      <div id="mem-list"></div>
+      <div class="mem-add"><input id="mem-input" placeholder="Es.: studio Ingegneria al PoliMi"><button type="button" id="mem-add">Aggiungi</button></div>
+    </div></div>
+    </section>
+    <section class="set-pane" data-pane="app"><h3>App e dati</h3>
+    <div class="set-item"><div class="set-models"><div><b>Dati e spazio</b><div class="muted small">Cosa c'è nella cartella dei dati, quanto occupa, quali allegati non usa più nessuna chat</div></div>
+      <button type="button" id="s-open-data">🗂 Dati…</button></div></div>
+    <div class="set-item"><div class="set-models" id="vsc-row"><div><b>Studiolo in VS Code</b><div class="muted small" id="vsc-status">Studiolo dentro VS Code, come assistente di programmazione: stesse chat, stesse impostazioni.</div></div>
+      <span class="share-btns"><button type="button" id="s-vscode-rm" hidden>Togli da VS Code</button><button type="button" id="s-vscode">＋ Aggiungi a VS Code</button></span></div></div>
+    <div class="set-item"><div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Manda il link di Studiolo su GitHub: lì ci sono le versioni per Windows, macOS e Linux e come installarle. Le tue chat e impostazioni restano qui.</div></div>
+      <span class="share-btns"><button type="button" id="s-share-copy">⧉ Copia link</button><button type="button" id="s-share">🔗 Apri</button></span></div></div>
+    <div class="set-item"><div class="set-models" id="uninst-row"><div><b>Disinstalla Studiolo</b><div class="muted small">Toglie il programma da questo PC; scegli tu se cancellare anche chat, modelli e motore.</div></div>
+      <button type="button" id="s-uninstall" class="danger">Disinstalla…</button></div></div>
+    </section>
+    <p class="set-none muted" id="set-none" hidden>Nessuna impostazione trovata.</p>
     </div>
-    <label>Interprete Python per ▶ <input id="s-python"></label>
-    <div id="s-pylibs" class="muted pylibs"></div>
-    <label>Cartelle degli appunti <small class="muted">(una per riga; PDF, Word, PowerPoint, Markdown, testo, codice, notebook)</small>
-      <textarea id="s-notes" rows="3"></textarea></label>
-    <div class="notes-row"><span id="notes-status" class="muted">—</span><button type="button" id="notes-reindex">Aggiorna indice</button></div>
-    <label>Indirizzo Ollama <input id="s-host"></label>
-    <label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
-      <input id="s-web_key" type="password" autocomplete="off"></label>
-    <div class="muted small" id="web-quota-set" hidden></div>
-    <div class="notes-row"><span class="muted">Prima volta con Studiolo?</span><button type="button" id="s-welcome">Rivedi la guida iniziale</button></div>
-    <label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno al modello nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione il modello chiede conferma)</small>
-      <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
-    <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div>
+    </div>
     <menu>
       <button value="cancel">Annulla</button>
       <button id="s-save" value="save" class="primary">Salva</button>
