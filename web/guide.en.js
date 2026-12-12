@@ -256,6 +256,7 @@ Install it once from the Studiolo folder with \`python3 vscode/build_vsix.py --i
 - **Ctrl+Alt+J** (or the button above the file, or "Studiolo" in the status bar) opens Studiolo in an **editor tab** next to the file: drag it left, right or into another window, like Claude Code. *Studiolo: Open in a new tab* opens another one.
 - No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - **gemma sees the open file**, like Claude Code: under the message box **⧉ file:lines** shows what it sees (the selection, or the lines on screen). Click it to leave it out of the question. Right-click the code → *Chiedi a Studiolo della selezione* copies it into the box.
+- The **dot** next to the model: green = in memory, hollow = loads at the first question, red = engine off. Guide, export and settings are in **⋯** at the top right.
 - In a narrow tab the switches live in **🧰** at the top; screen, PDF, research and voice conversation in **⋯** under the box.
 - New chats start on the **folder open in VS Code**: turn on 🤖 Agent and gemma works on the project files (with your confirmation).
 - Text files you open from Studiolo open in the editor. Only PDF export has to be done from the app.`, ex: [] },

@@ -618,4 +618,10 @@
   "la selezione di": "the selection of",
   "la parte visibile di": "the visible part of",
   "Escluso: clic per far vedere a gemma": "Left out: click to let gemma see",
+  "Motore spento:": "Engine off:",
+  "è in memoria: risponde subito": "is in memory: answers right away",
+  "Motore pronto.": "Engine ready.",
+  "si carica alla prima domanda (fino a un paio di minuti)": "loads at the first question (up to a couple of minutes)",
+  "Altro": "More",
+  "Esporta in Markdown": "Export to Markdown",
 };

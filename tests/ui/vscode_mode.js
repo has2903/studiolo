@@ -52,4 +52,18 @@ ok($("#ide-chip").classList.contains("off") && ideContext() === null, "clic su �
 $("#ide-chip").click();
 window.studioloEditor(null);
 ok($("#ide-chip").hidden, "nessun file aperto: niente ⧉");
+
+// ⋯ in alto e pallino del modello
+vscMenu(); setupModelDot();
+ok($("#vsc-menu") && getComputedStyle($(".export")).display === "none", "guida, esporta e impostazioni sotto ⋯");
+fromBackend({ kind: "models", models: ["gemma4:26b", "gemma3:4b"] }); $("#model-select").value = "gemma4:26b";
+fromBackend({ kind: "engine", ok: true, text: "Motore pronto" });
+fromBackend({ kind: "model_status", ok: true, loaded: [] }); await wait(10);
+ok($("#model-dot").className === "off" && /prima domanda/.test($("#model-dot").title), "pronto ma non in memoria: pallino vuoto");
+fromBackend({ kind: "model_status", ok: true, loaded: ["gemma4:26b"] }); await wait(10);
+ok($("#model-dot").className === "on", "in memoria: pallino verde");
+fromBackend({ kind: "model_status", ok: false, loaded: null }); await wait(10);
+ok($("#model-dot").className === "err", "motore spento: rosso");
+Object.defineProperty(document, "hidden", { value: false, configurable: true }); sent = []; hook(); pollModelStatus();
+ok(sent.some((x) => x.op === "model_status"), "chiede solo lo stato");
 window.STUDIOLO_VSCODE = false;

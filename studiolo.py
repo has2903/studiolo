@@ -574,6 +574,20 @@ class Studio:
             self.send("notes_status", text=self.notes.status, building=False)
         threading.Thread(target=work, daemon=True).start()
 
+    def do_model_status(self, msg):
+        """Il motore risponde? Quali modelli sono in memoria? (solo lettura: non carica niente)"""
+        def work():
+            ok = bool(self.engine.alive(timeout=2)) if not self.backend.openai else True
+            loaded = None
+            if ok and not self.backend.openai:
+                try:
+                    with urllib.request.urlopen(self.engine.url("/api/ps"), timeout=3) as r:
+                        loaded = [m.get("name") or m.get("model") for m in json.load(r).get("models", [])]
+                except Exception:
+                    loaded = None
+            self.send("model_status", ok=ok, loaded=loaded)
+        threading.Thread(target=work, daemon=True).start()
+
     def do_models(self, msg):
         def work():
             try:

@@ -7,10 +7,13 @@ Studiolo dentro l'editor, come Claude Code: la stessa chat dell'app, con Gemma i
   *Studiolo: Apri in una scheda nuova* ne apre un'altra (ognuna con la sua chat).
 - **Le chat della cartella**: niente elenco laterale di tutte le chat. In alto **🕘** mostra le chat della cartella
   aperta in VS Code (con la spunta anche quelle delle altre cartelle), **＋** ne apre una nuova, ⚙ e 📖 sono
-  impostazioni e guida. Dopo un riavvio di VS Code le schede tornano sulla loro chat.
+  impostazioni e guida (nel menu ⋯ in alto a destra). Dopo un riavvio di VS Code le schede tornano sulla loro chat.
 - **Vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede gemma (le righe
   selezionate o, senza selezione, quelle sullo schermo; al massimo 300 righe). Un clic lo esclude dalla domanda.
   Tasto destro sul codice → *Chiedi a Studiolo della selezione* lo copia anche nella casella.
+- **Stato del modello**: il pallino accanto al nome del modello è verde se il modello è in memoria (risponde
+  subito), vuoto se il motore è pronto ma il modello si caricherà alla prima domanda, giallo mentre il motore parte,
+  rosso se il motore è spento. Non carica mai il modello in anticipo.
 - **Scheda stretta**: gli interruttori (Python, Appunti, Internet…) stanno nel menu **🧰** in alto; schermo, PDF,
   ricerca e conversazione a voce in **⋯** accanto al microfono.
 - **Agente sulla cartella aperta**: le chat nuove partono con la cartella del progetto; accendi 🤖 Agente per fargli

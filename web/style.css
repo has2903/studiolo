@@ -867,3 +867,30 @@ body.vscode header > .vsc-bar:last-child { margin-left: 0; }
 .vsc-tools-pop .switch:has(input:checked) { border-color: transparent; background: transparent; }
 .vsc-tools-pop .switch:has(input:checked):hover, .vsc-tools-pop .switch:hover { background: var(--raised); }
 .vsc-more-row button { border-color: transparent !important; background: transparent !important; }
+
+/* schede molto strette (VS Code): niente esce dalla scheda */
+body.vscode header { overflow: hidden; }
+body.vscode #mode-select { flex: 0 1 140px; min-width: 64px; }
+body.vscode .composer-bar { min-width: 0; }
+body.vscode .composer-bar .cb-left { flex: 0 0 auto; }
+body.vscode .composer-bar .cb-right { flex: 1 1 auto; min-width: 0; justify-content: flex-end; gap: 4px; }
+body.vscode .composer-bar #model-select { flex: 0 1 auto; min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; padding-right: 2px; }
+body.vscode #input { overflow-y: auto; scrollbar-width: thin; }
+.vsc-menu-pop button { justify-content: flex-start; height: 32px; border-color: transparent; background: transparent; font-size: 13px; text-align: left; }
+.vsc-menu-pop button:hover { background: var(--raised); }
+#model-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid var(--muted); box-sizing: border-box; }
+#model-dot.on { background: #3fb950; border-color: #3fb950; }
+#model-dot.off { background: transparent; border-color: var(--muted); }
+#model-dot.wait { border-color: #d29922; animation: pulse 1.2s ease-in-out infinite; }
+#model-dot.err { background: var(--err); border-color: var(--err); }
+@container chat (max-width: 420px) {
+  body.vscode #ide-chip { display: none; }
+  body.vscode .empty h1, body.vscode .empty h2 { font-size: 22px; }
+}
+@container chat (max-width: 420px) {
+  body.vscode .composer-bar button { width: 30px; min-width: 30px; }
+  body.vscode .composer-bar .cb-left { gap: 0; }
+  body.vscode .composer-bar .switch.think { padding: 0 5px; }
+  body.vscode .composer-bar { gap: 4px; }
+  body.vscode footer { padding-left: 8px; padding-right: 8px; }
+}

@@ -1229,6 +1229,7 @@ function handleBackend(msg) {
       el.classList.toggle("ok", !!msg.ok);
       break;
     }
+    case "model_status": state.modelStatus = msg; renderModelDot(); break;
     case "models": {
       state.models = msg.models;
       const sel = $("#model-select");
@@ -1278,6 +1279,7 @@ function handleBackend(msg) {
       break;
     }
     case "done": {
+      if (window.STUDIOLO_VSCODE) setTimeout(pollModelStatus, 500);   // il modello ora è in memoria
       const s = state.streaming;
       if (!s || s.rid !== msg.rid) return;
       hideAsk();
@@ -3677,6 +3679,66 @@ function compactVSCode() {
     for (const pp of [pop, pop2]) if (!pp.hidden && !pp.contains(e.target)) pp.hidden = true;
   });
 }
-if (window.STUDIOLO_VSCODE) { setupVSCode(); compactVSCode(); renderIde(); }
+/* pallino accanto al modello: verde = in memoria, vuoto = si carica alla prima domanda, rosso = motore spento.
+   Si chiede solo lo stato (mai caricare il modello in anticipo) */
+function renderModelDot() {
+  const dot = $("#model-dot");
+  if (!dot) return;
+  const st = state.modelStatus, eng = $("#engine-status");
+  const model = $("#model-select").value;
+  let cls = "wait", tip = eng.textContent || tr("Avvio del motore…");
+  const starting = !eng.classList.contains("ok") && !eng.classList.contains("err");   // init sta ancora avviando il motore
+  if (starting) { cls = "wait"; }
+  else if (eng.classList.contains("err") || (st && !st.ok)) { cls = "err"; tip = L`Motore spento: ${eng.textContent}`; }
+  else if (st?.loaded && model && st.loaded.includes(model)) { cls = "on"; tip = L`${model} è in memoria: risponde subito`; }
+  else if (st?.loaded) { cls = "off"; tip = L`Motore pronto. ${model} si carica alla prima domanda (fino a un paio di minuti)`; }
+  else if (eng.classList.contains("ok")) { cls = "off"; tip = eng.textContent; }
+  dot.className = cls;
+  dot.title = tip;
+}
+function pollModelStatus() {
+  if (!document.hidden) send("model_status");
+}
+function setupModelDot() {
+  const dot = document.createElement("span");
+  dot.id = "model-dot";
+  $("#model-select").before(dot);
+  new MutationObserver(renderModelDot).observe($("#engine-status"), { childList: true, characterData: true, subtree: true, attributes: true });
+  $("#model-select").addEventListener("change", () => { renderModelDot(); pollModelStatus(); });
+  setInterval(pollModelStatus, 8000);
+  setTimeout(pollModelStatus, 1500);
+  renderModelDot();
+}
+
+/* ⋯ in alto: guida, esporta e impostazioni in un solo menu (la scheda può essere molto stretta) */
+function vscMenu() {
+  const old = [$("#vsc-guide"), $("#vsc-settings"), $(".export")];
+  const btn = document.createElement("button");
+  btn.id = "vsc-menu"; btn.className = "icon-btn"; btn.textContent = "⋯"; btn.title = tr("Altro");
+  const pop = document.createElement("div");
+  pop.className = "vsc-pop vsc-menu-pop"; pop.hidden = true;
+  const items = [["📖 " + tr("Guida"), () => $("#open-guide").click()],
+    ["⬇ " + tr("Esporta in Markdown"), () => $('#export-menu [data-exp="md"]').click()],
+    ["⚙ " + tr("Impostazioni"), () => $("#open-settings").click()]];
+  for (const [label, fn] of items) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.addEventListener("click", () => { pop.hidden = true; fn(); });
+    pop.appendChild(b);
+  }
+  old.forEach((x) => x && (x.style.display = "none"));
+  $("header .vsc-bar:last-child").appendChild(btn);
+  document.body.appendChild(pop);
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const show = pop.hidden;
+    document.querySelectorAll(".vsc-pop").forEach((x) => (x.hidden = true));
+    pop.hidden = !show;
+    if (show) { const r = btn.getBoundingClientRect(); pop.style.top = r.bottom + 6 + "px"; pop.style.left = Math.max(8, r.right - pop.offsetWidth) + "px"; }
+  });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
+}
+if (window.STUDIOLO_VSCODE) {
+  setupVSCode(); compactVSCode(); renderIde(); vscMenu(); setupModelDot();
+}
 
 send("init");
