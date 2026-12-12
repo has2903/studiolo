@@ -60,6 +60,12 @@ jobs:
       - name: Avvio dell'app impacchettata (macOS)
         if: runner.os == 'macOS'
         run: python packaging/smoke.py dist/Studiolo.app/Contents/MacOS/Studiolo
+      - name: Modalità per VS Code dell'app impacchettata (Windows)
+        if: runner.os == 'Windows'
+        run: python packaging/smoke_vscode.py dist/Studiolo/Studiolo.exe
+      - name: Modalità per VS Code dell'app impacchettata (macOS)
+        if: runner.os == 'macOS'
+        run: python packaging/smoke_vscode.py dist/Studiolo.app/Contents/MacOS/Studiolo
       - name: Archivio (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
