@@ -5,6 +5,7 @@ L'anteprima la calcola l'interprete di run_python (quello con pandas), così ved
 """
 import json
 import re
+import time
 import subprocess
 import uuid
 from pathlib import Path
@@ -57,8 +58,15 @@ print(json.dumps(out))
 def store(folder, name, raw):
     """Salva il file allegato in una cartella tutta sua e ne ritorna il percorso."""
     safe = re.sub(r"[^\w.\- ]+", "_", Path(name).name) or "dati.csv"
-    d = Path(folder) / uuid.uuid4().hex[:12]
-    d.mkdir(parents=True, exist_ok=True)
+    # una cartella per allegato (due file con lo stesso nome non si sovrascrivono), con un nome leggibile:
+    # «2026-12-12 relazione.pdf», poi «2026-12-12 relazione.pdf (2)»…
+    base = f"{time.strftime('%Y-%m-%d')} {safe}"[:90].rstrip(" .")
+    d = Path(folder) / base
+    k = 2
+    while d.exists():
+        d = Path(folder) / f"{base} ({k})"
+        k += 1
+    d.mkdir(parents=True)
     p = d / safe
     p.write_bytes(raw)
     return p

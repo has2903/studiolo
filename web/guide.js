@@ -181,7 +181,12 @@ file modificabile), file di testo e codice. 🖥 allega una cattura dello scherm
 
   { id: "chats", icon: "🗂", title: "Chat, categorie ed esportazione", text: `
 Nella barra laterale: cerca nelle chat, **＋ Nuova categoria**, trascina una chat in una categoria o usa 📁. 🗑 manda
-una chat nel cestino. **⤓ Esporta** in alto salva la chat in Markdown o PDF, con formule e immagini.`, ex: [] },
+una chat nel cestino (e ti chiede se togliere anche gli allegati che usava solo lei). **⤓ Esporta** in alto salva la chat
+in Markdown o PDF, con formule e immagini.
+
+**⚙ Impostazioni → 🗂 Dati…** spiega la cartella dei dati: quanto occupa ogni parte, quale chat usa ogni allegato, e
+quelli che non usa più nessuna chat, da mettere nel cestino con un clic. Nella cartella i nomi sono leggibili: le chat
+sono «2026-12-12 Titolo [codice].json», gli allegati «2026-12-12 relazione.pdf/».`, ex: [] },
 
   { id: "keys", icon: "⌨", title: "Scorciatoie e zoom", text: `
 | Tasti | Effetto |

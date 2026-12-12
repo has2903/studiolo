@@ -151,6 +151,8 @@
         <p class="muted small">Avvia prima il server e caricaci un modello. Imposta qui sotto «Contesto» uguale a quello del server: l'app lo usa per capire quanto testo può mandare.</p>
       </div>
     </div>
+    <div class="set-models"><div><b>Dati e spazio</b><div class="muted small">Cosa c'è nella cartella dei dati, quanto occupa, quali allegati non usa più nessuna chat</div></div>
+      <button type="button" id="s-open-data">🗂 Dati…</button></div>
     <div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Prepara un archivio da mandare a qualcuno: solo il programma e l'installatore, senza le tue chat, i ricordi, le impostazioni e le chiavi. Va in Scaricati.</div></div>
       <button type="button" id="s-share">⤴ Condividi</button></div>
     <label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
@@ -243,6 +245,19 @@
     <p class="muted">📎 allega PDF, Word, Excel e immagini · 🖥 mostra a gemma lo schermo · 🤖 lavora sui file di una cartella · ⚙ Impostazioni per tutto il resto</p>
   </section>
   <menu><button type="button" id="wz-skip">Salta</button><span class="spacer"></span><button type="button" id="wz-back">Indietro</button><button type="button" id="wz-next" class="primary">Avanti</button></menu>
+</dialog>
+
+<dialog id="data-dlg">
+  <form method="dialog">
+    <h2>Dati e spazio</h2>
+    <p class="muted small" id="dd-where"></p>
+    <div id="dd-parts" class="dd-parts"></div>
+    <h3 class="md-h">Allegati e file</h3>
+    <div class="dd-filter seg" id="dd-filter"><button type="button" data-f="unused" class="on">Non usati da nessuna chat</button><button type="button" data-f="all">Tutti</button></div>
+    <div id="dd-items" class="dd-items"></div>
+    <p class="muted small">Quello che togli va nel cestino del sistema: si può ancora recuperare da lì.</p>
+    <menu><button type="button" id="dd-open">📂 Apri la cartella</button><span class="spacer"></span><button value="close">Chiudi</button></menu>
+  </form>
 </dialog>
 
 <dialog id="models-dlg">

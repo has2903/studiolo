@@ -179,7 +179,12 @@ then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollam
 
   { id: "chats", icon: "🗂", title: "Chats, categories and export", text: `
 In the sidebar: search chats, **＋ New category**, drag a chat onto a category or use 📁. 🗑 moves
-a chat to the trash. **⤓ Export** at the top saves the chat as Markdown or PDF, with formulas and images.`, ex: [] },
+a chat to the trash (and asks whether to remove the attachments only it used). **⤓ Export** at the top saves the chat
+as Markdown or PDF, with formulas and images.
+
+**⚙ Settings → 🗂 Data…** explains the data folder: how much space each part takes, which chat uses each attachment,
+and the ones no chat uses any more, to move to the trash with one click. Names in the folder are readable: chats are
+"2026-12-12 Title [code].json", attachments "2026-12-12 report.pdf/".`, ex: [] },
 
   { id: "keys", icon: "⌨", title: "Shortcuts and zoom", text: `
 | Keys | Effect |

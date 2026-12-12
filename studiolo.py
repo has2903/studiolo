@@ -37,6 +37,7 @@ from imagegen import ImageGen  # noqa: E402
 import imagegen as imagegen_mod  # noqa: E402
 import pylibs  # noqa: E402
 import datafile  # noqa: E402
+import datamgr  # noqa: E402
 import papers  # noqa: E402
 import translate  # noqa: E402
 import screen  # noqa: E402
@@ -163,6 +164,7 @@ def _cc_cmd(compiler, std, f):
 
 # testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
 UI_EN = {
+    "{n} nel cestino ({mb} MB liberati)": "{n} moved to the trash ({mb} MB freed)",
     "Carico il modello in memoria… dopo l'avvio del computer può volerci un minuto.": "Loading the model into memory… right after the computer starts this can take a minute.",
     "Documento": "Document",
     "Controllo di coerenza": "Consistency check",
@@ -267,6 +269,46 @@ def load_settings():
     if not s.get("python"):
         s["python"] = default_python()
     return s
+
+
+def _safe_name(text, limit=60):
+    """Un pezzo di nome di file leggibile ovunque (Linux, Windows, macOS)."""
+    t = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(text or "")).strip(" .")
+    t = re.sub(r"\s+", " ", t)[:limit].rstrip(" .")
+    return t
+
+
+def chat_file(cid, chat=None):
+    """Il file di una chat. Il nome è leggibile, «2026-12-12 Titolo [codice].json»; il codice (l'id) resta in fondo
+    perché il programma la ritrova da lì. Con chat dato: il nome che deve avere ora (il titolo può essere cambiato)."""
+    cid = re.sub(r"[^\w-]", "", str(cid))
+    old = CHATS / f"{cid}.json"
+    found = old if old.exists() else next(iter(sorted(CHATS.glob(f"* [[]{cid}].json"))), None)
+    if chat is None:
+        return found or old
+    t0 = next((m.get("time") for m in chat.get("messages") or [] if m.get("time")), None)
+    if found and found != old and re.match(r"\d{4}-\d\d-\d\d ", found.name):
+        day = found.name[:10]                         # la data resta quella di quando è nata la chat
+    else:
+        day = time.strftime("%Y-%m-%d", time.localtime((t0 / 1000) if t0 else time.time()))
+    title = _safe_name(chat.get("title")) or "Chat"
+    return CHATS / f"{day} {title} [{cid}].json"
+
+
+def migrate_chat_files():
+    """Chat salvate con il vecchio nome (solo il codice): rinominate con data e titolo."""
+    for f in list(CHATS.glob("*.json")):
+        if " [" in f.name:
+            continue
+        try:
+            c = json.loads(f.read_text())
+            new = chat_file(c["id"], c)
+            if new.exists() and new.stat().st_mtime >= f.stat().st_mtime:
+                f.unlink()               # una versione più recente c'è già col nome nuovo
+            else:
+                f.replace(new)
+        except Exception:
+            continue
 
 
 def save_json(path: Path, obj):
@@ -1048,7 +1090,7 @@ class Studio:
 
     def do_chat_group(self, msg):
         """Sposta una chat in una categoria ("" = nessuna), senza cambiarne la data."""
-        f = CHATS / f"{msg['id']}.json"
+        f = chat_file(msg['id'])
         if f.exists():
             c = json.loads(f.read_text())
             c["group"] = msg.get("group") or ""
@@ -1057,7 +1099,7 @@ class Studio:
 
     def do_chat_set_compact(self, msg):
         """Aggiunge il riassunto della compattazione a una chat salvata, senza toccarne i messaggi."""
-        f = CHATS / f"{msg['id']}.json"
+        f = chat_file(msg['id'])
         if not f.exists():
             return
         c = json.loads(f.read_text())
@@ -1068,13 +1110,13 @@ class Studio:
         save_json(f, c)
 
     def do_load_chat(self, msg):
-        f = CHATS / f"{msg['id']}.json"
+        f = chat_file(msg['id'])
         if f.exists():
             self.send("chat", chat=json.loads(f.read_text()))
 
     def do_save_chat(self, msg):
         chat = msg["chat"]
-        f = CHATS / f"{chat['id']}.json"
+        f = chat_file(chat["id"])
         if not chat.get("messages") and f.exists():
             # protezione: mai sostituire una chat con messaggi con una versione vuota o senza messaggi
             try:
@@ -1088,7 +1130,12 @@ class Studio:
                 chat["group"] = json.loads(f.read_text()).get("group", "")
             except Exception:
                 pass
-        save_json(CHATS / f"{chat['id']}.json", chat)
+        new = chat_file(chat["id"], chat)       # nome leggibile: data, titolo e codice
+        save_json(new, chat)
+        cid = new.name.rsplit("[", 1)[-1][:-6]
+        for old in [CHATS / f"{cid}.json", *CHATS.glob(f"* [[]{cid}].json")]:
+            if old.exists() and old != new:
+                old.unlink()                  # il titolo è cambiato (o era il nome vecchio): un file solo per chat
         self.send_chats()
 
     # ---------- memoria permanente ----------
@@ -1366,11 +1413,52 @@ class Studio:
         self.send("conv", state="spento")
 
     def do_delete_chat(self, msg):
-        f = CHATS / f"{msg['id']}.json"
+        f = chat_file(msg['id'])
+        left = []
         if f.exists():
+            try:
+                left = datamgr.only_used_by(DATA, msg["id"])   # prima di toglierla: dopo nessuno li nomina più
+            except Exception:
+                left = []
             # nel cestino, non cancellazione definitiva
             self.trash(f)
         self.send_chats()
+        if left:
+            self.send("chat_files_left", id=msg["id"], items=[{"path": i["path"], "name": i["name"], "size": i["size"]} for i in left])
+
+    # ---------- 🗂 Dati: cosa c'è nella cartella dei dati e cosa si può togliere ----------
+    def do_data_info(self, msg):
+        def work():
+            try:
+                self.send("data_info", **datamgr.info(DATA))
+            except Exception as e:
+                self.send("toast", text=f"Errore: {e}")
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_data_trash(self, msg):
+        """Nel cestino del sistema (mai cancellato per sempre): solo allegati, documenti, file creati, indici, registro."""
+        n, size = 0, 0
+        for path in msg.get("paths") or []:
+            p = datamgr.removable(DATA, path)
+            if not p or not p.exists():
+                continue
+            try:
+                size += datamgr.size_of(p)
+                self.trash(p)
+                n += 1
+            except Exception as e:
+                self.send("toast", text=f"Errore: {e}")
+        if n:
+            self.send("toast", text=self.ui("{n} nel cestino ({mb} MB liberati)", n=n, mb=round(size / 1e6, 1)))
+        if msg.get("refresh", True):
+            self.do_data_info({})
+
+    def do_data_open(self, msg):
+        """Mostra la cartella dei dati (o una sua parte) nel gestore dei file."""
+        p = Path(msg.get("path") or DATA).resolve()
+        if p != DATA.resolve() and DATA.resolve() not in p.parents:
+            return
+        self.open_uri((p if p.is_dir() else p.parent).as_uri())
 
     # ---------- chat con strumenti ----------
     TRANSLATE_TOOL = {
@@ -3696,6 +3784,7 @@ Window = Studio   # nome storico, usato dalle prove
 def main():
     """Linux con GTK4 e WebKitGTK: shell_gtk. Altrimenti (Windows, macOS, o STUDIOLO_SHELL=webview): pywebview."""
     CHATS.mkdir(parents=True, exist_ok=True)
+    migrate_chat_files()
     want = os.environ.get("STUDIOLO_SHELL", "")
     if want != "webview" and sys.platform.startswith("linux"):
         try:

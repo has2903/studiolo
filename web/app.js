@@ -1232,6 +1232,16 @@ function handleBackend(msg) {
       el.classList.toggle("ok", !!msg.ok);
       break;
     }
+    case "data_info": state.dataInfo = msg; renderData(); break;
+    case "chat_files_left": {
+      const n = msg.items.length, mb = (msg.items.reduce((t, i) => t + i.size, 0) / 1e6).toFixed(1);
+      const names = msg.items.slice(0, 3).map((i) => i.name).join(", ") + (n > 3 ? "…" : "");
+      ask(L`La chat usava ${n} allegati che nessun'altra chat usa (${names}, ${mb} MB). Metterli nel cestino?`,
+        { ok: tr("🗑 Anche gli allegati"), cancel: tr("Tienili"), danger: true }).then((y) => {
+        if (y) send("data_trash", { paths: msg.items.map((i) => i.path), refresh: !!$("#data-dlg")?.open });
+      });
+      break;
+    }
     case "model_status":
       state.modelStatus = msg;
       if (!msg.loading) state.enginePending = state.modelPending = null;
@@ -2415,14 +2425,14 @@ function placeCompactMark() {
 // conferme e domande piccole, vicino al pulsante cliccato (niente finestre che coprono tutto)
 let askAnchor = null;
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#ask-pop")) askAnchor = e.target.closest?.("button, .chat-item, [data-ci]") || e.target; }, true);
-function ask(text, { ok = "OK", danger = false, input = null } = {}) {
+function ask(text, { ok = "OK", danger = false, input = null, cancel = null } = {}) {
   $("#ask-pop")?._done(null);
   return new Promise((resolve) => {
     const pop = document.createElement("div");
     pop.id = "ask-pop";
     pop.innerHTML = `<div class="ask-text">${esc(text).replace(/\n/g, "<br>")}</div>` +
       (input !== null ? `<input type="text" class="ask-input">` : "") +
-      L`<div class="ctx-pop-btns"><button type="button" data-ap="no">Annulla</button>` +
+      `<div class="ctx-pop-btns"><button type="button" data-ap="no">${esc(cancel || tr("Annulla"))}</button>` +
       `<button type="button" class="primary${danger ? " danger" : ""}" data-ap="ok">${esc(ok)}</button></div>`;
     const inp = $(".ask-input", pop);
     if (inp) inp.value = input;
@@ -2439,7 +2449,8 @@ function ask(text, { ok = "OK", danger = false, input = null } = {}) {
       const b = e.target.closest("[data-ap]");
       if (b) done(b.dataset.ap === "ok" ? val() : (inp ? null : false));
     });
-    document.body.appendChild(pop);
+    // dentro una finestra modale aperta (Dati, Modelli…), altrimenti resterebbe dietro e non si potrebbe cliccare
+    ([...document.querySelectorAll("dialog[open]")].pop() || document.body).appendChild(pop);
     let a = askAnchor && document.body.contains(askAnchor) && askAnchor.getBoundingClientRect();
     if (a && !a.width && askAnchor.parentElement) a = askAnchor.parentElement.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight;
@@ -2494,6 +2505,83 @@ $("#ask-toggle").addEventListener("change", (e) => send("save_settings", { setti
 $("#plan-toggle").addEventListener("change", (e) => send("save_settings", { settings: { plan_tool: e.target.checked } }));
 /* segnaposto corto quando la casella è stretta, così non va a capo tagliato */
 new ResizeObserver(() => renderResearchBtn()).observe($("#input"));
+/* ---------- 🗂 Dati e spazio: la cartella dei dati spiegata (datamgr.py) ---------- */
+const mbs = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b ? Math.max(1, Math.round(b / 1e3)) + " KB" : "0";
+let ddFilter = "unused";
+function openData() {
+  $("#data-dlg").showModal();
+  if (!state.dataInfo) $("#dd-parts").innerHTML = L`<p class="muted">Carico…</p>`;
+  send("data_info");
+}
+function renderData() {
+  const d = state.dataInfo;
+  if (!d || !$("#data-dlg")) return;
+  $("#dd-where").innerHTML = L`Cartella: <code>${esc(d.folder)}</code> · in tutto <b>${mbs(d.total)}</b>`;
+  // le parti piccole da tenere (impostazioni, ricordi, categorie) in una riga sola; le parti vuote non si mostrano
+  const keep = d.parts.filter((p) => p.how === "keep");
+  const parts = d.parts.filter((p) => p.how !== "keep" && (p.size > 0 || p.how === "chat"));
+  if (keep.length) parts.push({ how: "keep", label: keep.map((p) => tr(p.label)).join(", "), size: keep.reduce((t, p) => t + p.size, 0),
+    desc: tr("Impostazioni e ricordi: da non togliere."), path: d.folder, raw: true });
+  const maxSize = Math.max(...parts.map((p) => p.size), 1);
+  $("#dd-parts").innerHTML = parts.map((p) => {
+    let act = "", extra = "";
+    if (p.how === "items") {
+      extra = p.count ? L` · ${p.count}` + (p.unused ? L`, <b>${p.unused} non usati</b> (${mbs(p.unused_size)})` : "") : "";
+    } else if (p.how === "chat") extra = ` · ${p.count}`;
+    if (p.how === "rebuild" || p.how === "log") act = `<button type="button" data-ddtrash="${esc(p.path)}">${tr("🗑 Togli")}</button>`;
+    const tag = p.how === "keep" ? `<span class="dd-keep">${tr("da tenere")}</span>` : "";
+    return `<div class="dd-part"><div class="dd-bar" style="width:${Math.max(2, (100 * p.size) / maxSize)}%"></div>` +
+      `<div class="dd-row"><b>${esc(p.raw ? p.label : tr(p.label))}</b>${tag}<span class="muted">${mbs(p.size)}${extra}</span>` +
+      `<span class="spacer"></span>${act}<button type="button" data-ddopen="${esc(p.path)}" title="${esc(tr("Mostra nella cartella"))}">📂</button></div>` +
+      `<div class="muted small">${esc(tr(p.desc))}</div></div>`;
+  }).join("");
+  const kinds = { files: tr("Allegato"), docs: tr("Documento"), outputs: tr("Creato da gemma"), images: tr("Immagine") };
+  const items = d.items.filter((i) => ddFilter === "all" || !i.chats.length).sort((a, b) => b.size - a.size);
+  const unused = d.items.filter((i) => !i.chats.length);
+  $("#dd-items").innerHTML = (ddFilter === "unused" && unused.length
+      ? `<div class="dd-all"><span class="muted">${L`${unused.length} oggetti, ${mbs(unused.reduce((t, i) => t + i.size, 0))}`}</span>` +
+        `<button type="button" class="danger" data-ddall>${tr("🗑 Metti tutti nel cestino")}</button></div>` : "") +
+    (items.length ? items.map((i) => {
+      const when = i.date ? new Date(i.date * 1000).toLocaleDateString() : "";
+      const used = i.chats.length
+        ? L`usato da: ${i.chats.map((c) => `<a href="#" data-ddchat="${esc(c.id)}">${esc(c.title)}</a>`).join(", ")}`
+        : `<span class="dd-unused">${tr("nessuna chat lo usa")}</span>`;
+      const name = i.kind === "files" && i.inside.length ? i.inside.join(", ") : i.name;
+      return `<div class="dd-item"><div class="dd-main"><b title="${esc(i.path)}">${esc(name)}</b>` +
+        `<div class="muted small">${esc(kinds[i.kind] || i.kind)} · ${mbs(i.size)} · ${esc(when)} · ${used}</div></div>` +
+        `<button type="button" data-ddopen="${esc(i.path)}" title="${esc(tr("Mostra nella cartella"))}">📂</button>` +
+        `<button type="button" data-ddtrash="${esc(i.path)}" title="${esc(tr("Sposta nel cestino"))}">🗑</button></div>`;
+    }).join("") : `<p class="muted">${ddFilter === "unused" ? tr("Niente da togliere: ogni allegato è usato da una chat.") : tr("Nessun allegato.")}</p>`);
+}
+$("#data-dlg").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-f],[data-ddopen],[data-ddtrash],[data-ddall],[data-ddchat],#dd-open");
+  if (!t) return;
+  if (t.dataset.f) {
+    ddFilter = t.dataset.f;
+    $("#dd-filter").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === t));
+    return renderData();
+  }
+  if (t.id === "dd-open") return send("data_open", {});
+  if (t.dataset.ddopen) return send("data_open", { path: t.dataset.ddopen });
+  if (t.dataset.ddchat !== undefined) {
+    e.preventDefault();
+    $("#data-dlg").close();
+    return send("load_chat", { id: t.dataset.ddchat });
+  }
+  const d = state.dataInfo;
+  if (t.dataset.ddall !== undefined) {
+    const un = d.items.filter((i) => !i.chats.length);
+    return ask(L`Mettere nel cestino ${un.length} oggetti che nessuna chat usa (${mbs(un.reduce((x, i) => x + i.size, 0))})?`, { ok: tr("🗑 Nel cestino"), danger: true })
+      .then((y) => y && send("data_trash", { paths: un.map((i) => i.path) }));
+  }
+  if (t.dataset.ddtrash) {
+    const it = d.items.find((i) => i.path === t.dataset.ddtrash) || d.parts.find((p) => p.path === t.dataset.ddtrash);
+    const warn = it?.chats?.length ? " " + L`Lo usa ancora: ${it.chats.map((c) => c.title).join(", ")}.` : "";
+    return ask(L`Mettere nel cestino «${it?.label ? tr(it.label) : it?.name || ""}»?` + warn, { ok: tr("🗑 Nel cestino"), danger: true })
+      .then((y) => y && send("data_trash", { paths: [t.dataset.ddtrash] }));
+  }
+});
+
 /* ---------- ⚙ Gestisci modelli: elenco, scarica, elimina, motore senza Alpaca (models_mgr.py) ---------- */
 const isEmbed = (m) => /embed|nomic-bert|bge-|minilm/i.test(m);
 const gb = (b) => (b / 1e9).toFixed(b > 1e10 ? 0 : 1) + " GB";
@@ -3258,6 +3346,7 @@ function mcpTestResult(msg) {
 }
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
+$("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
 $("#s-share").addEventListener("click", () => {
   $("#s-share").disabled = true;
   $("#share-status").textContent = tr("Preparo l'archivio…");
@@ -3788,6 +3877,7 @@ function vscMenu() {
   pop.className = "vsc-pop vsc-menu-pop"; pop.hidden = true;
   const items = [["📖 " + tr("Guida"), () => $("#open-guide").click()],
     ["⬇ " + tr("Esporta in Markdown"), () => $('#export-menu [data-exp="md"]').click()],
+    ["🗂 " + tr("Dati e spazio"), () => openData()],
     ["⚙ " + tr("Impostazioni"), () => $("#open-settings").click()]];
   for (const [label, fn] of items) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = label;

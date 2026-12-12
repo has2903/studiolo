@@ -10,6 +10,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import studiolo as C  # noqa: E402
 
+# le prove non scrivono mai nella cartella dei dati vera (allegati, chat, impostazioni, categorie)
+_TMP_DATA = Path(tempfile.mkdtemp(prefix="studiolo-test-data-"))
+C.DATA = _TMP_DATA
+C.CHATS = _TMP_DATA / "chats"
+C.SETTINGS_FILE = _TMP_DATA / "settings.json"
+C.Studio.GROUPS_FILE = _TMP_DATA / "groups.json"
+
 W = C.Window
 
 

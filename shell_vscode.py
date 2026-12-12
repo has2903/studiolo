@@ -156,6 +156,7 @@ class VSCodeStudio(studiolo.Studio):
 
 def run():
     studiolo.CHATS.mkdir(parents=True, exist_ok=True)
+    studiolo.migrate_chat_files()
     app = VSCodeStudio()
     try:
         app.serve()

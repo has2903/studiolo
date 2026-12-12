@@ -104,4 +104,29 @@ fromBackend({ kind: "model_status", ok: false, loaded: null, pinned: false }); a
 ok(ep.querySelector('[data-eng="start"]') && $("#model-dot").classList.contains("err"), "spento: rosso e ▶ Avvia");
 document.body.click();
 window.STUDIOLO_VSCODE = false;
+// 🗂 Dati e spazio
+sent = []; hook();
+openData(); await wait(10);
+ok(sent.some((x) => x.op === "data_info") && $("#data-dlg").open, "🗂 Dati: apre e chiede lo stato");
+fromBackend({ kind: "data_info", folder: "/d", total: 3e8, parts: [
+  { key: "chats", label: "Chat", desc: "d", how: "chat", path: "/d/chats", size: 5e6, count: 2 },
+  { key: "files", label: "Allegati", desc: "d", how: "items", path: "/d/files", size: 2.9e8, count: 2, unused: 1, unused_size: 1.4e8 },
+  { key: "ollama.log", label: "Registro del motore", desc: "d", how: "log", path: "/d/ollama.log", size: 2e5 },
+  { key: "settings.json", label: "Impostazioni", desc: "d", how: "keep", path: "/d/settings.json", size: 1e3 }],
+  items: [{ kind: "files", path: "/d/files/a", name: "a", inside: ["Report.docx"], size: 1.4e8, date: 1765550000, chats: [] },
+          { kind: "files", path: "/d/files/b", name: "b", inside: ["b.pdf"], size: 1.5e8, date: 1765550000, chats: [{ id: "c1", title: "Tesi" }] }] });
+await wait(10);
+ok($("#dd-items").textContent.includes("Report.docx") && !$("#dd-items").textContent.includes("b.pdf"), "di base solo gli allegati non usati");
+$('#dd-filter [data-f="all"]').click();
+ok($("#dd-items").textContent.includes("Tesi"), "Tutti: mostra quale chat usa l'allegato");
+$('#dd-items [data-ddtrash="/d/files/a"]').click(); await wait(10);
+ok($("#data-dlg #ask-pop"), "la conferma sta dentro la finestra (cliccabile)");
+$('#ask-pop [data-ap="ok"]').click(); await wait(10);
+ok(sent.some((x) => x.op === "data_trash" && x.paths[0] === "/d/files/a"), "🗑 manda nel cestino l'allegato");
+$("#data-dlg").close();
+sent = [];
+fromBackend({ kind: "chat_files_left", id: "c9", items: [{ path: "/d/files/z", name: "z", size: 2e6 }] }); await wait(10);
+ok($("#ask-pop")?.textContent.includes("Tienili"), "eliminando una chat chiede degli allegati");
+$('#ask-pop [data-ap="ok"]').click(); await wait(10);
+ok(sent.some((x) => x.op === "data_trash" && x.paths[0] === "/d/files/z"), "…e li mette nel cestino se dici sì");
 

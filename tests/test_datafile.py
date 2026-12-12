@@ -62,5 +62,16 @@ class Preview(unittest.TestCase):
         self.assertTrue(str(p).startswith(self.dir))
 
 
+class ReadableFolderTest(unittest.TestCase):
+    def test_folder_named_by_date_and_file(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        a = datafile.store(d, "relazione.pdf", b"x")
+        b = datafile.store(d, "relazione.pdf", b"y")
+        self.assertRegex(a.parent.name, r"^\d{4}-\d\d-\d\d relazione\.pdf$")
+        self.assertEqual(b.parent.name, a.parent.name + " (2)")
+        self.assertEqual(a.read_bytes(), b"x")
+
+
 if __name__ == "__main__":
     unittest.main()

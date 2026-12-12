@@ -911,3 +911,27 @@ body.vscode #input { overflow-y: auto; scrollbar-width: thin; }
 .pdot.err { background: var(--err); border-color: var(--err); }
 .pdot.wait { border-color: #d29922; background: #d2992255; animation: pulse 1.2s ease-in-out infinite; }
 body.vscode header > .vsc-bar:last-child { margin-left: auto; }
+
+/* 🗂 Dati e spazio */
+#data-dlg { width: min(720px, 96vw); }
+.dd-parts { display: flex; flex-direction: column; gap: 4px; margin: var(--s2) 0; }
+.dd-part { position: relative; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.dd-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+.dd-row { position: relative; display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.dd-row .spacer, menu .spacer { flex: 1; }
+.dd-part > .small { position: relative; margin-top: 2px; }
+.dd-row button, .dd-item button { height: 26px; padding: 0 8px; font-size: 12px; flex-shrink: 0; }
+.dd-keep { font-size: 11px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
+.dd-filter { margin: var(--s2) 0; align-self: flex-start; }
+.dd-items { display: flex; flex-direction: column; gap: 4px; }
+.dd-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); }
+.dd-main { flex: 1; min-width: 0; }
+.dd-main b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-unused { color: #d29922; }
+.dd-all { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.dd-filter.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.dd-filter.seg button { border: none; border-radius: 0; height: 30px; background: transparent; font-size: 12.5px; }
+.dd-filter.seg button.on { background: var(--accent-soft); color: var(--text); }
+.dd-row .muted { white-space: nowrap; }
+.dd-row b { min-width: 0; }
