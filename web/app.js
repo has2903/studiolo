@@ -3602,7 +3602,8 @@ function ideContext() {
 }
 function ideText(i) {
   const r = i.sel || i.vis;
-  const where = i.sel ? L`righe ${r.a}-${r.b} selezionate` : r ? L`righe ${r.a}-${r.b} visibili sullo schermo` : "";
+  const where = i.sel ? L`righe ${r.a}-${r.b} selezionate` : r && i.preview ? L`aperto in anteprima; qui le righe ${r.a}-${r.b} del file`
+    : r ? L`righe ${r.a}-${r.b} visibili sullo schermo` : "";
   const head = L`[Nell'editor (VS Code) l'utente ha aperto il file ${i.path}` + (where ? ` (${where})` : "") + "]";
   const body = r?.text ? `\n\`\`\`${i.lang || ""}\n${r.text}\n\`\`\`` : "";
   return head + body + "\n" + tr("[Domanda dell'utente:]") + "\n";

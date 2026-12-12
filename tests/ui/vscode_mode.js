@@ -67,3 +67,8 @@ ok($("#model-dot").className === "err", "motore spento: rosso");
 Object.defineProperty(document, "hidden", { value: false, configurable: true }); sent = []; hook(); pollModelStatus();
 ok(sent.some((x) => x.op === "model_status"), "chiede solo lo stato");
 window.STUDIOLO_VSCODE = false;
+window.STUDIOLO_VSCODE = true;
+window.studioloEditor({ path: "/p/learn/01_se2.md", rel: "learn/01_se2.md", lang: "markdown", preview: true, vis: { a: 1, b: 3, text: "# Teoria" } });
+ok(ideText(ide.info).includes("anteprima") && ideText(ide.info).includes("# Teoria"), "anteprima Markdown: gemma riceve il file");
+window.studioloEditor(null);
+window.STUDIOLO_VSCODE = false;

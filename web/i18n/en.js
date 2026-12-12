@@ -624,4 +624,6 @@
   "si carica alla prima domanda (fino a un paio di minuti)": "loads at the first question (up to a couple of minutes)",
   "Altro": "More",
   "Esporta in Markdown": "Export to Markdown",
+  "aperto in anteprima; qui le righe": "open as a preview; here lines",
+  "del file": "of the file",
 };

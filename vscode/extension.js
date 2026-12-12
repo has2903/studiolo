@@ -164,7 +164,7 @@ class Session {
       if (!this.pageReady && /"op":\s*"init"/.test(m.s)) {
         this.pageReady = true;
         for (const q of this.pageQueue.splice(0)) this.webview.postMessage(q);
-        this.webview.postMessage({ t: "editor", info: editorInfo() });
+        editorInfo().then((info) => this.webview.postMessage({ t: "editor", info }));
       }
       this.queueOrWrite(m);
       if (first && this.pageReady && this.resume) {
@@ -280,7 +280,46 @@ function rangeInfo(doc, start, end) {
   if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS) + "\n…";
   return { a: a + 1, b: b + 1, text };
 }
-function editorInfo() {
+/* l'ultima cosa guardata: un editor di testo, oppure una scheda che non è un editor di testo ma mostra un file
+   (anteprima Markdown, editor personalizzati, notebook): allora si legge il file intero, fino al limite */
+let lastShown = null;    // vscode.Uri della scheda non di testo, se è stata l'ultima attiva
+async function tabUri(tab) {
+  const inp = tab && tab.input;
+  if (!inp) return null;
+  if (inp.uri) return inp.uri;                       // testo, editor personalizzato, notebook
+  if (inp.modified) return inp.modified;             // confronto
+  // anteprima Markdown integrata ("Preview x.md" / "Anteprima x.md"): il file con quel nome tra quelli aperti
+  if (inp.viewType && /markdown/i.test(inp.viewType)) {
+    const name = String(tab.label || "").replace(/^\S+\s+/, "").replace(/^\[|\]$/g, "");
+    const doc = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && path.basename(d.uri.fsPath) === name);
+    if (doc) return doc.uri;
+    if (name && !/[*?{}[\]]/.test(name)) {                    // non è tra quelli aperti: lo si cerca nel progetto
+      const found = await vscode.workspace.findFiles("**/" + name, "**/node_modules/**", 2);
+      if (found.length === 1) return found[0];
+    }
+  }
+  return null;
+}
+async function onTabs() {
+  const tab = vscode.window.tabGroups.activeTabGroup && vscode.window.tabGroups.activeTabGroup.activeTab;
+  if (!tab || (tab.input && tab.input.viewType && /studiolo\.tab/.test(tab.input.viewType))) return;  // la scheda di Studiolo
+  const inp = tab.input;
+  if (inp instanceof vscode.TabInputText) { lastShown = null; return; }  // ci pensa l'editor
+  const uri = await tabUri(tab);
+  if (uri && uri.scheme === "file") { lastShown = uri; pushEditor(); }
+}
+async function fileInfo(uri) {
+  try {
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const last = Math.max(0, Math.min(doc.lineCount, MAX_LINES) - 1);
+    return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: doc.languageId === "plaintext" ? "" : doc.languageId,
+             preview: true, vis: rangeInfo(doc, new vscode.Position(0, 0), new vscode.Position(last, doc.lineAt(last).text.length)) };
+  } catch {
+    return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: "" };   // non è testo: solo il nome
+  }
+}
+async function editorInfo() {
+  if (lastShown) return fileInfo(lastShown);
   const ed = vscode.window.activeTextEditor || lastEditor;
   if (!ed || ed.document.isClosed || !["file", "untitled"].includes(ed.document.uri.scheme)) return null;
   const doc = ed.document;
@@ -297,8 +336,8 @@ function editorInfo() {
 let editorTimer = null;
 function pushEditor() {
   clearTimeout(editorTimer);
-  editorTimer = setTimeout(() => {
-    const info = editorInfo();
+  editorTimer = setTimeout(async () => {
+    const info = await editorInfo();
     for (const s of sessions) s.toPage({ t: "editor", info });
   }, 250);
 }
@@ -307,12 +346,15 @@ function activate(ctx) {
   output = vscode.window.createOutputChannel("Studiolo");
   ctx.subscriptions.push(output);
   lastEditor = vscode.window.activeTextEditor;
-  ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) { lastEditor = ed; pushEditor(); } }));
+  ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) { lastEditor = ed; lastShown = null; pushEditor(); } }));
   ctx.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((e) => { if (e.textEditor === (vscode.window.activeTextEditor || lastEditor)) pushEditor(); }));
   ctx.subscriptions.push(vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (e.textEditor === (vscode.window.activeTextEditor || lastEditor)) pushEditor(); }));
   ctx.subscriptions.push(vscode.workspace.onDidCloseTextDocument((doc) => {
     if (lastEditor && lastEditor.document === doc) { lastEditor = vscode.window.visibleTextEditors[0]; pushEditor(); }
   }));
+  ctx.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(onTabs));
+  ctx.subscriptions.push(vscode.window.tabGroups.onDidChangeTabGroups(onTabs));
+  onTabs();
   ctx.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     for (const s of sessions) s.toPage({ t: "workspace", path: workspaceFolder() });
   }));
