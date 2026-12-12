@@ -319,6 +319,38 @@ class Engine:
         ok, text = self._ensure()
         return ok, (text + " · Alpaca chiusa" if closed else text)
 
+    def port_engines(self, foreign_only=False):
+        """Processi "ollama serve" sulla nostra porta (Linux), anche avviati da un'altra finestra di Studiolo."""
+        port = self.settings["host"].split("://", 1)[-1].rsplit(":", 1)[-1]
+        out = []
+        if not Path("/proc").is_dir():
+            return out
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit():
+                continue
+            try:
+                cmd = (d / "cmdline").read_bytes().split(b"\0")
+                if len(cmd) < 2 or not cmd[0].endswith(b"ollama") or cmd[1] != b"serve":
+                    continue
+                env = (d / "environ").read_bytes().split(b"\0")
+                host = next((e[12:].decode() for e in env if e.startswith(b"OLLAMA_HOST=")), "127.0.0.1:11434")
+                if host.rsplit(":", 1)[-1] == port:
+                    out.append(int(d.name))
+            except OSError:
+                continue
+        return out
+
+    def stop_any(self):
+        """Ferma il motore sulla nostra porta, chiunque l'abbia avviato."""
+        self.stop()
+        for pid in self.port_engines():
+            osutil.kill_pid(pid)
+        for _ in range(40):
+            if not self.alive(0.3):
+                return True
+            time.sleep(0.25)
+        return not self.alive(0.3)
+
     def foreign_engines(self):
         """Processi "ollama serve" sulla nostra porta che non usano il motore scelto nelle impostazioni
         (per esempio quello di Alpaca rimasto acceso da un avvio precedente)."""
@@ -588,7 +620,7 @@ class Studio:
                         loaded = [m.get("name") or m.get("model") for m in json.load(r).get("models", [])]
                 except Exception:
                     loaded = None
-            self.send("model_status", ok=ok, loaded=loaded)
+            self.send("model_status", ok=ok, loaded=loaded, pinned=self.settings.get("keep_alive") in (-1, "-1", "-1m"))
         threading.Thread(target=work, daemon=True).start()
 
     def do_models(self, msg):
@@ -668,6 +700,80 @@ class Studio:
             self.send("toast", text=self.ui("Impossibile eliminare: {e}", e=e))
         self.do_models({})
         self.do_models_info({})
+
+    # ---------- motore e modello a mano (pallino accanto al modello) ----------
+    def _keep_alive(self):
+        k = self.settings.get("keep_alive", "5m")
+        if isinstance(k, str) and k.strip().lstrip("-").isdigit():
+            k = int(k)          # "-1" dalle Impostazioni: Ollama vuole il numero (o una durata con l'unità)
+        return k if k not in ("", None) else "5m"
+
+    PINNED = -1      # keep_alive: resta in memoria finché non lo si toglie
+
+    def do_engine_start(self, msg):
+        def work():
+            ok, text = self.backend.ensure()
+            self.send("engine", ok=ok, text=self._engine_text(text), backend=self.settings.get("backend", "ollama"))
+            if ok:
+                self.do_models({})
+            self.do_model_status({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_engine_stop(self, msg):
+        def work():
+            if self.backend.openai:
+                self.send("toast", text=self.ui("Il motore è {name}: si ferma da lì.", name=self.backend.name()))
+                return
+            self.settings["keep_alive"] = "5m"        # con il motore spento non c'è niente da tenere in memoria
+            save_json(SETTINGS_FILE, self.settings)
+            self.send("settings_patch", settings={"keep_alive": "5m"})
+            stopped = self.engine.stop_any()
+            self.send("engine", ok=False, text=self.ui("Motore fermato") if stopped else self.ui("Il motore non si ferma"),
+                      backend=self.settings.get("backend", "ollama"))
+            self.do_model_status({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_model_load(self, msg):
+        """Carica il modello e lo tiene in memoria finché non lo si toglie (anche tra una domanda e l'altra)."""
+        name = str(msg.get("name") or self.settings.get("model") or "")
+        def work():
+            if self.backend.openai:
+                self.send("toast", text=self.ui("I modelli li gestisce {name}: scaricali e caricali lì.", name=self.backend.name()))
+                return
+            ok, text = self.backend.ensure()
+            if not ok:
+                self.send("engine", ok=False, text=self._engine_text(text))
+                self.do_model_status({})
+                return
+            self.settings["keep_alive"] = self.PINNED   # anche ogni domanda lo lascia lì
+            save_json(SETTINGS_FILE, self.settings)
+            self.send("settings_patch", settings={"keep_alive": self.PINNED})
+            self.send("model_status", ok=True, loaded=None, loading=name)
+            try:
+                req = urllib.request.Request(self.engine.url("/api/generate"), headers={"Content-Type": "application/json"},
+                                             data=json.dumps({"model": name, "keep_alive": self.PINNED,
+                                                              "options": {"num_ctx": int(self.settings.get("num_ctx", 16384))}}).encode())
+                urllib.request.urlopen(req, timeout=600).read()
+                self.send("toast", text=self.ui("{name} è in memoria e ci resta finché non lo togli", name=name))
+            except Exception as e:
+                self.send("toast", text=self.ui("Caricamento non riuscito: {e}", e=e))
+            self.do_model_status({})
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_model_release(self, msg):
+        """Toglie il modello dalla memoria e torna allo scarico automatico (5 minuti dopo l'ultima risposta)."""
+        name = str(msg.get("name") or self.settings.get("model") or "")
+        def work():
+            self.settings["keep_alive"] = "5m"
+            save_json(SETTINGS_FILE, self.settings)
+            self.send("settings_patch", settings={"keep_alive": "5m"})
+            if not self.backend.openai:
+                try:
+                    models_mgr.unload(self.engine.url, name)
+                except Exception as e:
+                    self.send("toast", text=f"Errore: {e}")
+            self.do_model_status({})
+        threading.Thread(target=work, daemon=True).start()
 
     def do_model_unload(self, msg):
         if self.backend.openai:
@@ -1018,7 +1124,7 @@ class Studio:
         def work():
             body = {
                 "model": msg["model"], "stream": False, "think": False,
-                "keep_alive": self.settings.get("keep_alive", "5m"),
+                "keep_alive": self._keep_alive(),
                 "options": {"temperature": 0.2, "num_predict": 24, "num_ctx": 4096},
                 "messages": [{"role": "user", "content":
                               "Scrivi un titolo di massimo 5 parole, nella lingua della domanda, per una chat "
@@ -1303,7 +1409,7 @@ class Studio:
 
         def ask(prompt, schema):
             b = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": False,
-                 "format": schema, "keep_alive": self.settings.get("keep_alive", "5m"),
+                 "format": schema, "keep_alive": self._keep_alive(),
                  "options": {"temperature": 0.2, "num_ctx": 16384}}
             with self.backend.chat(b, timeout=900) as resp:
                 return "".join(d.get("message", {}).get("content", "") for d in resp)
@@ -1552,7 +1658,7 @@ class Studio:
             "model": msg.get("model") or self.settings["model"],
             "messages": msg["messages"],
             "stream": True,
-            "keep_alive": self.settings.get("keep_alive", "5m"),
+            "keep_alive": self._keep_alive(),
             "options": {
                 "temperature": float(self.settings.get("temperature", 0.7)),
                 "num_ctx": int(self.settings.get("num_ctx", 16384)),
@@ -2796,7 +2902,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
     def _llm_once(self, model, messages, st, json_schema=None, on_text=None):
         messages = self._lang(list(messages))
         body = {"model": model, "messages": messages, "stream": bool(on_text), "think": False,
-                "keep_alive": self.settings.get("keep_alive", "5m"),
+                "keep_alive": self._keep_alive(),
                 "options": {"temperature": 0.3, "num_ctx": max(int(self.settings.get("num_ctx", 16384)), 16384)}}
         if json_schema:
             body["format"] = json_schema
@@ -3574,7 +3680,8 @@ Al massimo circa {words} parole."""
             except Exception:
                 pass
         self.imagegen.stop()
-        self.engine.stop()
+        if self._keep_alive() != self.PINNED:
+            self.engine.stop()       # con il modello "fissato" in memoria il motore resta acceso: lo ferma solo ⏻
         self.dictation.shutdown()
         if self.conv:
             self.conv.stop()

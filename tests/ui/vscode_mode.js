@@ -83,3 +83,25 @@ ok(pl.tools.includes("open_file") && pl.open_file === "/p/big.py", "read_open_fi
 fromBackend({ kind: "done", rid: pl.rid, stats: {} }); await wait(20); state.streaming = false;
 window.studioloEditor(null);
 window.STUDIOLO_VSCODE = false;
+// clic sul pallino: motore e memoria a mano
+window.STUDIOLO_VSCODE = true;
+fromBackend({ kind: "engine", ok: true, text: "pronto" });
+fromBackend({ kind: "model_status", ok: true, loaded: [], pinned: false }); await wait(10);
+$("#model-dot").click(); await wait(10);
+const ep = $(".vsc-engine-pop");
+ok(ep && !ep.hidden && ep.textContent.includes("non in memoria") && ep.querySelector('[data-eng="stop"]'), "il pallino apre motore e memoria");
+sent = []; hook();
+ep.querySelector('[data-eng="load"]').click(); await wait(10);
+ok(sent.some((x) => x.op === "model_load" && x.name === $("#model-select").value) && $("#model-dot").classList.contains("wait"), "Carica: chiede il caricamento, pallino giallo");
+fromBackend({ kind: "model_status", ok: true, loaded: [$("#model-select").value], pinned: true }); await wait(10);
+ok($("#model-dot").classList.contains("on") && $("#model-dot").classList.contains("pinned") && ep.textContent.includes("finché non lo togli"), "caricato: verde e fissato");
+ep.querySelector('[data-eng="release"]').click(); await wait(10);
+ok(sent.some((x) => x.op === "model_release"), "Togli dalla memoria");
+ep.querySelector('[data-eng="stop"]').click(); await wait(10);
+ok(sent.some((x) => x.op === "engine_stop"), "Ferma il motore");
+fromBackend({ kind: "engine", ok: false, text: "Motore fermato" });
+fromBackend({ kind: "model_status", ok: false, loaded: null, pinned: false }); await wait(10);
+ok(ep.querySelector('[data-eng="start"]') && $("#model-dot").classList.contains("err"), "spento: rosso e ▶ Avvia");
+document.body.click();
+window.STUDIOLO_VSCODE = false;
+

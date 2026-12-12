@@ -1232,7 +1232,10 @@ function handleBackend(msg) {
       el.classList.toggle("ok", !!msg.ok);
       break;
     }
-    case "model_status": state.modelStatus = msg; renderModelDot(); break;
+    case "model_status":
+      state.modelStatus = msg;
+      if (!msg.loading) state.enginePending = state.modelPending = null;
+      renderModelDot(); break;
     case "models": {
       state.models = msg.models;
       const sel = $("#model-select");
@@ -3696,20 +3699,78 @@ function renderModelDot() {
   const model = $("#model-select").value;
   let cls = "wait", tip = eng.textContent || tr("Avvio del motore…");
   const starting = !eng.classList.contains("ok") && !eng.classList.contains("err");   // init sta ancora avviando il motore
-  if (starting) { cls = "wait"; }
+  if (state.modelPending || st?.loading) { cls = "wait"; tip = tr("Carico il modello in memoria…"); }
+  else if (state.enginePending) { cls = "wait"; tip = state.enginePending === "stop" ? tr("Fermo il motore…") : tr("Avvio del motore…"); }
+  else if (starting) { cls = "wait"; }
   else if (eng.classList.contains("err") || (st && !st.ok)) { cls = "err"; tip = L`Motore spento: ${eng.textContent}`; }
   else if (st?.loaded && model && st.loaded.includes(model)) { cls = "on"; tip = L`${model} è in memoria: risponde subito`; }
   else if (st?.loaded) { cls = "off"; tip = L`Motore pronto. ${model} si carica alla prima domanda (fino a un paio di minuti)`; }
   else if (eng.classList.contains("ok")) { cls = "off"; tip = eng.textContent; }
-  dot.className = cls;
-  dot.title = tip;
+  dot.className = cls + (st?.pinned ? " pinned" : "");
+  dot.title = tip + (st?.pinned ? " · " + tr("resta in memoria finché non lo togli") : "") + " · " + tr("clic: motore e memoria");
+  renderEnginePop();
+}
+/* clic sul pallino: avviare o fermare il motore, caricare o togliere il modello (resta finché non lo togli) */
+function engineState() {
+  const st = state.modelStatus, eng = $("#engine-status"), model = $("#model-select").value;
+  const engOn = !!(st ? st.ok : eng.classList.contains("ok")) && !eng.classList.contains("err");
+  const loaded = !!(st?.loaded && model && st.loaded.includes(model));
+  return { engOn, loaded, model, pinned: !!st?.pinned };
+}
+function renderEnginePop() {
+  const pop = $(".vsc-engine-pop");
+  if (!pop || pop.hidden) return;
+  const e = engineState();
+  const dot = (c) => `<span class="pdot ${c}"></span>`;
+  const engCls = state.enginePending ? "wait" : e.engOn ? "on" : "err";
+  const modCls = state.modelPending || state.modelStatus?.loading ? "wait" : e.loaded ? "on" : "off";
+  pop.innerHTML =
+    `<div class="erow">${dot(engCls)}<b>${tr("Motore")}</b><span class="muted">${esc(e.engOn ? tr("acceso") : tr("spento"))}</span>` +
+      `<button data-eng="${e.engOn ? "stop" : "start"}" ${state.enginePending ? "disabled" : ""}>${e.engOn ? tr("⏻ Ferma") : tr("▶ Avvia")}</button></div>` +
+    `<div class="erow">${dot(modCls)}<b>${esc(e.model || tr("Modello"))}</b><span class="muted">${esc(state.modelPending ? tr("carico…") : e.loaded ? tr("in memoria") : tr("non in memoria"))}</span>` +
+      `<button data-eng="${e.loaded ? "release" : "load"}" ${state.modelPending || !e.model ? "disabled" : ""}>${e.loaded ? tr("Togli dalla memoria") : tr("Carica in memoria")}</button></div>` +
+    `<div class="enote muted">${e.pinned ? tr("📌 Resta in memoria finché non lo togli (anche chiudendo la scheda).")
+      : tr("Senza caricarlo a mano si toglie da solo 5 minuti dopo l'ultima risposta.")}</div>`;
+}
+function toggleEnginePop(e) {
+  e.stopPropagation();
+  let pop = $(".vsc-engine-pop");
+  if (!pop) {
+    pop = document.createElement("div");
+    pop.className = "vsc-pop vsc-engine-pop";
+    pop.hidden = true;
+    document.body.appendChild(pop);
+    pop.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const b = ev.target.closest("[data-eng]");
+      if (!b) return;
+      const model = $("#model-select").value, a = b.dataset.eng;
+      if (a === "start" || a === "stop") { state.enginePending = a; send(a === "start" ? "engine_start" : "engine_stop"); }
+      if (a === "load") { state.modelPending = "load"; send("model_load", { name: model }); }
+      if (a === "release") { state.modelPending = "release"; send("model_release", { name: model }); }
+      renderModelDot();
+    });
+    document.addEventListener("click", (ev) => { if (!pop.hidden && !pop.contains(ev.target)) pop.hidden = true; });
+  }
+  const show = pop.hidden;
+  document.querySelectorAll(".vsc-pop").forEach((x) => (x.hidden = true));
+  pop.hidden = !show;
+  if (show) {
+    renderEnginePop();
+    pollModelStatus();
+    const r = $("#model-dot").getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(r.left - 40, innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.max(8, r.top - pop.offsetHeight - 10) + "px";
+  }
 }
 function pollModelStatus() {
   if (!document.hidden) send("model_status");
 }
 function setupModelDot() {
-  const dot = document.createElement("span");
+  const dot = document.createElement("button");
+  dot.type = "button";
   dot.id = "model-dot";
+  dot.addEventListener("click", toggleEnginePop);
   $("#model-select").before(dot);
   new MutationObserver(renderModelDot).observe($("#engine-status"), { childList: true, characterData: true, subtree: true, attributes: true });
   $("#model-select").addEventListener("change", () => { renderModelDot(); pollModelStatus(); });
