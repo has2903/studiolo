@@ -455,7 +455,7 @@ function stepHtml(st, idx) {
   if (!st) return "";
   if (st.tool === "plan") return planStepHtml(st);
   if (st.tool === "image") {
-    const head = L`🎨 gemma ha generato un'immagine`;
+    const head = L`🎨 Il modello ha generato un'immagine`;
     const prompt = L`<div class="img-prompt" title="Prompt usato">${esc(st.code_src || "")}</div>`;
     if (st.image) {
       const src = encodeURI("file://" + st.image.path);
@@ -487,22 +487,22 @@ function stepHtml(st, idx) {
   if (st.tool === "web") {
     const items = (st.results || []).map((r) => `<li><a href="${esc(r.url)}" title="${esc(r.url)}">${esc(r.title || r.url)}</a><small>${esc(hostOf(r.url))} · ${esc((r.snippet || "").slice(0, 200))}</small></li>`).join("");
     const status = st.code === undefined ? tr("cerco…") : st.error ? tr("errore:") + " " + esc(st.error) : st.results?.length ? L`${st.results.length} risultati${st.via ? " · " + esc(st.via) : ""}` : tr("nessun risultato");
-    return L`<div class="tool-step"><details><summary>🌐 gemma ha cercato su internet: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+    return L`<div class="tool-step"><details><summary>🌐 Il modello ha cercato su internet: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
   }
   if (st.tool === "page") {
     const r = st.results?.[0];
     const status = st.code === undefined ? tr("leggo…") : st.error ? tr("non riuscita: ") + esc(st.error) : "letta";
-    return L`<div class="tool-step memory">📄 gemma ha letto&nbsp;<a href="${esc(r?.path || st.code_src)}" title="${esc(st.code_src)}">${esc(r?.title || st.code_src)}</a>&nbsp;<span class="muted">${status}</span></div>`;
+    return L`<div class="tool-step memory">📄 Il modello ha letto&nbsp;<a href="${esc(r?.path || st.code_src)}" title="${esc(st.code_src)}">${esc(r?.title || st.code_src)}</a>&nbsp;<span class="muted">${status}</span></div>`;
   }
   if (st.tool === "fs") return fsStepHtml(st, idx);
   if (st.tool === "research") return researchStepHtml(st);
   if (st.tool === "doc") {
     const status = st.code === undefined ? "…" : st.error ? esc(st.error) : "";
     if (st.fn === "read_document_pages")
-      return L`<div class="tool-step memory">📄 gemma ha riletto&nbsp;<b>pag. ${esc(st.code_src)}</b>&nbsp;di «${esc(st.doc || "")}» <span class="muted">${status}</span></div>`;
+      return L`<div class="tool-step memory">📄 Il modello ha riletto&nbsp;<b>pag. ${esc(st.code_src)}</b>&nbsp;di «${esc(st.doc || "")}» <span class="muted">${status}</span></div>`;
     const items = (st.results || []).map((r) => `<li><b>${r.doc && r.doc !== st.doc ? esc(r.doc) + ", " : ""}pag. ${r.page}</b><small>${esc(r.snippet.slice(0, 200))}…</small></li>`).join("");
     const pres = (st.presence || []).map((p) => `<li>${esc(p.replace(/^- /, ""))}</li>`).join("");
-    return L`<div class="tool-step"><details><summary>🔎 gemma ha cercato in «${esc(st.doc || "")}»: «${esc(st.code_src)}» <span class="muted">${status || (st.results?.length ? st.results.length + " " + tr("pagine") : tr("nessuna pagina"))}</span></summary>${items ? `<ol>${items}</ol>` : ""}` +
+    return L`<div class="tool-step"><details><summary>🔎 Il modello ha cercato in «${esc(st.doc || "")}»: «${esc(st.code_src)}» <span class="muted">${status || (st.results?.length ? st.results.length + " " + tr("pagine") : tr("nessuna pagina"))}</span></summary>${items ? `<ol>${items}</ol>` : ""}` +
       (pres ? L`<div class="muted small">Dove compaiono:</div><ul>${pres}</ul>` : "") + `</details></div>`;
   }
   if (st.tool === "notes") {
@@ -511,13 +511,13 @@ function stepHtml(st, idx) {
       return `<li><a href="file://${encodeURI(r.path)}${r.page ? "#page=" + r.page : ""}" title="${esc(r.path)}">${esc(name)}${r.page ? ` · pag. ${r.page}` : ""}</a><small>${esc(r.snippet.replace(/\s+/g, " ").slice(0, 200))}…</small></li>`;
     }).join("");
     const status = st.code === undefined ? tr("cerco…") : st.results?.length ? L`${st.results.length} risultati` : tr("nessun risultato");
-    return L`<div class="tool-step"><details><summary>📚 gemma ha cercato negli appunti: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
+    return L`<div class="tool-step"><details><summary>📚 Il modello ha cercato negli appunti: «${esc(st.code_src)}» <span class="muted">${status}</span></summary>${items ? `<ol>${items}</ol>` : ""}</details></div>`;
   }
   const status = st.code === undefined ? tr("in esecuzione…") : st.code === 0 ? "✓" : L`✗ codice ${st.code}`;
   const code = hljs.highlight(st.code_src || "", { language: "python", ignoreIllegals: true }).value;
   const out = esc(st.output || "");
   const imgs = (st.images || []).filter((i) => i.src).map((i) => `<img src="${i.src}" alt="${esc(i.name)}">`).join("");
-  return L`<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 gemma ha eseguito Python <span class="muted">${status}</span></summary>` +
+  return L`<div class="tool-step"><details${st.code === undefined ? " open" : ""}><summary>🐍 Il modello ha eseguito Python <span class="muted">${status}</span></summary>` +
     `<pre><code class="hljs">${code}</code></pre>` + (out ? `<pre class="tool-out">${out}</pre>` : "") +
     `</details>${imgs ? `<div class="tool-imgs">${imgs}</div>` : ""}${outputFilesHtml(st.images)}</div>`;
 }
@@ -884,7 +884,7 @@ function renderPdfBar() {
   if (!pdf.path) { bar.hidden = true; return; }
   bar.hidden = false;
   bar.innerHTML = L`<label class="switch-mini"><input type="checkbox" ${pdf.attach ? "checked" : ""}> 📄 Includi la <b>pagina ${pdf.page}</b> di ${esc(pdf.name)} nella domanda</label>` +
-    L`<span class="muted">(testo e immagine della pagina: gemma vede anche formule e figure)</span>`;
+    L`<span class="muted">(testo e immagine della pagina: il modello vede anche formule e figure)</span>`;
   $("input", bar).addEventListener("change", (e) => { pdf.attach = e.target.checked; });
 }
 function closePdf() {
@@ -1080,7 +1080,7 @@ $("#artifact .art-resize").addEventListener("pointerdown", (e) => {
 /* ---------- 🔬 ricerca approfondita (research.py) ---------- */
 function renderResearchBtn() {
   $("#research-btn").classList.toggle("on", !!state.research);
-  $("#input").placeholder = state.research ? tr("Cosa vuoi approfondire? gemma cerca, legge le fonti e scrive un rapporto…")
+  $("#input").placeholder = state.research ? tr("Cosa vuoi approfondire? Il modello cerca, legge le fonti e scrive un rapporto…")
     : $("#input").clientWidth < 560 ? tr("Scrivi un messaggio…") : tr("Scrivi un messaggio… (Invio per inviare, Maiusc+Invio per andare a capo)");
 }
 $("#research-btn").addEventListener("click", () => {
@@ -1417,7 +1417,7 @@ function handleBackend(msg) {
     case "pdf_images": {
       msg.images.forEach((data, i) => state.attachments.push({ name: `${msg.name} p.${i + 1}`, mime: "image/jpeg", data }));
       renderAttachments();
-      toast(L`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (gemma le legge)`, 6000);
+      toast(L`${msg.name}: PDF scansionato, ${msg.images.length} pagine allegate come immagini (il modello le legge)`, 6000);
       break;
     }
     case "data_file": {
@@ -1445,7 +1445,7 @@ function handleBackend(msg) {
         // troppo grande per stare intero nel messaggio: gemma lo leggerà a parti quando invii
         state.attachments.push({ name: msg.name, mime: "text/plain", doc: msg.doc, file: msg.file });
         renderAttachments();
-        toast(L`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria di gemma: lo leggerà a parti quando invii`, 7000);
+        toast(L`${msg.name}: ${msg.doc.pages} pagine (~${Math.round(msg.doc.tokens / 1000)}k token), più della memoria del modello: lo leggerà a parti quando invii`, 7000);
         break;
       }
       state.attachments.push({ name: msg.name, mime: "text/plain", text: msg.text });
@@ -2094,7 +2094,7 @@ function renderAttachments() {
     const chip = document.createElement("div");
     chip.className = "chip";
     chip.innerHTML = (a.mime?.startsWith("image/") ? `<img src="data:${a.mime};base64,${a.data}">` : "📄 ") +
-      `<span>${esc(a.name)}</span>` + (a.doc && a.text === undefined ? L`<small class="muted" title="Più grande della memoria di gemma: verrà letto a parti">${a.doc.pages} pag. · a parti</small>` : "") +
+      `<span>${esc(a.name)}</span>` + (a.doc && a.text === undefined ? L`<small class="muted" title="Più grande della memoria del modello: verrà letto a parti">${a.doc.pages} pag. · a parti</small>` : "") +
       L`<button title="Rimuovi">✕</button>`;
     $("button", chip).onclick = () => { state.attachments.splice(i, 1); renderAttachments(); };
     box.appendChild(chip);
@@ -2322,7 +2322,7 @@ function updateCtx(maybeWarn) {
   if (state.compacting?.chat === state.chat.id) $(".label", el).textContent = "📝…";
   if (maybeWarn && pct >= 80 && ctxWarned !== state.chat.id && state.settings.compact_auto === false) {
     ctxWarned = state.chat.id;
-    toast(tr("La chat sta riempiendo la memoria: gemma inizierà a dimenticare l'inizio. Compattala (clic sulla barretta) o apri una nuova chat."), 8000);
+    toast(tr("La chat sta riempiendo la memoria: il modello inizierà a dimenticare l'inizio. Compattala (clic sulla barretta) o apri una nuova chat."), 8000);
   }
   return pct;
 }
@@ -2330,7 +2330,7 @@ function updateCtx(maybeWarn) {
 /* ---------- 📝 compattazione della chat ----------
    Quando la memoria passa l'80%, appena finisce la risposta in corso (anche un lavoro lungo dell'agente):
    - gli ultimi messaggi restano interi (circa un quarto della memoria, almeno l'ultimo scambio);
-   - quelli prima diventano un riassunto di lavoro strutturato, scritto da gemma; se c'era già un riassunto
+   - quelli prima diventano un riassunto di lavoro strutturato, scritto dal modello; se c'era già un riassunto
      viene aggiornato solo con i messaggi nuovi (a pezzi se sono tanti);
    - in chat resta tutto visibile, con un segno nel punto del taglio. */
 const COMPACT_AT = 80;
@@ -2414,10 +2414,10 @@ function placeCompactMark() {
   const d = document.createElement("div");
   d.className = "compact-mark";
   d.innerHTML = busy ? L`<div class="cm-line"><span>📝 Riassumo i messaggi sopra… ${busy.step ? `(${busy.step}/${busy.total})` : ""}</span></div>`
-    : L`<details><summary class="cm-line"><span>📝 Conversazione compattata qui: gemma vede intera la tua richiesta iniziale, ` +
+    : L`<details><summary class="cm-line"><span>📝 Conversazione compattata qui: il modello vede intera la tua richiesta iniziale, ` +
       L`i messaggi ${(cp.head || 0) + 1}–${upto} come riassunto, da qui in giù tutto intero</span></summary>` +
       `<div class="md cm-body">${renderMarkdown(cp.summary)}</div>` +
-      L`<div class="cm-acts"><button type="button" data-cm="undo" title="gemma tornerà a ricevere i messaggi originali (se ci stanno)">Annulla compattazione</button></div></details>`;
+      L`<div class="cm-acts"><button type="button" data-cm="undo" title="Il modello tornerà a ricevere i messaggi originali (se ci stanno)">Annulla compattazione</button></div></details>`;
   at.before(d);
   d.querySelector("[data-cm=undo]")?.addEventListener("click", () => {
     delete state.chat.compact; state.chat.ctx_used = 0; saveChat(); placeCompactMark(); updateCtx();
@@ -2477,7 +2477,7 @@ $("#ctx").addEventListener("click", (e) => {
   pop.id = "ctx-pop";
   pop.innerHTML = L`<div><b>Memoria della chat</b></div><div class="muted small">${esc($("#ctx").title.split("\n")[0])}` +
     (cp ? L`<br>Già compattata una volta: i messaggi ${(cp.head || 0) + 1}–${cp.upto} sono un riassunto.` : "") + `</div>` +
-    L`<div class="muted small">Compattare: la tua richiesta iniziale e gli ultimi messaggi restano interi, quelli in mezzo diventano un riassunto per gemma. In chat vedi sempre tutto.</div>` +
+    L`<div class="muted small">Compattare: la tua richiesta iniziale e gli ultimi messaggi restano interi, quelli in mezzo diventano un riassunto per il modello. In chat vedi sempre tutto.</div>` +
     L`<div class="ctx-pop-btns"><button type="button" data-cp="no">Annulla</button><button type="button" class="primary" data-cp="go"${state.compacting || state.streaming ? " disabled" : ""}>📝 Compatta ora</button></div>`;
   document.body.appendChild(pop);
   const r = $("#ctx").getBoundingClientRect();
@@ -2537,7 +2537,7 @@ function renderData() {
       `<span class="spacer"></span>${act}<button type="button" data-ddopen="${esc(p.path)}" title="${esc(tr("Mostra nella cartella"))}">📂</button></div>` +
       `<div class="muted small">${esc(tr(p.desc))}</div></div>`;
   }).join("");
-  const kinds = { files: tr("Allegato"), docs: tr("Documento"), outputs: tr("Creato da gemma"), images: tr("Immagine") };
+  const kinds = { files: tr("Allegato"), docs: tr("Documento"), outputs: tr("Creato dal modello"), images: tr("Immagine") };
   const items = d.items.filter((i) => ddFilter === "all" || !i.chats.length).sort((a, b) => b.size - a.size);
   const unused = d.items.filter((i) => !i.chats.length);
   $("#dd-items").innerHTML = (ddFilter === "unused" && unused.length
@@ -2991,7 +2991,7 @@ async function fsUndo(btn) {
     st.undone = true; saveChat(); fillMessage(msgEl, m, false);
     return;
   }
-  const what = st.before === null ? L`eliminare ${st.path} (il file l'aveva creato gemma; va nel cestino)` : L`rimettere ${st.path} com'era prima di questa modifica`;
+  const what = st.before === null ? L`eliminare ${st.path} (il file l'aveva creato il modello; va nel cestino)` : L`rimettere ${st.path} com'era prima di questa modifica`;
   if (!(await ask(L`Vuoi ${what}?\nLe modifiche fatte dopo a questo file andrebbero perse.`, { ok: tr("Annulla la modifica"), danger: true }))) return;
   send("agent_undo", { workdir: st.workdir, path: st.path, before: st.before });
   st.undone = true;
@@ -3058,7 +3058,7 @@ function showApprove(rid, step) {
   const run = step.approve === "run";
   const moves = step.fs === "move_files";
   if (step.approve === "mcp") {
-    box.innerHTML = `<div class="ask-head"><span class="ask-title">🔌 ` + L`gemma vuole usare lo strumento esterno <b>${esc(step.server)}</b> · <b>${esc(step.code_src)}</b>` + `</span></div>` +
+    box.innerHTML = `<div class="ask-head"><span class="ask-title">🔌 ` + L`Il modello vuole usare lo strumento esterno <b>${esc(step.server)}</b> · <b>${esc(step.code_src)}</b>` + `</span></div>` +
       `<div class="ap-body"><pre class="tool-out">${esc(step.preview || "")}</pre></div>` +
       L`<div class="ap-actions"><button type="button" class="primary" data-ap="yes" title="Invio">Consenti</button>` +
       L`<button type="button" data-ap="always">Consenti sempre in questa chat (strumenti esterni)</button>` +
@@ -3068,7 +3068,7 @@ function showApprove(rid, step) {
     scrollBottom();
     return;
   }
-  const title = run ? tr("gemma vuole eseguire questo comando") : moves ? L`gemma vuole spostare o rinominare ${step.code_src}` : step.new_file ? L`gemma vuole creare <b>${esc(step.code_src)}</b>` : L`gemma vuole modificare <b>${esc(step.code_src)}</b>`;
+  const title = run ? tr("Il modello vuole eseguire questo comando") : moves ? L`Il modello vuole spostare o rinominare ${step.code_src}` : step.new_file ? L`Il modello vuole creare <b>${esc(step.code_src)}</b>` : L`Il modello vuole modificare <b>${esc(step.code_src)}</b>`;
   const body = run ? `<pre><code class="hljs">${hljs.highlight(step.preview || "", { language: "bash", ignoreIllegals: true }).value}</code></pre>`
     : step.new_file || moves ? `<pre class="tool-out">${esc(step.preview || "")}</pre>` : `<pre class="diff">${diffHtml(step.preview)}</pre>`;
   box.innerHTML = `<div class="ask-head"><span class="ask-title">${run ? "⌨️" : "✏️"} ${title} <small class="muted">${tr("in")} ${esc(shortPath(state.chat?.workdir))}</small></span></div>` +
@@ -3354,7 +3354,7 @@ function renderWebQuota() {
   const q = state.webQuota || {}, sw = $("#web-toggle").closest(".switch"), set = $("#web-quota-set");
   let badge = $("#web-quota");
   if (!badge) { badge = document.createElement("span"); badge.id = "web-quota"; sw.appendChild(badge); }
-  const base = tr("Gemma può cercare su internet e leggere pagine web. Spento: tutto resta sul PC");
+  const base = tr("Il modello può cercare su internet e leggere pagine web. Spento: tutto resta sul PC");
   if (!q.engine) { badge.hidden = true; set.hidden = true; sw.title = base; return; }
   let text;
   if (q.error) text = L`Tavily: non riesco a leggere i crediti (${q.error})`;
@@ -3486,7 +3486,7 @@ const VOICE_HINT = `
   Rispondi breve e parlato (2-5 frasi), niente elenchi, tabelle, codice, formule o emoji, a meno che l'utente non li chieda esplicitamente.
   Il testo dell'utente è una trascrizione automatica: se una parola sembra sbagliata, interpreta il senso.`;
 const conv = { on: false, rid: null, said: 0, lang: "it", asking: false };
-const CONV_LABEL = { ascolto: tr("Ti ascolto…"), parli: tr("Stai parlando…"), trascrivo: tr("Trascrivo…"), pensa: tr("gemma pensa…"), parlo: tr("gemma parla") };
+const CONV_LABEL = { ascolto: tr("Ti ascolto…"), parli: tr("Stai parlando…"), trascrivo: tr("Trascrivo…"), pensa: tr("Il modello pensa…"), parlo: tr("Il modello parla") };
 // testo da leggere: senza blocchi di codice, formule, segni Markdown e passi degli strumenti
 function speakable(raw, final) {
   let t = raw.replace(/KXTOOL\d+KX/g, " ");
@@ -3722,7 +3722,7 @@ function openVscHistory() {
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") closeVscHistory(); });
 }
 /* il file aperto in VS Code (come Claude Code): l'estensione manda percorso, righe selezionate o visibili e il loro
-   testo; ⧉ sotto la casella dice cosa vede gemma, un clic lo esclude dalla prossima domanda */
+   testo; ⧉ sotto la casella dice cosa vede il modello, un clic lo esclude dalla prossima domanda */
 const ide = { info: null, on: true };
 const ideName = (i) => (i.rel || i.path || "").split("/").pop();
 function ideLabel(i) {
@@ -3761,8 +3761,8 @@ function renderIde() {
   if (!i?.path) return;
   b.classList.toggle("off", !ide.on);
   b.textContent = "⧉ " + ideLabel(i);
-  b.title = ide.on ? L`gemma vede ${i.sel ? tr("la selezione di") : tr("la parte visibile di")} ${i.path}. Clic per escluderlo dalla domanda`
-    : L`Escluso: clic per far vedere a gemma ${i.path}`;
+  b.title = ide.on ? L`Il modello vede ${i.sel ? tr("la selezione di") : tr("la parte visibile di")} ${i.path}. Clic per escluderlo dalla domanda`
+    : L`Escluso: clic per far vedere al modello ${i.path}`;
 }
 window.studioloEditor = (info) => { ide.info = info && info.path ? info : null; renderIde(); };
 
@@ -3770,7 +3770,7 @@ window.studioloEditor = (info) => { ide.info = info && info.path ? info : null; 
 function compactVSCode() {
   const tb = document.createElement("div");
   tb.className = "vsc-bar";
-  tb.innerHTML = L`<button id="vsc-tools" title="Strumenti che gemma può usare">🧰 <span class="n"></span></button>`;
+  tb.innerHTML = L`<button id="vsc-tools" title="Strumenti che il modello può usare">🧰 <span class="n"></span></button>`;
   const pop = document.createElement("div");
   pop.className = "vsc-pop vsc-tools-pop";
   pop.hidden = true;

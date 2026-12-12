@@ -205,8 +205,8 @@ UI_EN = {
     'formato non supportato (Word, PowerPoint, Excel, PDF, testo, Markdown)': 'unsupported format (Word, PowerPoint, Excel, PDF, text, Markdown)',
     'file non trovato tra gli allegati: allega il documento e riprova': 'file not found among the attachments: attach the document and try again',
     'Salvato: {p}': 'Saved: {p}',
-    'gemma ha scritto {n} token senza mostrare nulla: si è incastrata in un ciclo. Riprova (Rigenera) o riformula la domanda.':
-        'gemma wrote {n} tokens without showing anything: it got stuck in a loop. Try again (Regenerate) or rephrase.',
+    'Il modello ha scritto {n} token senza mostrare nulla: si è incastrato in un ciclo. Riprova (Rigenera) o riformula la domanda.':
+        'The model wrote {n} tokens without showing anything: it got stuck in a loop. Try again (Regenerate) or rephrase.',
     'Risposta interrotta: troppo lunga ({n} token).': 'Answer cut: too long ({n} tokens).',
     'Impossibile salvare: {e}': 'Cannot save: {e}',
     'Impossibile aprire: {e}': 'Cannot open: {e}',
@@ -1971,7 +1971,7 @@ class Studio:
         if st.pop("cut", False):
             n = stats.get("eval_count") or "?"
             if not full and not calls:
-                raise RuntimeError(self.ui("gemma ha scritto {n} token senza mostrare nulla: si è incastrata in un ciclo. "
+                raise RuntimeError(self.ui("Il modello ha scritto {n} token senza mostrare nulla: si è incastrato in un ciclo. "
                                            "Riprova (Rigenera) o riformula la domanda.", n=n))
             self.send("toast", text=self.ui("Risposta interrotta: troppo lunga ({n} token).", n=n))
         if not done and not st["stop"]:
@@ -3038,7 +3038,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
             return "".join(out)
 
     # ---------- 📝 compattazione: i messaggi vecchi diventano un riassunto di lavoro ----------
-    COMPACT_PROMPT = """Sei la memoria di lavoro di una chat tra un utente e un assistente (gemma). I messaggi qui sotto
+    COMPACT_PROMPT = """Sei la memoria di lavoro di una chat tra un utente e un assistente. I messaggi qui sotto
 non saranno più visibili all'assistente: al loro posto vedrà solo il RIASSUNTO che scrivi tu, insieme agli ultimi
 messaggi, che restano interi. Il riassunto deve permettergli di continuare il lavoro senza perdere nulla di utile.
 

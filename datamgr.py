@@ -11,14 +11,14 @@ from pathlib import Path
 PARTS = [
     ("chats", "Chat", "Una chat per file: data, titolo e [codice] nel nome.", "chat"),
     ("files", "Allegati", "Copie dei file allegati (PDF, Word, Excel…): una cartella per allegato.", "items"),
-    ("docs", "Documenti letti a pagine", "Il testo dei PDF e dei file lunghi, diviso in pagine per gemma.", "items"),
-    ("outputs", "File creati da gemma", "Grafici, tabelle e file prodotti eseguendo codice.", "items"),
+    ("docs", "Documenti letti a pagine", "Il testo dei PDF e dei file lunghi, diviso in pagine per il modello.", "items"),
+    ("outputs", "File creati dal modello", "Grafici, tabelle e file prodotti eseguendo codice.", "items"),
     ("images", "Immagini generate", "Le immagini disegnate da Studiolo.", "items"),
     ("notes_index.json", "Indice degli appunti", "Per cercare negli appunti. Se lo togli si ricostruisce (qualche minuto).", "rebuild"),
     ("notes_vectors.bin", "Indice degli appunti (significato)", "Come sopra, per cercare per significato.", "rebuild"),
     ("ollama.log", "Registro del motore", "Solo per capire gli errori del motore. Si può togliere.", "log"),
     ("settings.json", "Impostazioni", "Da non togliere.", "keep"),
-    ("memories.json", "Ricordi", "Quello che gemma sa di te. Da non togliere.", "keep"),
+    ("memories.json", "Ricordi", "Quello che il modello sa di te. Da non togliere.", "keep"),
     ("groups.json", "Categorie delle chat", "Da non togliere.", "keep"),
 ]
 ITEM_DIRS = ("files", "docs", "outputs", "images")

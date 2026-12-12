@@ -47,25 +47,25 @@
     <button id="toggle-sidebar" class="icon-btn" title="Mostra/nascondi barra laterale"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <select id="mode-select" title="Agente: un ruolo con le sue istruzioni e i suoi strumenti"></select>
     <span class="sep"></span>
-    <label class="switch" title="Gemma può eseguire Python da sola (isolato, senza rete) per calcoli e verifiche">
+    <label class="switch" title="Il modello può eseguire Python da solo (isolato, senza rete) per calcoli e verifiche">
       <input type="checkbox" id="tools-toggle" checked><span class="ico" aria-hidden="true">🐍</span><span class="lbl">Python</span>
     </label>
-    <label class="switch" title="Gemma può cercare nei tuoi appunti (cartelle scelte nelle Impostazioni)">
+    <label class="switch" title="Il modello può cercare nei tuoi appunti (cartelle scelte nelle Impostazioni)">
       <input type="checkbox" id="notes-toggle" checked><span class="ico" aria-hidden="true">📚</span><span class="lbl">Appunti</span>
     </label>
-    <label class="switch" title="Gemma può generare immagini sulla GPU (Z-Image Turbo, ~20 s per immagine)">
+    <label class="switch" title="Il modello può generare immagini sulla GPU (Z-Image Turbo, ~20 s per immagine)">
       <input type="checkbox" id="images-toggle" checked><span class="ico" aria-hidden="true">🎨</span><span class="lbl">Immagini</span>
     </label>
-    <label class="switch" title="Gemma può cercare su internet (DuckDuckGo) e leggere pagine web. Spento: tutto resta sul PC">
+    <label class="switch" title="Il modello può cercare su internet (DuckDuckGo) e leggere pagine web. Spento: tutto resta sul PC">
       <input type="checkbox" id="web-toggle"><span class="ico" aria-hidden="true">🌐</span><span class="lbl">Internet</span>
     </label>
-    <label class="switch" title="Gemma può farti domande con opzioni cliccabili, quando serve o quando glielo chiedi">
+    <label class="switch" title="Il modello può farti domande con opzioni cliccabili, quando serve o quando glielo chiedi">
       <input type="checkbox" id="ask-toggle" checked><span class="ico" aria-hidden="true">❓</span><span class="lbl">Domande</span>
     </label>
-    <label class="switch" title="Compiti impegnativi: gemma li divide in un piano e svolge ogni passo con un assistente nuovo (contesto pulito), poi ti dà il risultato. Lo vedi avanzare passo per passo">
+    <label class="switch" title="Compiti impegnativi: il modello li divide in un piano e svolge ogni passo con un assistente nuovo (contesto pulito), poi ti dà il risultato. Lo vedi avanzare passo per passo">
       <input type="checkbox" id="plan-toggle" checked><span class="ico" aria-hidden="true">📋</span><span class="lbl">Piano</span>
     </label>
-    <label class="switch" title="Modalità agente: gemma lavora sui file di una cartella (legge, modifica, esegue comandi), chiedendoti conferma prima di cambiare qualcosa">
+    <label class="switch" title="Modalità agente: il modello lavora sui file di una cartella (legge, modifica, esegue comandi), chiedendoti conferma prima di cambiare qualcosa">
       <input type="checkbox" id="agent-toggle"><span class="ico" aria-hidden="true">🤖</span><span class="lbl">Agente</span>
     </label>
     <span id="chat-title" class="muted"></span>
@@ -92,7 +92,7 @@
     <div id="workdir-bar" hidden></div>
     <div id="pdf-bar" hidden></div>
     <div id="conv-bar" hidden><span class="conv-dot"></span><span id="conv-state">Ti ascolto…</span>
-      <small class="muted" id="conv-hint">parla quando vuoi; mentre gemma parla puoi interromperla parlando</small>
+      <small class="muted" id="conv-hint">parla quando vuoi; mentre il modello parla puoi interromperlo parlando</small>
       <button type="button" id="conv-end">■ Termina</button></div>
     <div id="attachments"></div>
     <div class="composer">
@@ -100,10 +100,10 @@
       <div class="composer-bar"><div class="cb-left">
       <button id="attach" class="icon-btn" title="Allega immagini, PDF o file di testo"><svg class="i" viewBox="0 0 24 24"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
       <input type="file" id="file-input" multiple hidden>
-      <button id="screen-btn" class="icon-btn" title="Leggi lo schermo: scegli cosa catturare e gemma lo vede (una finestra, un errore, un grafico…)">🖥</button>
+      <button id="screen-btn" class="icon-btn" title="Leggi lo schermo: scegli cosa catturare e il modello lo vede (una finestra, un errore, un grafico…)">🖥</button>
       <button id="pdf-btn" class="icon-btn" title="Studia un PDF: aprilo accanto alla chat e fai domande sulla pagina che stai guardando">📄</button>
       <button id="research-btn" class="icon-btn" title="Ricerca approfondita: il prossimo messaggio diventa una ricerca sul web con rapporto e fonti (2-4 minuti)">🔬</button>
-      <button id="conv-btn" class="icon-btn" title="Conversazione a voce a mani libere: parli, gemma risponde a voce, tu rispondi… (Ctrl+Maiusc+M)">🎙</button>
+      <button id="conv-btn" class="icon-btn" title="Conversazione a voce a mani libere: parli, il modello risponde a voce, tu rispondi… (Ctrl+Maiusc+M)">🎙</button>
       <button id="mic" class="icon-btn" title="Dettatura: clic per parlare, clic di nuovo per finire (Ctrl+M). Esc annulla."><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
       </div><div class="cb-right">
       <label class="switch think" title="Ragionamento esteso (thinking), se il modello lo supporta">
@@ -126,7 +126,7 @@
     <button data-art="close" title="Chiudi il pannello">✕</button>
   </div>
   <div id="art-errors" class="art-errors" hidden><span class="ae-text"></span>
-    <button data-ae="send" title="Scrive gli errori nel messaggio, da mandare a gemma">Manda a gemma</button><button data-ae="hide" title="Nascondi">✕</button></div>
+    <button data-ae="send" title="Scrive gli errori nel messaggio, da mandare al modello">Manda al modello</button><button data-ae="hide" title="Nascondi">✕</button></div>
   <div class="art-body"><iframe id="art-frame" sandbox="allow-scripts allow-modals allow-pointer-lock"></iframe><pre id="art-code" hidden><code class="hljs"></code></pre></div>
 </aside>
 
@@ -165,8 +165,8 @@
       <label>Tieni il modello in memoria <input id="s-keep_alive" placeholder="5m, 30m, 0"></label>
       <label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label>
     </div>
-    <label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, gemma lo corregge da sola (al massimo 2 volte)</label>
-    <div class="mem-box"><b>Memoria</b> <small class="muted">(cose che gemma sa di te in tutte le chat)</small>
+    <label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo (al massimo 2 volte)</label>
+    <div class="mem-box"><b>Memoria</b> <small class="muted">(cose che il modello sa di te in tutte le chat)</small>
       <div id="mem-list"></div>
       <div class="mem-add"><input id="mem-input" placeholder="Es.: studio Ingegneria al PoliMi"><button type="button" id="mem-add">Aggiungi</button></div>
     </div>
@@ -201,7 +201,7 @@
       <input id="s-web_key" type="password" autocomplete="off"></label>
     <div class="muted small" id="web-quota-set" hidden></div>
     <div class="notes-row"><span class="muted">Prima volta con Studiolo?</span><button type="button" id="s-welcome">Rivedi la guida iniziale</button></div>
-    <label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno a gemma nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione gemma chiede conferma)</small>
+    <label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno al modello nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione il modello chiede conferma)</small>
       <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
     <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div>
     <menu>
@@ -235,9 +235,9 @@
     <h2>Cosa ti serve?</h2>
     <p class="muted">Prepara ora quello che userai; tutto si può fare anche dopo, dalle Impostazioni.</p>
     <div class="wz-tiles">
-      <div class="wz-tile"><b>📚 Studiare i miei appunti</b><span class="muted">gemma cerca nelle tue cartelle (PDF, Word, Markdown…) e cita i file</span><button type="button" data-wz="notes">Scegli la cartella</button></div>
+      <div class="wz-tile"><b>📚 Studiare i miei appunti</b><span class="muted">Il modello cerca nelle tue cartelle (PDF, Word, Markdown…) e cita i file</span><button type="button" data-wz="notes">Scegli la cartella</button></div>
       <div class="wz-tile"><b>🧮 Calcoli, dati e documenti Office</b><span class="muted">le librerie Python per numeri, tabelle, Excel, Word e PowerPoint (≈300 MB)</span><button type="button" data-wz="pylibs">Installa</button></div>
-      <div class="wz-tile"><b>🌐 Ricerca sul web</b><span class="muted">quando serve un'informazione recente gemma cerca e cita le fonti</span><button type="button" data-wz="web">Attiva</button></div>
+      <div class="wz-tile"><b>🌐 Ricerca sul web</b><span class="muted">quando serve un'informazione recente il modello cerca e cita le fonti</span><button type="button" data-wz="web">Attiva</button></div>
       <div class="wz-tile"><b>🎨 Immagini</b><span class="muted">disegna dalle tue descrizioni; serve una scheda video da 8 GB (≈6,7 GB)</span><button type="button" data-wz="images">Scarica</button></div>
     </div>
   </section>
@@ -245,7 +245,7 @@
     <h2>Pronto</h2>
     <p>Prova a chiedere:</p>
     <div class="wz-try"></div>
-    <p class="muted">📎 allega PDF, Word, Excel e immagini · 🖥 mostra a gemma lo schermo · 🤖 lavora sui file di una cartella · ⚙ Impostazioni per tutto il resto</p>
+    <p class="muted">📎 allega PDF, Word, Excel e immagini · 🖥 mostra al modello lo schermo · 🤖 lavora sui file di una cartella · ⚙ Impostazioni per tutto il resto</p>
   </section>
   <menu><button type="button" id="wz-skip">Salta</button><span class="spacer"></span><button type="button" id="wz-back">Indietro</button><button type="button" id="wz-next" class="primary">Avanti</button></menu>
 </dialog>
