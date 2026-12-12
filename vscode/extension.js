@@ -288,8 +288,9 @@ async function tabUri(tab) {
   if (inp.uri) return inp.uri;                       // testo, editor personalizzato, notebook
   if (inp.modified) return inp.modified;             // confronto
   // anteprima Markdown integrata ("Preview x.md" / "Anteprima x.md"): il file con quel nome tra quelli aperti
-  if (inp.viewType && /markdown/i.test(inp.viewType)) {
-    const name = String(tab.label || "").replace(/^\S+\s+/, "").replace(/^\[|\]$/g, "");
+  if (inp.viewType && !/studiolo/i.test(inp.viewType)) {
+    // anteprime e altre viste: l'etichetta è "x.md" o "Preview x.md" / "Anteprima x.md" / "[Preview] x.md"
+    const name = String(tab.label || "").split(/\s+/).filter((w) => /\.\w+$/.test(w)).pop() || "";
     const doc = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && path.basename(d.uri.fsPath) === name);
     if (doc) return doc.uri;
     if (name && !/[*?{}[\]]/.test(name)) {                    // non è tra quelli aperti: lo si cerca nel progetto
@@ -305,6 +306,7 @@ async function onTabs() {
   const inp = tab.input;
   if (inp instanceof vscode.TabInputText) { lastShown = null; return; }  // ci pensa l'editor
   const uri = await tabUri(tab);
+  output.appendLine(`scheda attiva: «${tab.label}» ${tab.input ? (tab.input.viewType || tab.input.constructor.name) : "?"} → ${uri ? uri.fsPath : "nessun file"}`);
   if (uri && uri.scheme === "file") { lastShown = uri; pushEditor(); }
 }
 async function fileInfo(uri) {
@@ -317,8 +319,25 @@ async function fileInfo(uri) {
     return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: "" };   // non è testo: solo il nome
   }
 }
+async function visibleTabUri() {
+  // dopo un riavvio il fuoco può essere su Studiolo: si guarda cosa c'è nelle altre colonne
+  for (const g of vscode.window.tabGroups.all) {
+    const t = g.activeTab;
+    if (!t || (t.input && t.input.viewType && /studiolo/i.test(t.input.viewType))) continue;
+    const u = await tabUri(t);
+    if (u && u.scheme === "file") return u;
+  }
+  return null;
+}
 async function editorInfo() {
   if (lastShown) return fileInfo(lastShown);
+  if (!vscode.window.activeTextEditor && !lastEditor) {
+    lastEditor = vscode.window.visibleTextEditors.find((e) => e.document.uri.scheme === "file");
+    if (!lastEditor) {
+      const u = await visibleTabUri();
+      if (u) { lastShown = u; return fileInfo(u); }
+    }
+  }
   const ed = vscode.window.activeTextEditor || lastEditor;
   if (!ed || ed.document.isClosed || !["file", "untitled"].includes(ed.document.uri.scheme)) return null;
   const doc = ed.document;
@@ -337,6 +356,7 @@ function pushEditor() {
   clearTimeout(editorTimer);
   editorTimer = setTimeout(async () => {
     const info = await editorInfo();
+    output.appendLine("file visto da gemma: " + (info ? info.path + (info.sel ? " (selezione)" : info.preview ? " (anteprima)" : "") : "nessuno"));
     for (const s of sessions) s.toPage({ t: "editor", info });
   }, 250);
 }

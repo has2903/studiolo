@@ -2,7 +2,7 @@
   "name": "studiolo",
   "displayName": "Studiolo",
   "description": "Studiolo (assistente con Gemma in locale) dentro VS Code, come Claude Code: una scheda dell'editor spostabile, le chat della cartella aperta, agente sui file del progetto.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "has2903",
   "license": "MIT",
   "repository": {
