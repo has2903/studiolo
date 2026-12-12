@@ -251,9 +251,9 @@ shows the summary or undoes it. Click the bar = **compact now**. If you write wh
 as soon as it's done (10-30 seconds).`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Sharing the app", text: `
-Settings → **⤴ Share** prepares an archive in Downloads (about 50 MB) with only the program and the installer:
-**no chats, memories, settings or keys**. Whoever receives it (Linux needed, recent Fedora or Ubuntu) extracts it and runs
-\`./installa.sh\`: it installs everything, picks the right model for their GPU and puts Studiolo in the menu.`, ex: [] },
+Settings → Share the app: **⧉ Copy link** copies the address of Studiolo on GitHub, **🔗 Open** opens it in the browser.
+There the recipient finds ready builds for Windows and macOS, \`installa.sh\` for Linux and the instructions. Your chats,
+memories, settings and keys stay on your PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
 Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.

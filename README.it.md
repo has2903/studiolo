@@ -510,7 +510,6 @@ studiolo/
 ├── backend.py            il motore: Ollama oppure un server compatibile con OpenAI (LM Studio, llama.cpp, Jan, vLLM)
 ├── models_mgr.py         gestione modelli e motore (scarica, elimina, indipendenza da Alpaca, aggiornamenti)
 ├── research.py           ricerca approfondita
-├── share.py              ⤴ Condividi: archivio con solo il necessario
 ├── installa.sh           installatore per un altro PC
 ├── imagegen.py           generazione immagini (sd-cli)
 ├── web/
@@ -609,15 +608,14 @@ porta 11434, con i suoi modelli. Le versioni impacchettate
 (`Studiolo.exe`, `Studiolo.app`) le prepara GitHub Actions (`.github/workflows/build.yml`), che intanto avvia
 l'app su Windows e macOS veri per controllare che funzioni.
 
-### Il modo veloce: ⤴ Condividi + installa.sh
-In **Impostazioni → Condividi l'app → ⤴ Condividi** l'app prepara in Scaricati `Studiolo-AAAA-MM-GG.tar.gz`
-(circa 50 MB) con **solo il necessario**: il programma, `installa.sh`, i programmi per le immagini e la configurazione
-di SearXNG con una chiave segreta nuova. **Non** contiene `data/` (chat, ricordi, impostazioni, chiavi), i modelli,
-le immagini di documentazione fatte con le tue chat né percorsi della tua cartella personale (codice in `share.py`).
+### Il modo veloce: il link e installa.sh
+In **Impostazioni → Condividi l'app** ci sono **⧉ Copia link** e **🔗 Apri**: l'indirizzo del progetto su GitHub
+(https://github.com/has2903/studiolo). Lì ci sono le versioni pronte nelle Release e il codice; le tue chat, i ricordi,
+le impostazioni e le chiavi (`data/`) non escono mai dal PC.
 
-Chi lo riceve:
+Chi lo riceve, su Linux:
 
-    tar -xzf Studiolo-*.tar.gz && cd studiolo && ./installa.sh
+    git clone https://github.com/has2903/studiolo.git && cd studiolo && ./installa.sh
 
 `installa.sh` (Fedora con dnf, Ubuntu/Debian con apt) installa i pacchetti, scarica l'ultimo motore Ollama in
 `~/.local/share/studiolo/ollama`, crea l'ambiente della voce con micromamba (chiede conferma), sceglie il modello

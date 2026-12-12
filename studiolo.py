@@ -47,7 +47,6 @@ import agent_tools  # noqa: E402
 import models_mgr  # noqa: E402
 import backend  # noqa: E402
 import research  # noqa: E402
-import share  # noqa: E402
 import docs as docmod  # noqa: E402
 import pdfutil  # noqa: E402
 import osutil  # noqa: E402
@@ -838,32 +837,6 @@ class Studio:
         self.send("engine", ok=ok, text=self._engine_text(text))
         if ok:
             self.do_models({})
-
-    # ---------- ⤴ condividi l'app: archivio con solo il necessario ----------
-    def do_share_app(self, msg):
-        def work():
-            try:
-                d = str(self.downloads_dir())
-                last = [0]
-
-                def prog(done, total):
-                    pct = int(100 * done / max(1, total))
-                    if pct != last[0]:
-                        last[0] = pct
-                        self.send("share_app", pct=pct)
-                out, n, size = share.make_package(Path(d), prog)
-                self.send("share_app", done=True, path=str(out), files=n, size=size)
-            except Exception as e:
-                self.send("share_app", done=True, error=str(e))
-        threading.Thread(target=work, daemon=True).start()
-
-    def do_share_reveal(self, msg):
-        p = Path(msg.get("path", ""))
-        if p.exists():
-            # apre il gestore file con l'archivio selezionato
-            subprocess.Popen(["dbus-send", "--session", "--dest=org.freedesktop.FileManager1", "--type=method_call",
-                              "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
-                              f"array:string:{p.as_uri()}", "string:"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def do_model_search(self, msg):
         """Cerca modelli aperti: libreria di Ollama e GGUF su Hugging Face (in parallelo)."""

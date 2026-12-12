@@ -238,7 +238,6 @@ The local SearXNG search engine is optional; the templates are in `extra/searxng
 | `voice.py`, `voice_worker.py`, `stt.py` | voice |
 | `backend.py` | engine: Ollama, or an OpenAI-compatible server (LM Studio, llama.cpp, Jan, vLLM) |
 | `models_mgr.py` | model search and downloads |
-| `share.py` | builds a shareable archive without personal data |
 | `web/` | the interface |
 | `web/i18n.js`, `web/i18n/en.js`, `web/guide.en.js` | translations: the source text is Italian, the English dictionary is keyed by it |
 

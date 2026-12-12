@@ -253,9 +253,9 @@ leggi il riassunto o lo annulli. Clic sulla barretta = **compatta ora**. Se scri
 appena ha finito (10-30 secondi).`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Condividere l'app", text: `
-Impostazioni → **⤴ Condividi** prepara in Scaricati un archivio (circa 50 MB) con solo il programma e l'installatore:
-**niente chat, ricordi, impostazioni o chiavi**. Chi lo riceve (serve Linux, Fedora o Ubuntu recente) lo estrae e lancia
-\`./installa.sh\`: installa tutto, sceglie il modello giusto per la sua scheda video e mette Studiolo nel menu.`, ex: [] },
+Impostazioni → Condividi l'app: **⧉ Copia link** copia l'indirizzo di Studiolo su GitHub, **🔗 Apri** lo apre nel browser.
+Lì chi lo riceve trova le versioni pronte per Windows e macOS, \`installa.sh\` per Linux e le istruzioni. Le tue chat,
+i ricordi, le impostazioni e le chiavi restano sul tuo PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
 Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.

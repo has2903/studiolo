@@ -705,4 +705,8 @@
   "Impostazioni e ricordi: da non togliere.": "Settings and memories: do not remove.",
   "Clic: avvia o ferma il motore, carica o togli il modello": "Click: start or stop the engine, load or remove the model",
   "📌 Resta in memoria finché non lo togli (anche chiudendo Studiolo).": "📌 Stays in memory until you remove it (even if you close Studiolo).",
+  "Manda il link di Studiolo su GitHub: lì ci sono le versioni per Windows, macOS e Linux e come installarle. Le tue chat e impostazioni restano qui.": "Send the link to Studiolo on GitHub: it has the Windows, macOS and Linux versions and how to install them. Your chats and settings stay here.",
+  "⧉ Copia link": "⧉ Copy link",
+  "🔗 Apri": "🔗 Open",
+  "Link copiato:": "Link copied:",
 };

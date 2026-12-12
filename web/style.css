@@ -937,3 +937,4 @@ body.vscode header > .vsc-bar:last-child { margin-left: auto; }
 .dd-row b { min-width: 0; }
 #engine-status.clickable { cursor: pointer; border-radius: 6px; }
 #engine-status.clickable:hover { background: var(--raised); color: var(--text); }
+.share-btns { display: flex; gap: 6px; flex-shrink: 0; }

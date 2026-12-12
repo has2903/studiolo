@@ -1265,7 +1265,6 @@ function handleBackend(msg) {
     case "compact_progress":
       if (state.compacting?.cid === msg.cid) { Object.assign(state.compacting, { step: msg.step, total: msg.total }); placeCompactMark(); }
       break;
-    case "share_app": shareApp(msg); break;
     case "model_variants": modelVariants(msg); break;
     case "model_pull": modelPullProgress(msg); break;
     case "engine_job": engineJob(msg); break;
@@ -3347,23 +3346,17 @@ function mcpTestResult(msg) {
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
-$("#s-share").addEventListener("click", () => {
-  $("#s-share").disabled = true;
-  $("#share-status").textContent = tr("Preparo l'archivio…");
-  send("share_app");
+/* ⤴ Condividi l'app: il link del progetto su GitHub (versioni pronte e istruzioni), niente archivi da preparare */
+const SHARE_URL = "https://github.com/has2903/studiolo";
+$("#s-share").addEventListener("click", () => send("open_link", { uri: SHARE_URL }));
+$("#s-share-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(SHARE_URL); }
+  catch {
+    const t = document.createElement("textarea"); t.value = SHARE_URL; document.body.appendChild(t); t.select();
+    document.execCommand("copy"); t.remove();
+  }
+  toast(L`Link copiato: ${SHARE_URL}`);
 });
-let sharePath = "";
-function shareApp(msg) {
-  const st = $("#share-status");
-  if (!msg.done) { st.textContent = L`Preparo l'archivio… ${msg.pct}%`; return; }
-  $("#s-share").disabled = false;
-  if (msg.error) { st.textContent = tr("Non riuscito: ") + msg.error; return; }
-  sharePath = msg.path;
-  st.innerHTML = L`Pronto: <b>${esc(msg.path.split("/").pop())}</b> (${(msg.size / 1e6).toFixed(0)} MB) in ${esc(shortPath(msg.path.replace(/\/[^/]*$/, "")))}. ` +
-    L`Chi lo riceve lo estrae e lancia <code>./installa.sh</code>. <a href="#" id="share-reveal">Mostra il file</a>`;
-  $("#share-reveal").addEventListener("click", (e) => { e.preventDefault(); send("share_reveal", { path: sharePath }); });
-  toast(tr("Archivio pronto in ") + shortPath(msg.path), 5000);
-}
 $("#s-save").addEventListener("click", (e) => {
   const mcpErr = mcpConfigError($("#s-mcp").value);
   if (mcpErr) { e.preventDefault(); $("#mcp-status").textContent = mcpErr; $("#s-mcp").focus(); return; }
