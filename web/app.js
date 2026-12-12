@@ -3593,6 +3593,7 @@ const ide = { info: null, on: true };
 const ideName = (i) => (i.rel || i.path || "").split("/").pop();
 function ideLabel(i) {
   const r = i.sel || i.vis;
+  if (!i.sel && i.whole) return ideName(i) + " · " + tr("tutto");   // anteprima: il file intero
   return ideName(i) + (r ? (r.a === r.b ? `:${r.a}` : `:${r.a}-${r.b}`) : "");
 }
 function ideContext() {

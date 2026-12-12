@@ -626,4 +626,5 @@
   "Esporta in Markdown": "Export to Markdown",
   "aperto in anteprima; qui le righe": "open as a preview; here lines",
   "del file": "of the file",
+  "tutto": "whole file",
 };

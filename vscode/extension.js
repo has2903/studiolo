@@ -314,7 +314,7 @@ async function fileInfo(uri) {
     const doc = await vscode.workspace.openTextDocument(uri);
     const last = Math.max(0, Math.min(doc.lineCount, MAX_LINES) - 1);
     return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: doc.languageId === "plaintext" ? "" : doc.languageId,
-             preview: true, vis: rangeInfo(doc, new vscode.Position(0, 0), new vscode.Position(last, doc.lineAt(last).text.length)) };
+             preview: true, whole: doc.lineCount <= MAX_LINES, vis: rangeInfo(doc, new vscode.Position(0, 0), new vscode.Position(last, doc.lineAt(last).text.length)) };
   } catch {
     return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: "" };   // non è testo: solo il nome
   }
