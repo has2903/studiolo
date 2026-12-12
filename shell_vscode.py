@@ -109,6 +109,20 @@ class VSCodeStudio(studiolo.Studio):
     def do_export_pdf(self, msg):
         self.export_pdf_to(None)
 
+    def do_init(self, msg):
+        # l'indice degli appunti lo aggiorna l'app: qui all'avvio no. Ricaricare il modello degli embedding a ogni
+        # scheda aperta compete per la scheda video con gemma (e può far fallire il suo caricamento)
+        self._starting = True
+        try:
+            super().do_init(msg)
+        finally:
+            self._starting = False
+
+    def do_notes_reindex(self, msg):
+        if getattr(self, "_starting", False):
+            return
+        super().do_notes_reindex(msg)
+
     # ---------- messaggi da VS Code ----------
     def serve(self):
         """Legge stdin finché VS Code resta aperto. I messaggi della pagina passano uno alla volta da un thread

@@ -203,6 +203,9 @@ UI_EN = {
     'formato non supportato (Word, PowerPoint, Excel, PDF, testo, Markdown)': 'unsupported format (Word, PowerPoint, Excel, PDF, text, Markdown)',
     'file non trovato tra gli allegati: allega il documento e riprova': 'file not found among the attachments: attach the document and try again',
     'Salvato: {p}': 'Saved: {p}',
+    'gemma ha scritto {n} token senza mostrare nulla: si è incastrata in un ciclo. Riprova (Rigenera) o riformula la domanda.':
+        'gemma wrote {n} tokens without showing anything: it got stuck in a loop. Try again (Regenerate) or rephrase.',
+    'Risposta interrotta: troppo lunga ({n} token).': 'Answer cut: too long ({n} tokens).',
     'Impossibile salvare: {e}': 'Cannot save: {e}',
     'Impossibile aprire: {e}': 'Cannot open: {e}',
     "Spostamenti annullati: i file sono tornati com'erano": 'Moves undone: the files are back as they were',
@@ -1553,6 +1556,10 @@ class Studio:
             "options": {
                 "temperature": float(self.settings.get("temperature", 0.7)),
                 "num_ctx": int(self.settings.get("num_ctx", 16384)),
+                # tetto per ogni passaggio: se gemma si incastra in un ciclo (anche dentro una chiamata a uno
+                # strumento, che il motore non mostra finché non è finita) non scrive per dieci minuti fino a riempire
+                # la memoria. ~3 minuti di scrittura bastano per qualunque risposta vera
+                "num_predict": int(self.settings.get("max_tokens") or 12288),
             },
         }
         if "think" in msg:
@@ -1731,10 +1738,18 @@ class Studio:
                 if d.get("done"):
                     done = True
                     stats = {k: d.get(k) for k in ("eval_count", "eval_duration", "prompt_eval_count")}
+                    if d.get("done_reason") == "length":
+                        st["cut"] = True
             if buf_c or buf_t:
                 st["wrote"] = True
                 self.send("delta", rid=rid, content="".join(buf_c), thinking="".join(buf_t))
         st["resp"] = None
+        if st.pop("cut", False):
+            n = stats.get("eval_count") or "?"
+            if not full and not calls:
+                raise RuntimeError(self.ui("gemma ha scritto {n} token senza mostrare nulla: si è incastrata in un ciclo. "
+                                           "Riprova (Rigenera) o riformula la domanda.", n=n))
+            self.send("toast", text=self.ui("Risposta interrotta: troppo lunga ({n} token).", n=n))
         if not done and not st["stop"]:
             # Ollama a volte chiude la risposta a metà (es. memoria esaurita mentre legge un'immagine) senza dire nulla
             raise RuntimeError(self.ui("Il motore si è interrotto senza rispondere (succede quando la scheda video finisce la memoria)."))
