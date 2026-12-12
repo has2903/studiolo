@@ -1206,6 +1206,8 @@ function handleBackend(msg) {
     case "settings":
       if (msg.settings.ui_lang && msg.settings.ui_lang !== LANG) { setLang(msg.settings.ui_lang); return; }
       state.settings = msg.settings;
+      if (msg.version) { state.version = msg.version; $("#up-version").textContent = L`Questa è la versione ${msg.version}.`; }
+      if (!state.updateAsked && !window.STUDIOLO_VSCODE) { state.updateAsked = true; send("update_check"); }
       $("#tools-toggle").checked = msg.settings.tools !== false;
       $("#notes-toggle").checked = msg.settings.notes_tool !== false;
       $("#images-toggle").checked = msg.settings.images_tool !== false;
@@ -1237,6 +1239,8 @@ function handleBackend(msg) {
     }
     case "data_info": state.dataInfo = msg; renderData(); break;
     case "uninstall_info": renderUninstall(msg); break;
+    case "update_info": showUpdate(msg); break;
+    case "update_progress": updateProgress(msg); break;
     case "uninstall_progress": $("#un-progress").hidden = false; $("#un-progress").textContent = msg.text; break;
     case "uninstall_done":
       $("#un-progress").innerHTML = tr("Fatto. Studiolo si chiude tra poco.") +
@@ -3350,6 +3354,7 @@ $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
   $("#s-preview_autofix").checked = state.settings.preview_autofix !== false;
+  $("#s-update_check").checked = state.settings.update_check !== false;
   $("#s-pylibs").textContent = tr("Controllo le librerie…"); send("pylibs_info");
   $("#s-engine").value = engineChoice(state.settings);
   document.querySelectorAll(".openai-only").forEach((el) => { el.hidden = $("#s-engine").value === "ollama"; });
@@ -3394,6 +3399,47 @@ function mcpTestResult(msg) {
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
+/* Aggiornamenti: riquadro in basso a destra; ✕ lo chiude (ricompare alla prossima apertura) */
+function showUpdate(msg) {
+  const pop = $("#update-pop");
+  $("#up-bar").hidden = true; $("#up-go").disabled = false; $("#up-x").disabled = false;
+  if (msg.error) { toast(tr("Controllo aggiornamenti non riuscito: ") + msg.error, 6000); return; }
+  if (!msg.info) { toast(L`Studiolo è aggiornato (versione ${msg.current}).`, 4000); return; }
+  const i = msg.info;
+  state.updateInfo = i;
+  $("#up-title").textContent = L`Studiolo ${i.version} è disponibile`;
+  $("#up-text").textContent = (L`Hai la ${msg.current}.` + " ") + (i.method ? (i.size ? L`Si scarica (${mbs(i.size)}), poi Studiolo si chiude e si riapre aggiornato. Le chat restano.` : tr("Studiolo si aggiorna, si chiude e si riapre. Le chat restano."))
+    : tr("Questa copia non si aggiorna da sola: scarica la nuova versione dalla pagina della release."));
+  $("#up-notes").href = i.url || SHARE_URL + "/releases";
+  $("#up-go").textContent = i.method ? tr("Aggiorna") : tr("Apri la pagina");
+  pop.hidden = false;
+}
+$("#up-x").addEventListener("click", () => {
+  if (state.updating) { send("update_stop"); return; }
+  $("#update-pop").hidden = true;
+});
+$("#up-go").addEventListener("click", () => {
+  const i = state.updateInfo;
+  if (!i) return;
+  if (!i.method) { send("open_link", { uri: i.url }); $("#update-pop").hidden = true; return; }
+  state.updating = true;
+  $("#up-go").disabled = true; $("#up-x").title = tr("Annulla");
+  $("#up-bar").hidden = false; $("#up-bar > div").style.width = "0%";
+  $("#up-text").textContent = i.method === "git" ? tr("Aggiorno il codice con git…") : tr("Scarico l'aggiornamento…");
+  send("update_start");
+});
+$("#up-notes").addEventListener("click", (e) => { e.preventDefault(); send("open_link", { uri: e.currentTarget.href }); });
+$("#s-update-now").addEventListener("click", () => send("update_check", { manual: true }));
+function updateProgress(msg) {
+  const end = () => { state.updating = false; $("#up-go").disabled = false; $("#up-x").title = tr("Chiudi"); $("#up-bar").hidden = true; };
+  if (msg.cancelled) { end(); $("#up-text").textContent = tr("Aggiornamento annullato."); return; }
+  if (msg.error) { end(); $("#up-text").textContent = tr("Non riuscito: ") + msg.error; return; }
+  if (msg.ready) { $("#up-x").disabled = true; $("#up-bar > div").style.width = "100%"; $("#up-text").textContent = tr("Pronto: Studiolo si chiude e si riapre aggiornato…"); return; }
+  if (msg.total) {
+    $("#up-bar > div").style.width = Math.round((100 * msg.done) / msg.total) + "%";
+    $("#up-text").textContent = L`Scarico l'aggiornamento… ${mbs(msg.done)} di ${mbs(msg.total)}`;
+  }
+}
 /* Disinstalla: elenco di cosa c'è, con caselle per chat, modelli e motore; il resto va via con il programma */
 $("#s-uninstall").addEventListener("click", () => {
   $("#settings").close();
@@ -3523,6 +3569,7 @@ $("#s-save").addEventListener("click", (e) => {
   }
   s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
   s.preview_autofix = $("#s-preview_autofix").checked;
+  s.update_check = $("#s-update_check").checked;
   s.backend = $("#s-engine").value === "ollama" ? "ollama" : "openai";
   const reindex = JSON.stringify(s.notes_folders) !== JSON.stringify(state.settings.notes_folders || []);
   Object.assign(state.settings, s);

@@ -39,6 +39,8 @@ import pylibs  # noqa: E402
 import datafile  # noqa: E402
 import datamgr  # noqa: E402
 import uninstall as uninstall_mod  # noqa: E402
+import updater  # noqa: E402
+from version import VERSION  # noqa: E402
 import papers  # noqa: E402
 import translate  # noqa: E402
 import screen  # noqa: E402
@@ -620,7 +622,7 @@ class Studio:
     # ---------- operazioni ----------
     def do_init(self, msg):
         s = dict(self.settings)
-        self.send("settings", settings=s)
+        self.send("settings", settings=s, version=VERSION)
         self.send_chats()
         self.send("memories", memories=self.memories())
         ok, why = self.imagegen.available()
@@ -1440,6 +1442,52 @@ class Studio:
                 code = getattr(e, "code", None)
                 self.send("web_quota", engine="Tavily", error=self.ui("chiave non valida") if code == 401 else str(e))
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- aggiornamenti dell'app ----------
+    def do_update_check(self, msg):
+        """All'avvio (se non spento nelle Impostazioni) o dal pulsante: c'è una release più nuova?"""
+        manual = bool(msg.get("manual"))
+        if not manual and self.settings.get("update_check") is False:
+            return
+
+        def work():
+            try:
+                info = updater.check(ROOT, FROZEN)
+            except Exception as e:
+                if manual:
+                    self.send("update_info", error=str(e), current=VERSION)
+                return
+            self._update = info
+            if info or manual:
+                self.send("update_info", info=info, current=VERSION)
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_update_start(self, msg):
+        info = getattr(self, "_update", None)
+        if not info:
+            return
+        self._update_stop = False
+
+        def work():
+            prog = lambda d, t: self.send("update_progress", done=d, total=t)  # noqa: E731
+            try:
+                updater.prepare(info, ROOT, FROZEN, prog, lambda: self._update_stop)
+            except InterruptedError:
+                self.send("update_progress", cancelled=True)
+                return
+            except Exception as e:
+                self.send("update_progress", error=str(e), url=info.get("url", ""))
+                return
+            self.send("update_progress", ready=True)
+            time.sleep(1.5)
+            try:
+                self.shutdown()
+            finally:
+                os._exit(0)
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_update_stop(self, msg):
+        self._update_stop = True
 
     # ---------- disinstallare Studiolo, scegliendo cosa tenere ----------
     def do_uninstall_info(self, msg):

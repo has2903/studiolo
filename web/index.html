@@ -167,6 +167,8 @@
       <label>Tieni il modello in memoria <input id="s-keep_alive" placeholder="5m, 30m, 0"></label>
       <label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label>
     </div>
+    <div class="set-models"><div><b>Aggiornamenti</b><div class="muted small" id="up-version"></div></div>
+      <span class="share-btns"><label class="row-check"><input type="checkbox" id="s-update_check"> All'avvio</label><button type="button" id="s-update-now">Controlla ora</button></span></div>
     <label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo (al massimo 2 volte)</label>
     <div class="mem-box"><b>Memoria</b> <small class="muted">(cose che il modello sa di te in tutte le chat)</small>
       <div id="mem-list"></div>
@@ -323,6 +325,13 @@
   </form>
 </dialog>
 
+<div id="update-pop" hidden role="status">
+  <button type="button" class="up-x" id="up-x" title="Chiudi">✕</button>
+  <b id="up-title"></b>
+  <div class="muted small" id="up-text"></div>
+  <div class="vbar" id="up-bar" hidden><div></div></div>
+  <div class="up-btns"><a class="btn" id="up-notes" href="#" target="_blank">Novità</a><button type="button" class="primary" id="up-go">Aggiorna</button></div>
+</div>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

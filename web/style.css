@@ -988,3 +988,14 @@ dialog .un-item { flex-direction: row; align-items: center; gap: 10px; padding: 
 .un-total { font-size: 13px; margin: 4px 0 10px; }
 button.danger:not(.primary) { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
 #un-go { background: var(--err); border-color: var(--err); color: #fff; }
+
+/* aggiornamento disponibile */
+#update-pop { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: min(340px, calc(100vw - 36px)); padding: 14px 16px 12px;
+  border: 1px solid var(--border-strong); border-radius: 14px; background: var(--card); box-shadow: 0 16px 50px rgba(0,0,0,.4);
+  display: flex; flex-direction: column; gap: 6px; }
+#update-pop[hidden] { display: none; }
+#update-pop b { padding-right: 24px; }
+.up-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; border: none; background: transparent; color: var(--muted); }
+.up-x:hover { color: var(--text); background: var(--raised); }
+.up-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+#up-go:disabled { opacity: .5; }
