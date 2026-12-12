@@ -19,3 +19,4 @@ __pycache__/
 # impacchettamento (packaging/build.py)
 build/
 dist/
+vscode/*.vsix

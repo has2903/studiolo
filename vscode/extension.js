@@ -1,0 +1,286 @@
+"use strict";
+/* Studiolo dentro VS Code. Ogni pannello (laterale o scheda) avvia il suo processo Python (shell_vscode.py), che è
+   il programma di Studiolo senza finestra; la pagina è la stessa di web/index.html. Il ponte:
+   pagina → postMessage → qui → stdin del processo;  processo → stdout (righe JSON) → qui → pagina.
+   Con VS Code in Flatpak il processo parte sul sistema vero (flatpak-spawn --host), dove ci sono Ollama, Python e
+   le librerie di Studiolo. */
+const vscode = require("vscode");
+const cp = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const readline = require("readline");
+
+const IN_FLATPAK = fs.existsSync("/.flatpak-info");
+let output;
+let lastEditor;      // l'ultimo editor di testo usato: i pannelli prendono il fuoco, la selezione resta lì
+const sessions = new Set();
+
+function studioloFolder(ctx) {
+  const set = vscode.workspace.getConfiguration("studiolo").get("folder");
+  if (set) return set.replace(/^~(?=\/|$)/, os.homedir());
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ctx.extensionPath, "build.json"), "utf8")).folder;
+  } catch {
+    return path.join(os.homedir(), "Progetti", "ChatLocale");
+  }
+}
+
+function workspaceFolder() {
+  const ed = vscode.window.activeTextEditor || lastEditor;
+  const f = (ed && vscode.workspace.getWorkspaceFolder(ed.document.uri)) || (vscode.workspace.workspaceFolders || [])[0];
+  return f && f.uri.scheme === "file" ? f.uri.fsPath : "";
+}
+
+function uiLang(folder) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(folder, "data", "settings.json"), "utf8")).ui_lang || "it";
+  } catch {
+    return "it";
+  }
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+class Session {
+  constructor(ctx, webview, onTitle) {
+    this.ctx = ctx;
+    this.webview = webview;
+    this.folder = studioloFolder(ctx);
+    this.proc = null;
+    this.pending = [];   // messaggi della pagina arrivati prima che il processo fosse pronto
+    this.ready = false;
+    this.pageReady = false;
+    this.pageQueue = [];  // testo da inserire prima che la pagina abbia finito di caricarsi
+    this.disposables = [];
+    webview.options = {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.file("/")],   // immagini generate, file degli appunti, pagina di Studiolo
+    };
+    this.disposables.push(webview.onDidReceiveMessage((m) => this.fromPage(m)));
+    sessions.add(this);
+    this.start();
+    this.render(uiLang(this.folder));
+  }
+
+  render(lang) {
+    this.pageReady = false;
+    const web = path.join(this.folder, "web");
+    const index = path.join(web, "index.html");
+    if (!fs.existsSync(index)) {
+      this.webview.html = `<!DOCTYPE html><meta charset="utf-8"><body style="font-family:sans-serif;padding:1em">
+        <p>Non trovo Studiolo in <code>${esc(this.folder)}</code>.</p>
+        <p>Indica la cartella giusta nell'impostazione <b>studiolo.folder</b>.</p></body>`;
+      return;
+    }
+    const base = this.webview.asWebviewUri(vscode.Uri.file(web + "/")).toString();
+    const root = this.webview.asWebviewUri(vscode.Uri.file("/")).toString().replace(/\/$/, "");
+    // prima di tutto il resto: il ponte, la lingua e come mostrare i file del disco
+    const boot = `<base href="${esc(base)}">
+<script>
+(function () {
+  const vsc = acquireVsCodeApi();
+  window.studioloBridge = (s) => vsc.postMessage({ t: "msg", s });
+  window.studioloSetLang = (lang) => vsc.postMessage({ t: "lang", lang });
+  window.studioloFileSrc = (p) => ${JSON.stringify(root)} + encodeURI(p);
+  try { localStorage.setItem("lang", ${JSON.stringify(lang)}); } catch (e) {}
+  window.STUDIOLO_WORKSPACE = ${JSON.stringify(workspaceFolder())};
+  window.addEventListener("message", (e) => {
+    const m = e.data || {};
+    if (m.t === "js") { try { (0, eval)(m.js); } catch (err) { console.error(err); } }
+    else if (m.t === "insert" && window.studioloInsert) window.studioloInsert(m.text);
+    else if (m.t === "workspace" && window.studioloWorkspace) window.studioloWorkspace(m.path);
+  });
+})();
+</script>`;
+    let html = fs.readFileSync(index, "utf8").replace(/<head>/i, "<head>\n" + boot);
+    html = html.replace(/<html([^>]*)>/i, (all, attrs) => /lang=/.test(attrs) ? all.replace(/lang="[^"]*"/, `lang="${lang}"`) : all);
+    this.webview.html = html;
+  }
+
+  start() {
+    const conf = vscode.workspace.getConfiguration("studiolo");
+    const py = conf.get("python") || (process.platform === "linux" ? "/usr/bin/python3" : "python3");
+    const script = path.join(this.folder, "shell_vscode.py");
+    let cmd = py, args = ["-u", script];
+    if (IN_FLATPAK) {
+      args = ["--host", "--watch-bus", `--directory=${this.folder}`, py, "-u", script];
+      cmd = "flatpak-spawn";
+    }
+    output.appendLine(`avvio: ${cmd} ${args.join(" ")}`);
+    this.ready = false;
+    const proc = cp.spawn(cmd, args, { cwd: this.folder, stdio: ["pipe", "pipe", "pipe"] });
+    this.proc = proc;
+    readline.createInterface({ input: proc.stdout }).on("line", (line) => this.fromProcess(line));
+    readline.createInterface({ input: proc.stderr }).on("line", (line) => output.appendLine(line));
+    proc.on("error", (e) => {
+      output.appendLine(`errore: ${e.message}`);
+      vscode.window.showErrorMessage(`Studiolo non parte: ${e.message}`);
+    });
+    proc.on("exit", (code, sig) => {
+      output.appendLine(`Studiolo terminato (codice ${code}${sig ? ", " + sig : ""})`);
+      if (this.proc === proc) {
+        this.proc = null;
+        if (!this.closed) this.toPage({ t: "js", js: `window.fromBackend && fromBackend({kind: "error", text: "Studiolo si è fermato: usa Studiolo › Riavvia"})` });
+      }
+    });
+  }
+
+  restart() {
+    if (this.proc) {
+      const old = this.proc;
+      this.proc = null;
+      old.stdin.end();
+      setTimeout(() => { try { old.kill(); } catch {} }, 3000);
+    }
+    this.pending = [];
+    this.start();
+    this.render(uiLang(this.folder));
+  }
+
+  write(obj) {
+    if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(JSON.stringify(obj) + "\n");
+  }
+
+  toPage(m) {
+    if (!this.pageReady && m.t !== "js") this.pageQueue.push(m);
+    else this.webview.postMessage(m);
+  }
+
+  fromPage(m) {
+    if (m.t === "msg") {
+      if (!this.pageReady && /"op":\s*"init"/.test(m.s)) {
+        this.pageReady = true;
+        for (const q of this.pageQueue.splice(0)) this.webview.postMessage(q);
+      }
+      if (this.ready) this.write(m);
+      else this.pending.push(m);
+    } else if (m.t === "lang") {
+      this.render(m.lang);
+    }
+  }
+
+  fromProcess(line) {
+    let m;
+    try { m = JSON.parse(line); } catch { output.appendLine(line); return; }
+    if (m.t === "ready") {
+      this.ready = true;
+      for (const p of this.pending.splice(0)) this.write(p);
+    } else if (m.t === "js") {
+      this.toPage(m);
+    } else if (m.t === "dialog") {
+      this.dialog(m).then((p) => this.write({ t: "reply", id: m.id, path: p || null }),
+        (e) => { output.appendLine(`dialogo: ${e}`); this.write({ t: "reply", id: m.id, path: null }); });
+    } else if (m.t === "open_editor") {
+      vscode.window.showTextDocument(vscode.Uri.file(m.path), { preview: false, viewColumn: vscode.ViewColumn.One })
+        .then(undefined, () => vscode.env.openExternal(vscode.Uri.file(m.path)));
+    }
+  }
+
+  async dialog(m) {
+    const start = m.start ? vscode.Uri.file(m.start) : undefined;
+    if (m.kind === "save") {
+      const u = await vscode.window.showSaveDialog({ defaultUri: start });
+      return u && u.fsPath;
+    }
+    const opts = { defaultUri: start, canSelectMany: false, title: m.title || undefined };
+    if (m.kind === "folder") Object.assign(opts, { canSelectFolders: true, canSelectFiles: false });
+    else if (m.filters) opts.filters = m.filters;
+    const r = await vscode.window.showOpenDialog(opts);
+    return r && r[0] && r[0].fsPath;
+  }
+
+  dispose() {
+    this.closed = true;
+    sessions.delete(this);
+    for (const d of this.disposables) d.dispose();
+    if (this.proc) {
+      const p = this.proc;
+      this.proc = null;
+      p.stdin.end();     // il processo si chiude da solo (fermando motore e lavori), poi lo forziamo
+      setTimeout(() => { try { p.kill(); } catch {} }, 5000);
+    }
+  }
+}
+
+class ViewProvider {
+  constructor(ctx) { this.ctx = ctx; this.session = null; }
+  resolveWebviewView(view) {
+    this.view = view;
+    this.session = new Session(this.ctx, view.webview);
+    view.onDidDispose(() => { this.session && this.session.dispose(); this.session = null; });
+  }
+}
+
+let panel = null;
+
+function openTab(ctx) {
+  if (panel) { panel.panel.reveal(vscode.ViewColumn.Beside); return panel.session; }
+  const p = vscode.window.createWebviewPanel("studiolo.tab", "Studiolo", vscode.ViewColumn.Beside,
+    { enableScripts: true, retainContextWhenHidden: true });
+  p.iconPath = vscode.Uri.file(path.join(ctx.extensionPath, "media", "icon.png"));
+  const s = new Session(ctx, p.webview);
+  panel = { panel: p, session: s };
+  p.onDidDispose(() => { s.dispose(); panel = null; });
+  return s;
+}
+
+function selectionText() {
+  const ed = vscode.window.activeTextEditor || lastEditor;
+  if (!ed) return null;
+  const doc = ed.document;
+  const sel = ed.selection;
+  const rel = vscode.workspace.asRelativePath(doc.uri, false);
+  const lang = doc.languageId === "plaintext" ? "" : doc.languageId;
+  if (sel.isEmpty) return `Nel file \`${doc.uri.fsPath}\` (aperto nell'editor, ${rel}): `;
+  const a = sel.start.line + 1, b = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line : sel.end.line + 1;
+  const where = a === b ? `riga ${a}` : `righe ${a}-${b}`;
+  return `In \`${doc.uri.fsPath}\` (${where}):\n\n\`\`\`${lang}\n${doc.getText(sel).replace(/\s+$/, "")}\n\`\`\`\n\n`;
+}
+
+function activate(ctx) {
+  output = vscode.window.createOutputChannel("Studiolo");
+  ctx.subscriptions.push(output);
+  const provider = new ViewProvider(ctx);
+  ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("studiolo.chat", provider,
+    { webviewOptions: { retainContextWhenHidden: true } }));
+  lastEditor = vscode.window.activeTextEditor;
+  ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) lastEditor = ed; }));
+  ctx.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    for (const s of sessions) s.toPage({ t: "workspace", path: workspaceFolder() });
+  }));
+
+  const focus = () => vscode.commands.executeCommand("studiolo.chat.focus");
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.focus", focus));
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.openTab", () => openTab(ctx)));
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.restart", () => {
+    for (const s of sessions) s.restart();
+  }));
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.askSelection", async () => {
+    const text = selectionText();
+    if (!text) return focus();
+    // nella scheda se è aperta, altrimenti nel pannello laterale
+    let s = panel && panel.session;
+    if (s) panel.panel.reveal(undefined, false);
+    else {
+      await focus();
+      for (let i = 0; i < 40 && !provider.session; i++) await new Promise((r) => setTimeout(r, 50));
+      s = provider.session;
+      if (provider.view) provider.view.show(false);
+    }
+    if (s) s.toPage({ t: "insert", text });
+  }));
+
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  item.text = "$(comment-discussion) Studiolo";
+  item.tooltip = "Apri Studiolo (Ctrl+Alt+J)";
+  item.command = "studiolo.focus";
+  item.show();
+  ctx.subscriptions.push(item);
+}
+
+function deactivate() {
+  for (const s of [...sessions]) s.dispose();
+}
+
+module.exports = { activate, deactivate };

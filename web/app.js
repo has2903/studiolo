@@ -8,6 +8,7 @@ const $ = (s, el = document) => el.querySelector(s);
    macOS) c'è window.pywebview.api.post, pronto solo dopo l'evento "pywebviewready": fino ad allora si mette in coda */
 const bridgeQueue = [];
 function postBridge(s) {
+  if (window.studioloBridge) return window.studioloBridge(s);   // dentro VS Code (estensione in vscode/)
   const gtk = window.webkit?.messageHandlers?.bridge;
   if (gtk) return gtk.postMessage(s);
   if (window.pywebview?.api?.post) return window.pywebview.api.post(s);
@@ -457,10 +458,11 @@ function stepHtml(st, idx) {
     const prompt = L`<div class="img-prompt" title="Prompt usato">${esc(st.code_src || "")}</div>`;
     if (st.image) {
       const src = encodeURI("file://" + st.image.path);
+      const show = window.studioloFileSrc ? window.studioloFileSrc(st.image.path) : src;   // VS Code: niente file://
       return `<div class="tool-step image"><div class="img-head">${head} <span class="muted">${st.image.secs} s · seed ${st.image.seed}</span>` +
         L`<span class="img-actions"><button data-img="save" data-path="${esc(st.image.path)}">Salva</button>` +
         L`<a href="${src}" title="Apri nel visualizzatore">Apri</a></span></div>` +
-        `<a class="img-link" href="${src}"><img src="${src}" alt="${esc(st.code_src || "")}"></a>${prompt}</div>`;
+        `<a class="img-link" href="${src}"><img src="${show}" alt="${esc(st.code_src || "")}"></a>${prompt}</div>`;
     }
     if (st.code !== undefined) return L`<div class="tool-step image"><div class="img-head">🎨 Generazione non riuscita <span class="muted">${esc(st.error || "")}</span></div>${prompt}</div>`;
     const pct = st.progress ? Math.round(100 * st.progress[0] / st.progress[1]) : 0;
@@ -555,7 +557,8 @@ function renderChat() {
 
 function newChat() {
   if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
-  const wd = state.chat?.workdir || state.settings?.last_workdir;
+  // in VS Code la cartella di partenza è quella aperta nell'editor
+  const wd = window.STUDIOLO_WORKSPACE || state.chat?.workdir || state.settings?.last_workdir;
   state.chat = { id: uid(), title: "", model: $("#model-select").value || state.settings.model,
     mode: $("#mode-select").value || state.settings.mode || "generale", messages: [] };
   // l'agente resta sulla stessa cartella (le conferme "sempre" invece ripartono da zero)
@@ -2892,6 +2895,18 @@ async function fsUndo(btn) {
   saveChat();
   fillMessage(msgEl, m, false);
 }
+/* agganci per l'estensione di VS Code (vscode/extension.js) */
+window.studioloWorkspace = (path) => {
+  window.STUDIOLO_WORKSPACE = path || "";
+  if (path && state.chat && !state.chat.messages.length && !state.chat.workdir) { state.chat.workdir = path; renderWorkdir(); }
+};
+window.studioloInsert = (text) => {
+  const input = $("#input");
+  input.value = (input.value.trim() ? input.value.replace(/\s*$/, "\n\n") : "") + text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+};
 function pickWorkdir() { send("pick_folder", { start: state.chat?.workdir || state.settings.last_workdir || "" }); }
 function setWorkdir(path) {
   if (!state.chat) newChat();

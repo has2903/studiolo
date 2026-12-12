@@ -252,6 +252,14 @@ Impostazioni → **⤴ Condividi** prepara in Scaricati un archivio (circa 50 MB
 **niente chat, ricordi, impostazioni o chiavi**. Chi lo riceve (serve Linux, Fedora o Ubuntu recente) lo estrae e lancia
 \`./installa.sh\`: installa tutto, sceglie il modello giusto per la sua scheda video e mette Studiolo nel menu.`, ex: [] },
 
+  { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
+Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.
+Si installa una volta dalla cartella di Studiolo con \`python3 vscode/build_vsix.py --install\`.
+- **Ctrl+Alt+J** (o l'icona di Studiolo a sinistra, o "Studiolo" nella barra di stato) apre la chat nel pannello laterale; il pulsante ↗ la apre in una scheda accanto al file.
+- Seleziona del codice e premi **Ctrl+Alt+J**: il codice, con file e righe, finisce nella casella del messaggio.
+- Le chat nuove partono sulla **cartella aperta in VS Code**: accendi 🤖 Agente e gemma lavora sui file del progetto (con la tua conferma).
+- I file di testo che apri da Studiolo si aprono nell'editor. Solo l'esportazione in PDF va fatta dall'app.`, ex: [] },
+
   { id: "settings", icon: "⚙", title: "Impostazioni", text: `
 Prompt di sistema, temperatura, lunghezza del contesto, cartelle degli appunti, voce che legge, lingua della
 dettatura, chiave per la ricerca web, timeout del codice, indirizzo del motore.`, ex: [] },

@@ -207,6 +207,13 @@ Una risposta con un'app HTML (più di qualche riga) si apre da sola in un pannel
 (script sì, accesso ai tuoi file e alla rete dell'app no). Anteprima / Codice, ↻ riavvia, ⇔ allarga, Salva come .html.
 Il bordo si trascina. Modificare il blocco con ✎ aggiorna il pannello. Ogni blocco HTML o SVG ha "⧉ Pannello".
 
+### Dentro VS Code
+L'estensione in `vscode/` mette Studiolo in VS Code come un assistente di programmazione: chat nel pannello laterale
+(Ctrl+Alt+J) o in una scheda, la selezione mandata nella casella con file e righe, chat nuove sulla cartella aperta
+(con 🤖 Agente lavora sui file del progetto). È lo stesso programma senza finestra (`shell_vscode.py`), con le stesse
+chat e impostazioni. Installazione: `python3 vscode/build_vsix.py --install` (funziona anche con VS Code in Flatpak).
+Dettagli in [vscode/README.md](vscode/README.md).
+
 ### Modelli e motore (⚙ Gestisci modelli…, in fondo al menu dei modelli)
 - Elenco dei modelli installati, con dimensione e quale è caricato nella scheda video (⏏ lo scarica dalla memoria).
 - **Trova e scarica**: cerca mentre scrivi tra tutti i modelli aperti, nella libreria di Ollama (ricerca di

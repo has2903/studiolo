@@ -250,6 +250,14 @@ Settings → **⤴ Share** prepares an archive in Downloads (about 50 MB) with o
 **no chats, memories, settings or keys**. Whoever receives it (Linux needed, recent Fedora or Ubuntu) extracts it and runs
 \`./installa.sh\`: it installs everything, picks the right model for their GPU and puts Studiolo in the menu.`, ex: [] },
 
+  { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
+Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.
+Install it once from the Studiolo folder with \`python3 vscode/build_vsix.py --install\`.
+- **Ctrl+Alt+J** (or the Studiolo icon on the left, or "Studiolo" in the status bar) opens the chat in the side panel; the ↗ button opens it in a tab next to the file.
+- Select some code and press **Ctrl+Alt+J**: the code, with file and lines, goes into the message box.
+- New chats start on the **folder open in VS Code**: turn on 🤖 Agent and gemma works on the project files (with your confirmation).
+- Text files you open from Studiolo open in the editor. Only PDF export has to be done from the app.`, ex: [] },
+
   { id: "settings", icon: "⚙", title: "Settings", text: `
 Interface language, system prompt, temperature, context length, notes folders, reading voice, dictation
 language, web search key, code timeout, engine address.`, ex: [] },

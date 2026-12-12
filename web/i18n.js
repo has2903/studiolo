@@ -79,6 +79,7 @@ function translateDom(root) {
 /* cambia lingua e ricarica la pagina (le chat sono salvate dal programma, non si perde nulla) */
 function setLang(lang) {
   try { localStorage.setItem("lang", lang); } catch {}
+  if (window.studioloSetLang) return window.studioloSetLang(lang);   // VS Code: la pagina non può navigare
   const u = new URL(location.href);
   u.searchParams.set("lang", lang);
   location.replace(u.href);

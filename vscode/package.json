@@ -1,0 +1,68 @@
+{
+  "name": "studiolo",
+  "displayName": "Studiolo",
+  "description": "Studiolo (assistente con Gemma in locale) dentro VS Code: chat nel pannello laterale, agente sulla cartella aperta.",
+  "version": "0.1.0",
+  "publisher": "has2903",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/has2903/studiolo" },
+  "icon": "media/icon.png",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["AI", "Chat"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "studiolo", "title": "Studiolo", "icon": "media/activity.svg" }
+      ]
+    },
+    "views": {
+      "studiolo": [
+        { "type": "webview", "id": "studiolo.chat", "name": "Chat" }
+      ]
+    },
+    "commands": [
+      { "command": "studiolo.focus", "title": "Apri nel pannello laterale", "category": "Studiolo" },
+      { "command": "studiolo.openTab", "title": "Apri in una scheda dell'editor", "category": "Studiolo", "icon": "$(link-external)" },
+      { "command": "studiolo.askSelection", "title": "Chiedi a Studiolo della selezione", "category": "Studiolo" },
+      { "command": "studiolo.restart", "title": "Riavvia", "category": "Studiolo", "icon": "$(refresh)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "studiolo.openTab", "when": "view == studiolo.chat", "group": "navigation" },
+        { "command": "studiolo.restart", "when": "view == studiolo.chat", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "studiolo.askSelection", "group": "studiolo", "when": "editorTextFocus" }
+      ],
+      "editor/title": [
+        { "command": "studiolo.openTab", "group": "navigation", "when": "config.studiolo.showEditorButton" }
+      ]
+    },
+    "keybindings": [
+      { "command": "studiolo.askSelection", "key": "ctrl+alt+j", "mac": "cmd+alt+j", "when": "editorTextFocus" },
+      { "command": "studiolo.focus", "key": "ctrl+alt+j", "mac": "cmd+alt+j", "when": "!editorTextFocus" }
+    ],
+    "configuration": {
+      "title": "Studiolo",
+      "properties": {
+        "studiolo.folder": {
+          "type": "string",
+          "default": "",
+          "description": "Cartella di Studiolo (quella con studiolo.py). Vuota: quella indicata quando l'estensione è stata costruita."
+        },
+        "studiolo.python": {
+          "type": "string",
+          "default": "",
+          "description": "Python con cui avviare Studiolo. Vuoto: /usr/bin/python3 su Linux, python3 altrove."
+        },
+        "studiolo.showEditorButton": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pulsante sopra l'editor per aprire Studiolo in una scheda accanto al file."
+        }
+      }
+    }
+  }
+}

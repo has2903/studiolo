@@ -106,6 +106,13 @@ mention each name, so answers like "which hardware appears in more than one pape
 - Model manager: search Ollama and Hugging Face GGUF models, with a fit-in-VRAM indicator for each size.
 - Chats with full-text search, categories and a trash; PDF export.
 
+## Inside VS Code
+
+The extension in `vscode/` puts Studiolo inside VS Code as a coding assistant: chat in the side panel (Ctrl+Alt+J) or
+in an editor tab, the selected code sent to the message box with file and lines, new chats rooted in the open folder
+(🤖 Agent works on the project files). It is the same program without its window (`shell_vscode.py`), sharing chats and
+settings with the app. Install with `python3 vscode/build_vsix.py --install` (also works with Flatpak VS Code).
+
 ## Engines
 
 By default Studiolo runs its own **Ollama** (downloaded by the installer, on port 11435). If you already use another
