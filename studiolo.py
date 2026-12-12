@@ -1399,6 +1399,42 @@ class Studio:
         if left:
             self.send("chat_files_left", id=msg["id"], items=[{"path": i["path"], "name": i["name"], "size": i["size"]} for i in left])
 
+    # ---------- Studiolo in VS Code: l'estensione si installa da qui ----------
+    def do_vscode_status(self, msg):
+        def work():
+            try:
+                eds = [n for n, _ in self._vsix().editors()]
+            except Exception:
+                eds = []
+            self.send("vscode_status", editors=eds)
+        threading.Thread(target=work, daemon=True).start()
+
+    @staticmethod
+    def _vsix():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_vsix", ROOT / "vscode" / "build_vsix.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def do_vscode_install(self, msg):
+        """Costruisce l'estensione per questa copia di Studiolo (sorgente o app impacchettata) e la installa."""
+        def work():
+            try:
+                b = self._vsix()
+                if FROZEN:
+                    exe = Path(sys.executable)
+                    vsix = b.build(folder=ROOT, cmd=[exe, "--vscode"], data=DATA, out_dir=models_mgr.APP_HOME / "vscode")   # non /tmp: VS Code in Flatpak non vede il /tmp del sistema
+                else:
+                    vsix = b.build(folder=ROOT, out_dir=models_mgr.APP_HOME / "vscode")   # non /tmp: VS Code in Flatpak non vede il /tmp del sistema
+                eds = b.editors()
+                pick = next((c for n, c in eds if n == msg.get("editor")), None)
+                name = b.install(vsix, pick)
+                self.send("vscode_install", ok=True, editor=name)
+            except Exception as e:
+                self.send("vscode_install", ok=False, error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
     # ---------- 🗂 Dati: cosa c'è nella cartella dei dati e cosa si può togliere ----------
     def do_data_info(self, msg):
         def work():
@@ -3756,6 +3792,10 @@ Window = Studio   # nome storico, usato dalle prove
 
 def main():
     """Linux con GTK4 e WebKitGTK: shell_gtk. Altrimenti (Windows, macOS, o STUDIOLO_SHELL=webview): pywebview."""
+    if "--vscode" in sys.argv:
+        # avviato dall'estensione di VS Code (app impacchettata): niente finestra, solo il programma
+        import shell_vscode
+        return shell_vscode.run()
     CHATS.mkdir(parents=True, exist_ok=True)
     migrate_chat_files()
     want = os.environ.get("STUDIOLO_SHELL", "")

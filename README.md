@@ -111,7 +111,7 @@ mention each name, so answers like "which hardware appears in more than one pape
 The extension in `vscode/` puts Studiolo inside VS Code as a coding assistant: a movable editor tab (Ctrl+Alt+J),
 🕘 with the chats of the open folder, gemma sees the open file and selection (⧉ under the box), new chats rooted in the open folder
 (🤖 Agent works on the project files). It is the same program without its window (`shell_vscode.py`), sharing chats and
-settings with the app. Install with `python3 vscode/build_vsix.py --install` (also works with Flatpak VS Code).
+settings with the app. Install it from the app: **Settings → ＋ Add to VS Code** (VS Code or VSCodium, Flatpak too; from source also `python3 vscode/build_vsix.py --install`).
 
 ## Engines
 

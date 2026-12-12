@@ -1233,6 +1233,7 @@ function handleBackend(msg) {
       break;
     }
     case "data_info": state.dataInfo = msg; renderData(); break;
+    case "vscode_status": case "vscode_install": vscodeStatus(msg); break;
     case "chat_files_left": {
       const n = msg.items.length, mb = (msg.items.reduce((t, i) => t + i.size, 0) / 1e6).toFixed(1);
       const names = msg.items.slice(0, 3).map((i) => i.name).join(", ") + (n > 3 ? "…" : "");
@@ -3346,6 +3347,26 @@ function mcpTestResult(msg) {
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
+/* ＋ Aggiungi a VS Code: costruisce l'estensione per questa copia di Studiolo e la installa nell'editor trovato */
+$("#open-settings").addEventListener("click", () => send("vscode_status"));
+$("#s-vscode").addEventListener("click", () => {
+  $("#s-vscode").disabled = true;
+  $("#vsc-status").textContent = tr("Installo l'estensione…");
+  send("vscode_install", { editor: state.vscEditors?.[0] });
+});
+function vscodeStatus(msg) {
+  if (window.STUDIOLO_VSCODE) { $("#vsc-row").hidden = true; return; }
+  state.vscEditors = msg.editors;
+  const st = $("#vsc-status"), b = $("#s-vscode");
+  if (msg.kind === "vscode_install") {
+    b.disabled = false;
+    if (msg.ok) { st.innerHTML = L`Fatto: Studiolo è in ${esc(msg.editor)}. Aprilo con <b>Ctrl+Alt+J</b> o con «Studiolo» nella barra di stato (se era aperto: «Developer: Reload Window»).`; b.textContent = tr("↻ Aggiorna l'estensione"); }
+    else st.textContent = tr("Non riuscito: ") + msg.error;
+    return;
+  }
+  if (!msg.editors.length) { st.textContent = tr("VS Code non trovato su questo PC. Installalo da code.visualstudio.com, poi torna qui."); b.disabled = true; }
+  else { st.textContent = L`Trovato: ${msg.editors.join(", ")}. Un clic e Studiolo si apre dentro l'editor (Ctrl+Alt+J), con le stesse chat.`; b.disabled = false; }
+}
 /* ⤴ Condividi l'app: il link del progetto su GitHub (versioni pronte e istruzioni), niente archivi da preparare */
 const SHARE_URL = "https://github.com/has2903/studiolo";
 $("#s-share").addEventListener("click", () => send("open_link", { uri: SHARE_URL }));

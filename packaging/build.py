@@ -27,7 +27,9 @@ PyInstaller.__main__.run([
     "--icon", str(icon),
     "--add-data", f"{ROOT / 'web'}{os.pathsep}web",
     "--add-data", f"{ROOT / 'icon.svg'}{os.pathsep}.",
+    "--add-data", f"{ROOT / 'vscode'}{os.pathsep}vscode",     # l'estensione, installata dal pulsante «Aggiungi a VS Code»
     "--hidden-import", "shell_webview",
+    "--hidden-import", "shell_vscode", "--hidden-import", "studiolo",
     "--exclude-module", "shell_gtk", "--exclude-module", "gi",
     "--osx-bundle-identifier", "io.github.has2903.Studiolo",
     "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build"),

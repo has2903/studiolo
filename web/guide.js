@@ -259,7 +259,7 @@ i ricordi, le impostazioni e le chiavi restano sul tuo PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
 Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.
-Si installa una volta dalla cartella di Studiolo con \`python3 vscode/build_vsix.py --install\`.
+Si installa con un clic: **⚙ Impostazioni → Studiolo in VS Code → ＋ Aggiungi a VS Code** (trova da solo VS Code o VSCodium, anche in Flatpak).
 - **Ctrl+Alt+J** (o il pulsante sopra il file, o "Studiolo" nella barra di stato) apre Studiolo in una **scheda dell'editor** accanto al file: la trascini a destra, a sinistra o in un'altra finestra, come Claude Code. *Studiolo: Apri in una scheda nuova* ne apre un'altra.
 - Niente elenco di tutte le chat: **🕘** in alto mostra le chat della cartella aperta (con la spunta anche le altre), **＋** ne apre una nuova. Dopo un riavvio di VS Code le schede tornano sulla loro chat.
 - **gemma vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede (la selezione, o le righe sullo schermo). Un clic lo esclude dalla domanda. Tasto destro sul codice → *Chiedi a Studiolo della selezione* lo copia nella casella.

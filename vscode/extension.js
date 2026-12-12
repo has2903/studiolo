@@ -14,17 +14,20 @@ const readline = require("readline");
 
 const IN_FLATPAK = fs.existsSync("/.flatpak-info");
 let output;
+let dataDir = "";     // cartella dei dati dell'app impacchettata (da build.json)
 let lastEditor;      // l'ultimo editor di testo usato: i pannelli prendono il fuoco, la selezione resta lì
 const sessions = new Set();
 
+/* build.json, scritto da chi ha installato l'estensione (il pulsante dell'app o build_vsix.py):
+   folder = dove sono web/ e (da sorgente) shell_vscode.py; cmd = come avviare il programma se è l'app impacchettata
+   (["…/Studiolo.exe", "--vscode"]); data = la cartella dei dati, se non è folder/data */
+function buildInfo(ctx) {
+  try { return JSON.parse(fs.readFileSync(path.join(ctx.extensionPath, "build.json"), "utf8")); } catch { return {}; }
+}
 function studioloFolder(ctx) {
   const set = vscode.workspace.getConfiguration("studiolo").get("folder");
   if (set) return set.replace(/^~(?=\/|$)/, os.homedir());
-  try {
-    return JSON.parse(fs.readFileSync(path.join(ctx.extensionPath, "build.json"), "utf8")).folder;
-  } catch {
-    return path.join(os.homedir(), "Progetti", "ChatLocale");
-  }
+  return buildInfo(ctx).folder || path.join(os.homedir(), "Progetti", "ChatLocale");
 }
 
 function workspaceFolder() {
@@ -35,7 +38,7 @@ function workspaceFolder() {
 
 function uiLang(folder) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(folder, "data", "settings.json"), "utf8")).ui_lang || "it";
+    return JSON.parse(fs.readFileSync(path.join(dataDir || path.join(folder, "data"), "settings.json"), "utf8")).ui_lang || "it";
   } catch {
     return "it";
   }
@@ -50,6 +53,10 @@ class Session {
     this.onChat = opts.onChat || (() => {});
     this.resume = opts.chatId || "";    // chat da riaprire (scheda ripristinata dopo un riavvio di VS Code)
     this.folder = studioloFolder(ctx);
+    const info = buildInfo(ctx);
+    const custom = vscode.workspace.getConfiguration("studiolo").get("folder");
+    this.cmd = !custom && Array.isArray(info.cmd) && info.cmd.length ? info.cmd : null;
+    dataDir = custom ? "" : info.data || "";
     this.proc = null;
     this.pending = [];   // messaggi della pagina arrivati prima che il processo fosse pronto
     this.ready = false;
@@ -109,8 +116,9 @@ class Session {
     const py = conf.get("python") || (process.platform === "linux" ? "/usr/bin/python3" : "python3");
     const script = path.join(this.folder, "shell_vscode.py");
     let cmd = py, args = ["-u", script];
+    if (this.cmd) [cmd, ...args] = this.cmd;          // l'app impacchettata: Studiolo --vscode
     if (IN_FLATPAK) {
-      args = ["--host", "--watch-bus", `--directory=${this.folder}`, py, "-u", script];
+      args = ["--host", "--watch-bus", `--directory=${this.folder}`, cmd, ...args];
       cmd = "flatpak-spawn";
     }
     output.appendLine(`avvio: ${cmd} ${args.join(" ")}`);

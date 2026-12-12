@@ -54,31 +54,75 @@ CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def build():
+def build(folder=None, cmd=None, data=None, out_dir=None):
+    """folder: dove sono web/ e shell_vscode.py (di base, questa copia di Studiolo); cmd: per l'app impacchettata,
+    come avviarla (["…/Studiolo.exe", "--vscode"]); data: la sua cartella dei dati."""
     pkg = json.loads((HERE / "package.json").read_text())
-    out = HERE / f"studiolo-{pkg['version']}.vsix"
+    out = Path(out_dir or HERE) / f"studiolo-{pkg['version']}.vsix"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    info = {"folder": str(folder or HERE.parent)}
+    if cmd:
+        info["cmd"] = [str(c) for c in cmd]
+    if data:
+        info["data"] = str(data)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("extension.vsixmanifest", manifest(pkg))
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         for f in FILES:
             z.write(HERE / f, "extension/" + f)
-        z.writestr("extension/build.json", json.dumps({"folder": str(HERE.parent)}))
+        z.writestr("extension/build.json", json.dumps(info))
     return out
 
 
-def install(vsix):
-    if shutil.which("code"):
-        cmd = ["code"]
-    elif shutil.which("flatpak") and subprocess.run(["flatpak", "info", "com.visualstudio.code"],
-                                                     capture_output=True).returncode == 0:
-        cmd = ["flatpak", "run", "com.visualstudio.code"]
+def editors():
+    """Gli editor trovati su questo PC: [(nome, comando)]. VS Code prima, poi VSCodium."""
+    found = []
+    for name, exe in (("VS Code", "code"), ("VSCodium", "codium")):
+        w = shutil.which(exe)
+        if w:
+            found.append((name, [w]))
+    if sys.platform == "win32":
+        import os
+        loc, prog = os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", "")
+        for name, c in (("VS Code", loc and Path(loc) / "Programs/Microsoft VS Code/bin/code.cmd"),
+                        ("VS Code", prog and Path(prog) / "Microsoft VS Code/bin/code.cmd"),
+                        ("VSCodium", loc and Path(loc) / "Programs/VSCodium/bin/codium.cmd")):
+            if c and c.exists() and name not in [n for n, _ in found]:
+                found.append((name, [str(c)]))
+    elif sys.platform == "darwin":
+        for app, name in (("Visual Studio Code.app", "VS Code"), ("VSCodium.app", "VSCodium")):
+            for root in (Path("/Applications"), Path.home() / "Applications"):
+                c = root / app / "Contents/Resources/app/bin" / ("code" if name == "VS Code" else "codium")
+                if c.exists() and name not in [n for n, _ in found]:
+                    found.append((name, [str(c)]))
+    elif shutil.which("flatpak"):
+        for app_id, name in (("com.visualstudio.code", "VS Code"), ("com.vscodium.codium", "VSCodium")):
+            if name not in [n for n, _ in found] and subprocess.run(["flatpak", "info", app_id], capture_output=True).returncode == 0:
+                found.append((name, ["flatpak", "run", app_id]))
+    return found
+
+
+def install(vsix, cmd=None):
+    """Installa in un editor (di base il primo trovato). Ritorna il nome dell'editor."""
+    if cmd is None:
+        eds = editors()
+        if not eds:
+            raise RuntimeError("VS Code non trovato (né il comando code né VSCodium)")
+        name, cmd = eds[0]
     else:
-        sys.exit("VS Code non trovato (né il comando code né il Flatpak com.visualstudio.code)")
-    subprocess.run(cmd + ["--install-extension", str(vsix), "--force"], check=True)
+        name = "VS Code"
+    kw = {"shell": True} if sys.platform == "win32" and str(cmd[0]).endswith(".cmd") else {}
+    r = subprocess.run(list(cmd) + ["--install-extension", str(vsix), "--force"], capture_output=True, text=True, timeout=300, **kw)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "installazione non riuscita").strip()[-400:])
+    return name
 
 
 if __name__ == "__main__":
     v = build()
     print(v)
     if "--install" in sys.argv:
-        install(v)
+        try:
+            print("installata in", install(v))
+        except RuntimeError as e:
+            sys.exit(str(e))

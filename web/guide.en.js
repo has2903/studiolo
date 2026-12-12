@@ -257,7 +257,7 @@ memories, settings and keys stay on your PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
 Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.
-Install it once from the Studiolo folder with \`python3 vscode/build_vsix.py --install\`.
+Install it with one click: **⚙ Settings → Studiolo in VS Code → ＋ Add to VS Code** (finds VS Code or VSCodium by itself, Flatpak too).
 - **Ctrl+Alt+J** (or the button above the file, or "Studiolo" in the status bar) opens Studiolo in an **editor tab** next to the file: drag it left, right or into another window, like Claude Code. *Studiolo: Open in a new tab* opens another one.
 - No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - **gemma sees the open file**, like Claude Code: under the message box **⧉ file:lines** shows what it sees (the selection, or the lines on screen). Click it to leave it out of the question. Right-click the code → *Chiedi a Studiolo della selezione* copies it into the box.

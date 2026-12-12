@@ -18,6 +18,31 @@ import sys
 import threading
 from pathlib import Path
 
+
+
+def _std_fds():
+    """L'app impacchettata per Windows è "a finestra": Python non apre stdin/stdout/stderr anche se VS Code passa i
+    suoi tubi. Li prendiamo dagli handle che Windows ha dato al processo."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import msvcrt
+    for n, h_id, mode in ((0, -10, os.O_RDONLY), (1, -11, os.O_WRONLY), (2, -12, os.O_WRONLY)):
+        try:
+            os.fstat(n)
+            continue
+        except OSError:
+            pass
+        h = ctypes.windll.kernel32.GetStdHandle(h_id)
+        if h and h != -1:
+            os.dup2(msvcrt.open_osfhandle(h, mode | os.O_BINARY), n)
+    if sys.stdin is None:
+        sys.stdin = os.fdopen(0, "r", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = os.fdopen(2, "w", encoding="utf-8", buffering=1)
+
+
+_std_fds()
 # il canale col protocollo è una copia di stdout; il vero stdout (fd 1) diventa stderr per tutti, figli compresi
 _proto = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
 os.dup2(2, 1)

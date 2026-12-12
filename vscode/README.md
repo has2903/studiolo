@@ -30,11 +30,15 @@ Non funziona dentro VS Code solo l'esportazione della chat in PDF (usa l'app).
 
 ## Installazione
 
-Serve Studiolo già funzionante sul computer. Dalla cartella di Studiolo:
+Serve Studiolo installato sul computer (da sorgente o l'app per Windows e macOS). Nell'app: **⚙ Impostazioni →
+Studiolo in VS Code → ＋ Aggiungi a VS Code**. Trova da solo VS Code o VSCodium (anche in Flatpak), costruisce
+l'estensione per quella copia di Studiolo e la installa. Da sorgente si può anche:
 
 ```bash
 python3 vscode/build_vsix.py --install
 ```
+
+Con l'app impacchettata l'estensione avvia `Studiolo --vscode` (niente finestra, solo il programma).
 
 Poi in VS Code: *Developer: Reload Window*. Funziona anche con VS Code in Flatpak: il programma parte fuori dal
 Flatpak (`flatpak-spawn --host`), dove ci sono Ollama e le librerie. Se la cartella di Studiolo si sposta, indica
