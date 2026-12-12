@@ -1,48 +1,83 @@
 {
   "name": "studiolo",
   "displayName": "Studiolo",
-  "description": "Studiolo (assistente con Gemma in locale) dentro VS Code: chat nel pannello laterale, agente sulla cartella aperta.",
-  "version": "0.1.0",
+  "description": "Studiolo (assistente con Gemma in locale) dentro VS Code, come Claude Code: una scheda dell'editor spostabile, le chat della cartella aperta, agente sui file del progetto.",
+  "version": "0.2.0",
   "publisher": "has2903",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/has2903/studiolo" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/has2903/studiolo"
+  },
   "icon": "media/icon.png",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["AI", "Chat"],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:studiolo.tab"
+  ],
   "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        { "id": "studiolo", "title": "Studiolo", "icon": "media/activity.svg" }
-      ]
-    },
-    "views": {
-      "studiolo": [
-        { "type": "webview", "id": "studiolo.chat", "name": "Chat" }
-      ]
-    },
     "commands": [
-      { "command": "studiolo.focus", "title": "Apri nel pannello laterale", "category": "Studiolo" },
-      { "command": "studiolo.openTab", "title": "Apri in una scheda dell'editor", "category": "Studiolo", "icon": "$(link-external)" },
-      { "command": "studiolo.askSelection", "title": "Chiedi a Studiolo della selezione", "category": "Studiolo" },
-      { "command": "studiolo.restart", "title": "Riavvia", "category": "Studiolo", "icon": "$(refresh)" }
+      {
+        "command": "studiolo.open",
+        "title": "Apri",
+        "category": "Studiolo",
+        "icon": {
+          "light": "media/btn-light.svg",
+          "dark": "media/btn-dark.svg"
+        }
+      },
+      {
+        "command": "studiolo.newTab",
+        "title": "Apri in una scheda nuova",
+        "category": "Studiolo"
+      },
+      {
+        "command": "studiolo.askSelection",
+        "title": "Chiedi a Studiolo della selezione",
+        "category": "Studiolo"
+      },
+      {
+        "command": "studiolo.restart",
+        "title": "Riavvia",
+        "category": "Studiolo"
+      }
     ],
     "menus": {
-      "view/title": [
-        { "command": "studiolo.openTab", "when": "view == studiolo.chat", "group": "navigation" },
-        { "command": "studiolo.restart", "when": "view == studiolo.chat", "group": "navigation" }
-      ],
       "editor/context": [
-        { "command": "studiolo.askSelection", "group": "studiolo", "when": "editorTextFocus" }
+        {
+          "command": "studiolo.askSelection",
+          "group": "studiolo",
+          "when": "editorTextFocus"
+        }
       ],
       "editor/title": [
-        { "command": "studiolo.openTab", "group": "navigation", "when": "config.studiolo.showEditorButton" }
+        {
+          "command": "studiolo.open",
+          "group": "navigation",
+          "when": "config.studiolo.showEditorButton && activeWebviewPanelId != 'studiolo.tab'"
+        }
       ]
     },
     "keybindings": [
-      { "command": "studiolo.askSelection", "key": "ctrl+alt+j", "mac": "cmd+alt+j", "when": "editorTextFocus" },
-      { "command": "studiolo.focus", "key": "ctrl+alt+j", "mac": "cmd+alt+j", "when": "!editorTextFocus" }
+      {
+        "command": "studiolo.askSelection",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "studiolo.open",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "!editorTextFocus"
+      }
     ],
     "configuration": {
       "title": "Studiolo",

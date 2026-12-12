@@ -255,7 +255,8 @@ Impostazioni → **⤴ Condividi** prepara in Scaricati un archivio (circa 50 MB
   { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
 Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.
 Si installa una volta dalla cartella di Studiolo con \`python3 vscode/build_vsix.py --install\`.
-- **Ctrl+Alt+J** (o l'icona di Studiolo a sinistra, o "Studiolo" nella barra di stato) apre la chat nel pannello laterale; il pulsante ↗ la apre in una scheda accanto al file.
+- **Ctrl+Alt+J** (o il pulsante sopra il file, o "Studiolo" nella barra di stato) apre Studiolo in una **scheda dell'editor** accanto al file: la trascini a destra, a sinistra o in un'altra finestra, come Claude Code. *Studiolo: Apri in una scheda nuova* ne apre un'altra.
+- Niente elenco di tutte le chat: **🕘** in alto mostra le chat della cartella aperta (con la spunta anche le altre), **＋** ne apre una nuova. Dopo un riavvio di VS Code le schede tornano sulla loro chat.
 - Seleziona del codice e premi **Ctrl+Alt+J**: il codice, con file e righe, finisce nella casella del messaggio.
 - Le chat nuove partono sulla **cartella aperta in VS Code**: accendi 🤖 Agente e gemma lavora sui file del progetto (con la tua conferma).
 - I file di testo che apri da Studiolo si aprono nell'editor. Solo l'esportazione in PDF va fatta dall'app.`, ex: [] },

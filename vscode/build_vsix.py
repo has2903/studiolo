@@ -14,7 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-FILES = ["package.json", "extension.js", "README.md", "media/icon.png", "media/activity.svg"]
+FILES = ["package.json", "extension.js", "README.md", "media/icon.png", "media/activity.svg", "media/btn-light.svg", "media/btn-dark.svg"]
 
 
 def manifest(pkg):

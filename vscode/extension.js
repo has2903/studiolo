@@ -1,5 +1,6 @@
 "use strict";
-/* Studiolo dentro VS Code. Ogni pannello (laterale o scheda) avvia il suo processo Python (shell_vscode.py), che è
+/* Studiolo dentro VS Code, come Claude Code: una scheda dell'editor (si trascina a destra, a sinistra, in un'altra
+   finestra), con le chat della cartella aperta sotto 🕘. Ogni scheda avvia il suo processo Python (shell_vscode.py), che è
    il programma di Studiolo senza finestra; la pagina è la stessa di web/index.html. Il ponte:
    pagina → postMessage → qui → stdin del processo;  processo → stdout (righe JSON) → qui → pagina.
    Con VS Code in Flatpak il processo parte sul sistema vero (flatpak-spawn --host), dove ci sono Ollama, Python e
@@ -43,9 +44,11 @@ function uiLang(folder) {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 class Session {
-  constructor(ctx, webview, onTitle) {
+  constructor(ctx, webview, opts = {}) {
     this.ctx = ctx;
     this.webview = webview;
+    this.onChat = opts.onChat || (() => {});
+    this.resume = opts.chatId || "";    // chat da riaprire (scheda ripristinata dopo un riavvio di VS Code)
     this.folder = studioloFolder(ctx);
     this.proc = null;
     this.pending = [];   // messaggi della pagina arrivati prima che il processo fosse pronto
@@ -82,6 +85,8 @@ class Session {
   const vsc = acquireVsCodeApi();
   window.studioloBridge = (s) => vsc.postMessage({ t: "msg", s });
   window.studioloSetLang = (lang) => vsc.postMessage({ t: "lang", lang });
+  window.studioloChatChanged = (id, title) => { vsc.setState({ chatId: id }); vsc.postMessage({ t: "chat", id, title }); };
+  window.STUDIOLO_VSCODE = true;
   window.studioloFileSrc = (p) => ${JSON.stringify(root)} + encodeURI(p);
   try { localStorage.setItem("lang", ${JSON.stringify(lang)}); } catch (e) {}
   window.STUDIOLO_WORKSPACE = ${JSON.stringify(workspaceFolder())};
@@ -138,6 +143,11 @@ class Session {
     this.render(uiLang(this.folder));
   }
 
+  queueOrWrite(m) {
+    if (this.ready) this.write(m);
+    else this.pending.push(m);
+  }
+
   write(obj) {
     if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(JSON.stringify(obj) + "\n");
   }
@@ -149,12 +159,18 @@ class Session {
 
   fromPage(m) {
     if (m.t === "msg") {
+      const first = !this.pageReady;
       if (!this.pageReady && /"op":\s*"init"/.test(m.s)) {
         this.pageReady = true;
         for (const q of this.pageQueue.splice(0)) this.webview.postMessage(q);
       }
-      if (this.ready) this.write(m);
-      else this.pending.push(m);
+      this.queueOrWrite(m);
+      if (first && this.pageReady && this.resume) {
+        this.queueOrWrite({ t: "msg", s: JSON.stringify({ op: "load_chat", id: this.resume }) });
+      }
+    } else if (m.t === "chat") {
+      this.resume = m.id || "";
+      this.onChat(m.id || "", m.title || "");
     } else if (m.t === "lang") {
       this.render(m.lang);
     }
@@ -172,7 +188,7 @@ class Session {
       this.dialog(m).then((p) => this.write({ t: "reply", id: m.id, path: p || null }),
         (e) => { output.appendLine(`dialogo: ${e}`); this.write({ t: "reply", id: m.id, path: null }); });
     } else if (m.t === "open_editor") {
-      vscode.window.showTextDocument(vscode.Uri.file(m.path), { preview: false, viewColumn: vscode.ViewColumn.One })
+      vscode.window.showTextDocument(vscode.Uri.file(m.path), { preview: false, viewColumn: (lastEditor && lastEditor.viewColumn) || vscode.ViewColumn.One })
         .then(undefined, () => vscode.env.openExternal(vscode.Uri.file(m.path)));
     }
   }
@@ -203,26 +219,40 @@ class Session {
   }
 }
 
-class ViewProvider {
-  constructor(ctx) { this.ctx = ctx; this.session = null; }
-  resolveWebviewView(view) {
-    this.view = view;
-    this.session = new Session(this.ctx, view.webview);
-    view.onDidDispose(() => { this.session && this.session.dispose(); this.session = null; });
-  }
+/* ---------- schede ---------- */
+const tabs = new Set();   // { panel, session }
+let lastTab = null;       // l'ultima scheda attiva: lì finisce la selezione
+
+function setupTab(ctx, p, chatId) {
+  p.iconPath = { light: vscode.Uri.file(path.join(ctx.extensionPath, "media", "btn-light.svg")),
+                 dark: vscode.Uri.file(path.join(ctx.extensionPath, "media", "btn-dark.svg")) };
+  const tab = { panel: p, session: null };
+  tab.session = new Session(ctx, p.webview, {
+    chatId,
+    onChat: (id, title) => { p.title = title ? (title.length > 28 ? title.slice(0, 27) + "…" : title) : "Studiolo"; },
+  });
+  tabs.add(tab);
+  lastTab = tab;
+  p.onDidChangeViewState(() => { if (p.active) lastTab = tab; });
+  p.onDidDispose(() => {
+    tab.session.dispose();
+    tabs.delete(tab);
+    if (lastTab === tab) lastTab = [...tabs].at(-1) || null;
+  });
+  return tab;
 }
 
-let panel = null;
+function newTab(ctx) {
+  // come Claude Code: accanto al file aperto; poi la scheda si trascina dove si vuole
+  const column = vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
+  const p = vscode.window.createWebviewPanel("studiolo.tab", "Studiolo", { viewColumn: column, preserveFocus: false },
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.file("/")] });
+  return setupTab(ctx, p, "");
+}
 
 function openTab(ctx) {
-  if (panel) { panel.panel.reveal(vscode.ViewColumn.Beside); return panel.session; }
-  const p = vscode.window.createWebviewPanel("studiolo.tab", "Studiolo", vscode.ViewColumn.Beside,
-    { enableScripts: true, retainContextWhenHidden: true });
-  p.iconPath = vscode.Uri.file(path.join(ctx.extensionPath, "media", "icon.png"));
-  const s = new Session(ctx, p.webview);
-  panel = { panel: p, session: s };
-  p.onDidDispose(() => { s.dispose(); panel = null; });
-  return s;
+  if (lastTab) { lastTab.panel.reveal(lastTab.panel.viewColumn, false); return lastTab; }
+  return newTab(ctx);
 }
 
 function selectionText() {
@@ -241,40 +271,31 @@ function selectionText() {
 function activate(ctx) {
   output = vscode.window.createOutputChannel("Studiolo");
   ctx.subscriptions.push(output);
-  const provider = new ViewProvider(ctx);
-  ctx.subscriptions.push(vscode.window.registerWebviewViewProvider("studiolo.chat", provider,
-    { webviewOptions: { retainContextWhenHidden: true } }));
   lastEditor = vscode.window.activeTextEditor;
   ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) lastEditor = ed; }));
   ctx.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     for (const s of sessions) s.toPage({ t: "workspace", path: workspaceFolder() });
   }));
+  // le schede aperte restano dopo un riavvio di VS Code, sulla stessa chat
+  ctx.subscriptions.push(vscode.window.registerWebviewPanelSerializer("studiolo.tab", {
+    async deserializeWebviewPanel(p, state) { setupTab(ctx, p, (state && state.chatId) || ""); },
+  }));
 
-  const focus = () => vscode.commands.executeCommand("studiolo.chat.focus");
-  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.focus", focus));
-  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.openTab", () => openTab(ctx)));
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.open", () => openTab(ctx)));
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.newTab", () => newTab(ctx)));
   ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.restart", () => {
     for (const s of sessions) s.restart();
   }));
-  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.askSelection", async () => {
+  ctx.subscriptions.push(vscode.commands.registerCommand("studiolo.askSelection", () => {
     const text = selectionText();
-    if (!text) return focus();
-    // nella scheda se è aperta, altrimenti nel pannello laterale
-    let s = panel && panel.session;
-    if (s) panel.panel.reveal(undefined, false);
-    else {
-      await focus();
-      for (let i = 0; i < 40 && !provider.session; i++) await new Promise((r) => setTimeout(r, 50));
-      s = provider.session;
-      if (provider.view) provider.view.show(false);
-    }
-    if (s) s.toPage({ t: "insert", text });
+    const tab = openTab(ctx);
+    if (text) tab.session.toPage({ t: "insert", text });
   }));
 
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   item.text = "$(comment-discussion) Studiolo";
   item.tooltip = "Apri Studiolo (Ctrl+Alt+J)";
-  item.command = "studiolo.focus";
+  item.command = "studiolo.open";
   item.show();
   ctx.subscriptions.push(item);
 }

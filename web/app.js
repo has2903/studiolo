@@ -3502,4 +3502,84 @@ function toast(text, ms = 2200) {
   toastTimer = setTimeout(() => t.classList.remove("show"), ms);
 }
 
+/* ---------- dentro VS Code (vscode/extension.js): come un assistente dell'editor ----------
+   niente barra laterale con tutte le chat: in alto 🕘 elenca le chat della cartella aperta, ＋ ne apre una nuova */
+function setupVSCode() {
+  document.body.classList.add("vscode", "no-sidebar");
+  $("#toggle-sidebar").hidden = true;
+  const ico = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+  const bar = document.createElement("div");
+  bar.className = "vsc-bar";
+  bar.innerHTML =
+    L`<button id="vsc-history" class="icon-btn" title="Chat di questa cartella">` + ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>') + `</button>` +
+    L`<button id="vsc-new" class="icon-btn" title="Nuova chat">` + ico('<path d="M12 5v14M5 12h14"/>') + `</button>`;
+  $("header").prepend(bar);
+  const tail = document.createElement("div");
+  tail.className = "vsc-bar";
+  tail.innerHTML = L`<button id="vsc-guide" class="icon-btn" title="Guida">📖</button>` +
+    L`<button id="vsc-settings" class="icon-btn" title="Impostazioni">` +
+    ico('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>') + `</button>`;
+  $("header").appendChild(tail);
+  $("#vsc-new").addEventListener("click", () => { closeVscHistory(); newChat(); });
+  $("#vsc-guide").addEventListener("click", () => $("#open-guide").click());
+  $("#vsc-settings").addEventListener("click", () => $("#open-settings").click());
+  $("#vsc-history").addEventListener("click", (e) => { e.stopPropagation(); $(".vsc-history") ? closeVscHistory() : openVscHistory(); });
+  // titolo e chat della scheda: VS Code li mostra sulla scheda e la riapre sulla stessa chat
+  new MutationObserver(() => window.studioloChatChanged?.(state.chat?.messages.length ? state.chat.id : "", state.chat?.title || ""))
+    .observe($("#chat-title"), { childList: true, characterData: true, subtree: true });
+}
+const inFolder = (wd, root) => !!wd && (wd === root || wd.startsWith(root.replace(/\/$/, "") + "/"));
+function vscChats(all) {
+  const root = window.STUDIOLO_WORKSPACE || "";
+  return state.chats.filter((c) => all || !root || inFolder(c.workdir, root));
+}
+function closeVscHistory() { $(".vsc-history")?.remove(); }
+function openVscHistory() {
+  closeVscHistory();
+  const box = document.createElement("div");
+  box.className = "vsc-history";
+  const root = window.STUDIOLO_WORKSPACE || "";
+  box.innerHTML = L`<input type="search" placeholder="Cerca nelle chat">` + `<div class="vsc-list"></div>` +
+    (root ? L`<label class="vsc-all"><input type="checkbox"> anche le chat di altre cartelle</label>` : "");
+  const list = $(".vsc-list", box), q = $("input[type=search]", box), all = $(".vsc-all input", box);
+  const when = (t) => t ? new Date(t * (t < 1e12 ? 1000 : 1)).toLocaleString(LANG, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const fill = () => {
+    const term = q.value.trim().toLowerCase();
+    const chats = vscChats(all?.checked).filter((c) => !term || (c.title || "").toLowerCase().includes(term));
+    list.innerHTML = chats.length ? "" : `<div class="muted vsc-empty">${root && !all?.checked ? L`Nessuna chat in ${esc(shortPath(root))}` : tr("Nessuna chat")}</div>`;
+    for (const c of chats) {
+      const it = document.createElement("div");
+      it.className = "vsc-item" + (state.chat?.id === c.id ? " active" : "");
+      it.innerHTML = `<span class="t" title="${esc(c.title || "")}">${esc(c.title || tr("Chat"))}</span><small class="muted">${esc(when(c.updated))}</small>` +
+        L`<button data-del title="Sposta nel cestino">🗑</button>`;
+      it.addEventListener("click", (e) => {
+        if (e.target.closest("[data-del]")) {
+          ask(L`Spostare "${c.title || tr("Chat")}" nel cestino?`, { ok: tr("🗑 Elimina"), danger: true }).then((y) => {
+            if (!y) return;
+            send("delete_chat", { id: c.id });
+            state.chats = state.chats.filter((x) => x.id !== c.id); fill();
+            if (state.chat?.id === c.id) newChat();
+          });
+          return;
+        }
+        if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
+        closeVscHistory();
+        send("load_chat", { id: c.id });
+      });
+      list.appendChild(it);
+    }
+  };
+  q.addEventListener("input", fill);
+  all?.addEventListener("change", fill);
+  fill();
+  document.body.appendChild(box);
+  q.focus();
+  setTimeout(() => document.addEventListener("click", function close(e) {
+    if (!box.isConnected) return document.removeEventListener("click", close);
+    if (!box.contains(e.target) && !e.target.closest(".dialog, dialog")) { box.remove(); document.removeEventListener("click", close); }
+  }), 0);
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape") closeVscHistory(); });
+}
+if (window.STUDIOLO_VSCODE) setupVSCode();
+
 send("init");

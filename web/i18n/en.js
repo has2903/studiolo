@@ -602,4 +602,8 @@
   "🎨 Accendi le immagini": "🎨 Turn on images",
   "🔬 Ricerca approfondita con fonti": "🔬 In-depth research with sources",
   "Non suggerirlo in questa chat": "Don't suggest it in this chat",
+  "Chat di questa cartella": "Chats in this folder",
+  "Nessuna chat in": "No chats in",
+  "Nessuna chat": "No chats",
+  "anche le chat di altre cartelle": "also chats from other folders",
 };

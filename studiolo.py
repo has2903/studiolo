@@ -890,7 +890,7 @@ class Studio:
             try:
                 c = json.loads(f.read_text())
                 out.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0),
-                            "group": c.get("group") or ""})
+                            "group": c.get("group") or "", "workdir": c.get("workdir") or ""})
             except Exception:
                 continue
         return sorted(out, key=lambda c: c["updated"], reverse=True)

@@ -253,7 +253,8 @@ Settings → **⤴ Share** prepares an archive in Downloads (about 50 MB) with o
   { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
 Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.
 Install it once from the Studiolo folder with \`python3 vscode/build_vsix.py --install\`.
-- **Ctrl+Alt+J** (or the Studiolo icon on the left, or "Studiolo" in the status bar) opens the chat in the side panel; the ↗ button opens it in a tab next to the file.
+- **Ctrl+Alt+J** (or the button above the file, or "Studiolo" in the status bar) opens Studiolo in an **editor tab** next to the file: drag it left, right or into another window, like Claude Code. *Studiolo: Open in a new tab* opens another one.
+- No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - Select some code and press **Ctrl+Alt+J**: the code, with file and lines, goes into the message box.
 - New chats start on the **folder open in VS Code**: turn on 🤖 Agent and gemma works on the project files (with your confirmation).
 - Text files you open from Studiolo open in the editor. Only PDF export has to be done from the app.`, ex: [] },
