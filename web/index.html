@@ -154,9 +154,11 @@
     <div class="set-models"><div><b>Dati e spazio</b><div class="muted small">Cosa c'è nella cartella dei dati, quanto occupa, quali allegati non usa più nessuna chat</div></div>
       <button type="button" id="s-open-data">🗂 Dati…</button></div>
     <div class="set-models" id="vsc-row"><div><b>Studiolo in VS Code</b><div class="muted small" id="vsc-status">Studiolo dentro VS Code, come assistente di programmazione: stesse chat, stesse impostazioni.</div></div>
-      <button type="button" id="s-vscode">＋ Aggiungi a VS Code</button></div>
+      <span class="share-btns"><button type="button" id="s-vscode-rm" hidden>Togli da VS Code</button><button type="button" id="s-vscode">＋ Aggiungi a VS Code</button></span></div>
     <div class="set-models"><div><b>Condividi l'app</b><div class="muted small" id="share-status">Manda il link di Studiolo su GitHub: lì ci sono le versioni per Windows, macOS e Linux e come installarle. Le tue chat e impostazioni restano qui.</div></div>
       <span class="share-btns"><button type="button" id="s-share-copy">⧉ Copia link</button><button type="button" id="s-share">🔗 Apri</button></span></div>
+    <div class="set-models" id="uninst-row"><div><b>Disinstalla Studiolo</b><div class="muted small">Toglie il programma da questo PC; scegli tu se cancellare anche chat, modelli e motore.</div></div>
+      <button type="button" id="s-uninstall" class="danger">Disinstalla…</button></div>
     <label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
       <textarea id="s-system" rows="6"></textarea></label>
     <div class="grid">
@@ -248,6 +250,17 @@
     <p class="muted">📎 allega PDF, Word, Excel e immagini · 🖥 mostra al modello lo schermo · 🤖 lavora sui file di una cartella · ⚙ Impostazioni per tutto il resto</p>
   </section>
   <menu><button type="button" id="wz-skip">Salta</button><span class="spacer"></span><button type="button" id="wz-back">Indietro</button><button type="button" id="wz-next" class="primary">Avanti</button></menu>
+</dialog>
+
+<dialog id="uninst-dlg">
+  <form method="dialog">
+    <h2>Disinstalla Studiolo</h2>
+    <p class="muted small">Le parti con 🔒 si tolgono sempre insieme al programma. Le altre le scegli tu: quello che non spunti resta sul PC.</p>
+    <div id="un-items" class="un-items"></div>
+    <p class="un-total" id="un-total"></p>
+    <div id="un-progress" class="muted" hidden></div>
+    <menu><button value="close" id="un-cancel">Annulla</button><span class="spacer"></span><button type="button" id="un-go" class="danger">Disinstalla</button></menu>
+  </form>
 </dialog>
 
 <dialog id="data-dlg">

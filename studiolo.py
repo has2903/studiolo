@@ -38,6 +38,7 @@ import imagegen as imagegen_mod  # noqa: E402
 import pylibs  # noqa: E402
 import datafile  # noqa: E402
 import datamgr  # noqa: E402
+import uninstall as uninstall_mod  # noqa: E402
 import papers  # noqa: E402
 import translate  # noqa: E402
 import screen  # noqa: E402
@@ -163,6 +164,12 @@ def _cc_cmd(compiler, std, f):
 
 # testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
 UI_EN = {
+    "Tolgo l'estensione da VS Code…": "Removing the VS Code extension…",
+    "Fermo il motore…": "Stopping the engine…",
+    "Cancello…": "Deleting…",
+    "Motore fermato": "Engine stopped",
+    "Il motore non si ferma: probabilmente lo tiene acceso il programma Ollama (icona nella barra delle applicazioni o dei menu). Chiudilo da lì, oppure scegli in Impostazioni il motore integrato.":
+        "The engine does not stop: the Ollama program is probably keeping it on (its icon in the taskbar or menu bar). Quit it there, or choose the built-in engine in Settings.",
     "chiave non valida": "invalid key",
     "{n} nel cestino ({mb} MB liberati)": "{n} moved to the trash ({mb} MB freed)",
     "Carico il modello in memoria… dopo l'avvio del computer può volerci un minuto.": "Loading the model into memory… right after the computer starts this can take a minute.",
@@ -383,10 +390,14 @@ class Engine:
         return out
 
     def stop_any(self):
-        """Ferma il motore sulla nostra porta, chiunque l'abbia avviato."""
+        """Ferma il motore sulla nostra porta, chiunque l'abbia avviato (anche un'altra finestra di Studiolo).
+        Linux: i processi "ollama serve" da /proc; ovunque: chi è in ascolto sulla porta (netstat su Windows, lsof)."""
         self.stop()
-        for pid in self.port_engines():
-            osutil.kill_pid(pid)
+        port = self.settings["host"].split("://", 1)[-1].rsplit(":", 1)[-1]
+        me = os.getpid()
+        for pid in set(self.port_engines()) | set(osutil.pids_on_port(port)):
+            if pid != me:
+                osutil.kill_pid(pid)
         for _ in range(40):
             if not self.alive(0.3):
                 return True
@@ -770,8 +781,18 @@ class Studio:
             save_json(SETTINGS_FILE, self.settings)
             self.send("settings_patch", settings={"keep_alive": "5m"})
             stopped = self.engine.stop_any()
-            self.send("engine", ok=False, text=self.ui("Motore fermato") if stopped else self.ui("Il motore non si ferma"),
-                      backend=self.settings.get("backend", "ollama"))
+            if not stopped:
+                time.sleep(1)
+                stopped = self.engine.stop_any()
+            if stopped:
+                self.send("engine", ok=False, text=self.ui("Motore fermato"), backend=self.settings.get("backend", "ollama"))
+            else:
+                # resta acceso (di solito lo riavvia il programma Ollama): lo stato dice la verità, il perché in un avviso
+                self.send("engine", ok=True, text=self._engine_text(f"Ollama {self.engine.alive() or ''}".strip()),
+                          backend=self.settings.get("backend", "ollama"))
+                self.send("toast", text=self.ui(
+                    "Il motore non si ferma: probabilmente lo tiene acceso il programma Ollama (icona nella barra delle "
+                    "applicazioni o dei menu). Chiudilo da lì, oppure scegli in Impostazioni il motore integrato."), ms=12000)
             self.do_model_status({})
         threading.Thread(target=work, daemon=True).start()
 
@@ -1420,14 +1441,72 @@ class Studio:
                 self.send("web_quota", engine="Tavily", error=self.ui("chiave non valida") if code == 401 else str(e))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---------- disinstallare Studiolo, scegliendo cosa tenere ----------
+    def do_uninstall_info(self, msg):
+        def work():
+            try:
+                items = uninstall_mod.inventory(ROOT, DATA, self.settings, FROZEN)
+                self.send("uninstall_info", items=items, frozen=bool(FROZEN))
+            except Exception as e:
+                self.send("uninstall_info", items=[], error=str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_uninstall(self, msg):
+        """Toglie le parti scelte (quelle fisse sempre), poi chiude l'app; il programma sparisce dopo la chiusura."""
+        keys = set(msg.get("keys") or [])
+
+        def work():
+            items = uninstall_mod.inventory(ROOT, DATA, self.settings, FROZEN)
+            keys.update(i["key"] for i in items if i["fixed"])
+            log = lambda t: self.send("uninstall_progress", text=t)
+            log(self.ui("Tolgo l'estensione da VS Code…"))
+            try:
+                b = self._vsix()
+                for _, c in b.editors():
+                    if b.installed(c):
+                        b.uninstall(c)
+            except Exception:
+                pass
+            log(self.ui("Fermo il motore…"))
+            try:
+                self.imagegen.stop()
+                self.engine.stop_any() if keys & {"models", "engine", "program"} else self.engine.stop()
+            except Exception:
+                pass
+            prog = next((i for i in items if i["key"] == "program"), None)
+            saved = ""
+            if prog and "program" in keys and "data" not in keys and Path(prog["paths"][0]) in DATA.resolve().parents:
+                # da sorgente i dati stanno dentro la cartella del programma: se li tieni, li mettiamo al sicuro
+                dest = Path.home() / "Studiolo - dati salvati"
+                k = 2
+                while dest.exists():
+                    dest = Path.home() / f"Studiolo - dati salvati ({k})"
+                    k += 1
+                shutil.move(str(DATA), str(dest))
+                saved = str(dest)
+            log(self.ui("Cancello…"))
+            uninstall_mod.remove_now(items, keys, keep={"program"})
+            later = prog["paths"] if prog and "program" in keys else []
+            uninstall_mod.remove_after_exit(later, also_empty=[models_mgr.APP_HOME])
+            self.send("uninstall_done", saved=saved, program=bool(later))
+            time.sleep(4)                    # il tempo di leggere il messaggio
+            try:
+                self.shutdown()
+            finally:
+                os._exit(0)
+        threading.Thread(target=work, daemon=True).start()
+
     # ---------- Studiolo in VS Code: l'estensione si installa da qui ----------
     def do_vscode_status(self, msg):
         def work():
             try:
-                eds = [n for n, _ in self._vsix().editors()]
+                b = self._vsix()
+                found = b.editors()
+                eds = [n for n, _ in found]
+                inst = [n for n, c in found if b.installed(c)]
             except Exception:
-                eds = []
-            self.send("vscode_status", editors=eds)
+                eds, inst = [], []
+            self.send("vscode_status", editors=eds, installed=inst)
         threading.Thread(target=work, daemon=True).start()
 
     @staticmethod
@@ -1437,6 +1516,22 @@ class Studio:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
+
+    def do_vscode_uninstall(self, msg):
+        """Toglie l'estensione da ogni editor in cui è installata."""
+        def work():
+            try:
+                b = self._vsix()
+                done = []
+                for n, c in b.editors():
+                    if b.installed(c):
+                        b.uninstall(c)
+                        done.append(n)
+                self.send("vscode_uninstall", ok=True, editors=done)
+            except Exception as e:
+                self.send("vscode_uninstall", ok=False, error=str(e))
+            self.do_vscode_status({})
+        threading.Thread(target=work, daemon=True).start()
 
     def do_vscode_install(self, msg):
         """Costruisce l'estensione per questa copia di Studiolo (sorgente o app impacchettata) e la installa."""

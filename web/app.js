@@ -29,6 +29,9 @@ document.addEventListener("click", (e) => {
 }, true);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* testo con i siti dei motori cliccabili (ollama.com/download, lmstudio.ai…): si aprono nel browser */
+const linkify = (s) => esc(s).replace(/\b((?:https?:\/\/)?(?:ollama\.com|lmstudio\.ai|jan\.ai|code\.visualstudio\.com|github\.com)(?:\/[\w\-./#?=&;%]*)?)/g,
+  (m) => `<a href="${m.startsWith("http") ? m : "https://" + m}" class="ext-link">${m}</a>`);
 
 const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra Markdown.
 - Matematica: LaTeX con $...$ in linea e $$...$$ in blocco (supportati anche \\begin{bmatrix}, \\begin{aligned}, \\begin{cases}).
@@ -1227,13 +1230,20 @@ function handleBackend(msg) {
       break;
     case "engine": {
       const el = $("#engine-status");
-      el.textContent = msg.text;
+      el.innerHTML = `<span>${linkify(msg.text || "")}</span>`;
       el.classList.toggle("err", !msg.ok);
       el.classList.toggle("ok", !!msg.ok);
       break;
     }
     case "data_info": state.dataInfo = msg; renderData(); break;
-    case "vscode_status": case "vscode_install": vscodeStatus(msg); break;
+    case "uninstall_info": renderUninstall(msg); break;
+    case "uninstall_progress": $("#un-progress").hidden = false; $("#un-progress").textContent = msg.text; break;
+    case "uninstall_done":
+      $("#un-progress").innerHTML = tr("Fatto. Studiolo si chiude tra poco.") +
+        (msg.saved ? "<br>" + L`Le tue chat sono state messe al sicuro in <code>${esc(msg.saved)}</code>.` : "") +
+        (msg.program ? "<br>" + tr("Il programma sparisce appena la finestra si chiude.") : "");
+      break;
+    case "vscode_status": case "vscode_install": case "vscode_uninstall": vscodeStatus(msg); break;
     case "web_quota": state.webQuota = msg; renderWebQuota(); break;
     case "chat_files_left": {
       const n = msg.items.length, mb = (msg.items.reduce((t, i) => t + i.size, 0) / 1e6).toFixed(1);
@@ -1519,7 +1529,7 @@ function handleBackend(msg) {
       if (speaking) { const old = speaking; speaking = null; refreshMeta(old); }
       if (msg.error) toast(msg.error);
       break;
-    case "toast": toast(msg.text); break;
+    case "toast": toast(msg.text, msg.ms); break;
     case "error": toast(tr("Errore: ") + msg.text, 5000); break;
   }
 };
@@ -2712,11 +2722,31 @@ function renderModelsDlg(info) {
 function renderPulls() {
   let box = $("#md-pulls");
   if (!box) { $("#md-list").insertAdjacentHTML("afterend", `<div id="md-pulls"></div>`); box = $("#md-pulls"); }
-  box.innerHTML = Object.entries(pulling).map(([n, p]) => {
-    const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
-    return `<div class="md-row pull"><div class="md-name"><b>${esc(n)}</b><div class="muted small">${esc(p.status)}${p.total ? ` · ${gb(p.done)} / ${gb(p.total)}` : ""}</div>` +
-      L`<div class="vbar"><div style="width:${pct}%"></div></div></div><button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button></div>`;
-  }).join("");
+  // si aggiorna sul posto (testo e barra): rifare tutto ogni 0,3 s faceva sparire «Annulla» sotto il mouse prima del clic
+  for (const row of [...box.children]) if (!(row.dataset.name in pulling)) row.remove();
+  for (const [n, p] of Object.entries(pulling)) {
+    let row = [...box.children].find((r) => r.dataset.name === n);
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "md-row pull"; row.dataset.name = n;
+      row.innerHTML = `<div class="md-name"><b>${esc(n)}</b><div class="muted small pst"></div><div class="vbar"><div></div></div></div>` +
+        L`<button type="button" data-md="pullstop" data-name="${esc(n)}">Annulla</button>`;
+      box.appendChild(row);
+    }
+    pullProgressInto(row, p);
+  }
+}
+function pullProgressInto(el, p) {
+  const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
+  $(".pst", el).textContent = (p.stopping ? tr("annullo…") : p.status || "") + (p.total ? ` · ${gb(p.done)} / ${gb(p.total)} · ${pct}%` : "");
+  $(".vbar > div", el).style.width = pct + "%";
+  const b = $("[data-md=pullstop],[data-wz=pullstop]", el);
+  if (b) b.disabled = !!p.stopping;
+}
+function stopPull(name) {
+  if (pulling[name]) pulling[name].stopping = true;
+  send("model_pull_stop", { name });
+  renderPulls(); renderWzModel();
 }
 /* ---------- primo avvio guidato: lingua, modello, cosa serve, prime prove ---------- */
 const WZ_LAST = 3;
@@ -2738,7 +2768,11 @@ function renderWzModel() {
     return;
   }
   if (eng.classList.contains("err")) {
-    box.innerHTML = L`Il motore non risponde: ${esc(eng.textContent)}` + `<br><button type="button" data-wz="models">${tr("Apri Modelli e motore")}</button>`;
+    box.innerHTML = L`Il motore non risponde: ${linkify(eng.textContent)}` +
+      (state.settings?.backend && state.settings.backend !== "ollama" ? "" :
+        `<br>${tr("Studiolo usa Ollama per far girare i modelli: installalo, aprilo e torna qui.")}` +
+        `<br><a class="btn primary" href="https://ollama.com/download">${tr("🌐 Scarica Ollama (ollama.com/download)")}</a> `) +
+      `<button type="button" data-wz="models">${tr("Apri Modelli e motore")}</button>`;
     return;
   }
   if (mdInfo?.external) {
@@ -2748,13 +2782,17 @@ function renderWzModel() {
   const pick = wzPick(mdInfo?.gpu);
   const size = (mdInfo?.suggested || []).find((x) => x.name === pick)?.size || "";
   const p = pulling[pick];
-  const pct = p?.total ? Math.round(100 * p.done / p.total) : 0;
+  const live = box.querySelector(".wz-pull");
+  if (p && live && live.dataset.name === pick) return pullProgressInto(live, p);   // solo la barra: «Annulla» resta cliccabile
   box.innerHTML = (mdInfo?.gpu ? L`La tua scheda video: ${esc(mdInfo.gpu.name)} (${Math.round(mdInfo.gpu.total / 1024)} GB).` + " "
     : tr("Non vedo una scheda NVIDIA: parto dal modello più leggero.") + " ") +
     L`Ti consiglio <b>${pick}</b> (${size}).` +
-    (p ? `<div class="vbar"><div style="width:${pct}%"></div></div><small class="muted">${esc(p.status || "")} ${pct ? pct + "%" : ""}</small>`
+    (p ? `<div class="wz-pull" data-name="${pick}"><div class="vbar"><div></div></div><div class="wz-pull-row"><small class="muted pst"></small>` +
+         `<button type="button" data-wz="pullstop" data-name="${pick}">${tr("✕ Annulla")}</button></div></div>`
       : `<br><button type="button" class="primary" data-wz="pull" data-name="${pick}">${tr("Scarica")}</button> ` +
         `<button type="button" data-wz="models">${tr("Altri modelli…")}</button>`);
+  const nl = box.querySelector(".wz-pull");
+  if (nl && p) pullProgressInto(nl, p);
 }
 function wzShow(step) {
   wz.step = Math.max(0, Math.min(WZ_LAST, step));
@@ -2808,6 +2846,7 @@ $("#welcome").addEventListener("click", (e) => {
   if (!b) return;
   switch (b.dataset.wz) {
     case "pull": startPull(b.dataset.name); renderWzModel(); break;
+    case "pullstop": stopPull(b.dataset.name); break;
     case "models": openModels(); break;
     case "notes": send("notes_add_folder"); break;
     case "pylibs": installPylibs(); wzDone("pylibs"); break;
@@ -2836,7 +2875,7 @@ function maybeWelcome() {
 
 function modelPullProgress(msg) {
   if (msg.finished) { delete pulling[msg.name]; toast(`${msg.name}: ${msg.status}`, 4000); }
-  else pulling[msg.name] = { status: msg.status, done: msg.done, total: msg.total };
+  else pulling[msg.name] = { status: msg.status, done: msg.done, total: msg.total, stopping: pulling[msg.name]?.stopping };
   renderPulls();
   renderWzModel();
 }
@@ -2844,7 +2883,13 @@ function engineJob(msg) {
   const box = $("#md-job");
   box.hidden = false;
   const pct = msg.total ? Math.round(100 * msg.done_bytes / msg.total) : null;
-  box.innerHTML = `<span class="${msg.error ? "danger-text" : ""}">${esc(msg.text)}</span>` + (pct !== null && !msg.done ? L`<div class="vbar"><div style="width:${pct}%"></div></div><button type="button" data-md="jobstop">Annulla</button>` : "");
+  const live = box.querySelector("[data-md=jobstop]");
+  if (live && pct !== null && !msg.done) {          // sul posto, così «Annulla» resta cliccabile
+    box.querySelector(".jt").textContent = msg.text;
+    box.querySelector(".vbar > div").style.width = pct + "%";
+    return;
+  }
+  box.innerHTML = `<span class="jt ${msg.error ? "danger-text" : ""}">${esc(msg.text)}</span>` + (pct !== null && !msg.done ? L`<div class="vbar"><div style="width:${pct}%"></div></div><button type="button" data-md="jobstop">Annulla</button>` : "");
   if (msg.done) toast(msg.text, 6000);
 }
 $("#models-dlg").addEventListener("click", (e) => {
@@ -2869,7 +2914,7 @@ $("#models-dlg").addEventListener("click", (e) => {
       break;
     }
     case "morere": modelSearch(msearch.page + 1); break;
-    case "pullstop": send("model_pull_stop", { name }); break;
+    case "pullstop": stopPull(name); break;
     case "check": send("engine_check"); toast(tr("Controllo l'ultima versione di Ollama…")); break;
     case "jobstop": send("engine_job_stop"); break;
     case "standalone":
@@ -3349,6 +3394,52 @@ function mcpTestResult(msg) {
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
+/* Disinstalla: elenco di cosa c'è, con caselle per chat, modelli e motore; il resto va via con il programma */
+$("#s-uninstall").addEventListener("click", () => {
+  $("#settings").close();
+  $("#un-items").innerHTML = L`<p class="muted">Guardo cosa c'è sul PC…</p>`;
+  $("#un-total").textContent = ""; $("#un-progress").hidden = true; $("#un-go").disabled = true;
+  $("#uninst-dlg").showModal();
+  send("uninstall_info");
+});
+function renderUninstall(msg) {
+  if (msg.error) { $("#un-items").textContent = tr("Non riuscito: ") + msg.error; return; }
+  state.uninstall = msg.items;
+  $("#un-items").innerHTML = msg.items.map((it) =>
+    `<label class="un-item${it.fixed ? " fixed" : ""}"><input type="checkbox" data-un="${esc(it.key)}"${it.fixed || it.default ? " checked" : ""}${it.fixed ? " disabled" : ""}>` +
+    `<span class="un-main"><b>${it.fixed ? "🔒 " : ""}${esc(tr(it.label))}</b><span class="muted small">${esc(it.key === "program" ? it.desc : tr(it.desc))}</span>` +
+    (it.note ? `<span class="un-note small">${esc(tr(it.note))}</span>` : "") + `</span><span class="un-size">${mbs(it.size)}</span></label>`).join("");
+  unTotal();
+  $("#un-go").disabled = false;
+}
+function unKeys() { return [...document.querySelectorAll("#un-items [data-un]:checked")].map((c) => c.dataset.un); }
+function unTotal() {
+  const keys = unKeys(), items = state.uninstall || [];
+  const gone = items.filter((i) => keys.includes(i.key)).reduce((t, i) => t + i.size, 0);
+  const kept = items.filter((i) => !keys.includes(i.key));
+  $("#un-total").innerHTML = L`Verranno cancellati <b>${mbs(gone)}</b>.` + (kept.length ? " " + L`Restano sul PC: ${esc(kept.map((i) => tr(i.label)).join(", "))}.` : "");
+}
+$("#un-items").addEventListener("change", () => {
+  // con il programma se ne vanno anche le parti che stanno nella sua cartella (tranne i dati, messi al sicuro)
+  const prog = $('#un-items [data-un="program"]');
+  for (const it of state.uninstall || []) {
+    if (!it.inside_program || it.key === "data" || it.fixed) continue;
+    const c = $(`#un-items [data-un="${it.key}"]`);
+    if (prog?.checked) { c.checked = true; c.disabled = true; } else c.disabled = false;
+  }
+  unTotal();
+});
+$("#un-go").addEventListener("click", () => {
+  const keys = unKeys(), items = state.uninstall || [];
+  const what = items.filter((i) => keys.includes(i.key)).map((i) => "• " + tr(i.label)).join("\n");
+  ask(L`Cancellare definitivamente (non va nel cestino):` + "\n" + what + "\n" + tr("Studiolo poi si chiude."), { ok: tr("Disinstalla"), danger: true }).then((y) => {
+    if (!y) return;
+    $("#un-go").disabled = true; $("#un-cancel").disabled = true;
+    document.querySelectorAll("#un-items input").forEach((c) => (c.disabled = true));
+    $("#un-progress").hidden = false; $("#un-progress").textContent = tr("Inizio…");
+    send("uninstall", { keys });
+  });
+});
 /* crediti Tavily rimasti: numero accanto a 🌐 e riga sotto la chiave nelle Impostazioni */
 function renderWebQuota() {
   const q = state.webQuota || {}, sw = $("#web-toggle").closest(".switch"), set = $("#web-quota-set");
@@ -3379,8 +3470,26 @@ $("#s-vscode").addEventListener("click", () => {
   $("#vsc-status").textContent = tr("Installo l'estensione…");
   send("vscode_install", { editor: state.vscEditors?.[0] });
 });
+$("#s-vscode-rm").addEventListener("click", () => {
+  ask(tr("Togliere l'estensione di Studiolo da VS Code? Le chat restano, e puoi rimetterla quando vuoi."), { ok: tr("Togli") }).then((y) => {
+    if (!y) return;
+    $("#s-vscode-rm").disabled = true;
+    $("#vsc-status").textContent = tr("Tolgo l'estensione…");
+    send("vscode_uninstall");
+  });
+});
 function vscodeStatus(msg) {
-  if (window.STUDIOLO_VSCODE) { $("#vsc-row").hidden = true; return; }
+  if (window.STUDIOLO_VSCODE) { $("#vsc-row").hidden = true; $("#uninst-row").hidden = true; return; }
+  if (msg.kind === "vscode_uninstall") {
+    $("#s-vscode-rm").disabled = false;
+    toast(msg.ok ? (msg.editors.length ? L`Estensione tolta da ${msg.editors.join(", ")}. Se VS Code è aperto: «Developer: Reload Window».` : tr("L'estensione non era installata."))
+      : tr("Non riuscito: ") + msg.error, 7000);
+    return;
+  }
+  if (msg.installed) {
+    $("#s-vscode-rm").hidden = !msg.installed.length;
+    $("#s-vscode").textContent = msg.installed.length ? tr("↻ Aggiorna l'estensione") : tr("＋ Aggiungi a VS Code");
+  }
   state.vscEditors = msg.editors;
   const st = $("#vsc-status"), b = $("#s-vscode");
   if (msg.kind === "vscode_install") {
@@ -3390,6 +3499,7 @@ function vscodeStatus(msg) {
     return;
   }
   if (!msg.editors.length) { st.textContent = tr("VS Code non trovato su questo PC. Installalo da code.visualstudio.com, poi torna qui."); b.disabled = true; }
+  else if (msg.installed?.length) { st.textContent = L`Installata in ${msg.installed.join(", ")}: si apre con Ctrl+Alt+J.`; b.disabled = false; }
   else { st.textContent = L`Trovato: ${msg.editors.join(", ")}. Un clic e Studiolo si apre dentro l'editor (Ctrl+Alt+J), con le stesse chat.`; b.disabled = false; }
 }
 /* ⤴ Condividi l'app: il link del progetto su GitHub (versioni pronte e istruzioni), niente archivi da preparare */
@@ -3861,6 +3971,7 @@ function renderEnginePop() {
       : tr("Senza caricarlo a mano si toglie da solo 5 minuti dopo l'ultima risposta.")}</div>`;
 }
 function toggleEnginePop(e) {
+  if (e.target.closest?.("a")) return;      // un link nello stato del motore (ollama.com/download) si apre e basta
   e.stopPropagation();
   let pop = $(".vsc-engine-pop");
   if (!pop) {

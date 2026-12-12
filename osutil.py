@@ -44,3 +44,25 @@ def kill_pid(pid):
             os.kill(pid, signal.SIGTERM)
     except Exception:
         pass
+
+
+def pids_on_port(port):
+    """I processi in ascolto su una porta TCP del PC (Windows: netstat; macOS e Linux: lsof, o /proc su Linux)."""
+    port = int(port)
+    pids = set()
+    try:
+        if WINDOWS:
+            out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=15,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 5 and parts[3].upper() == "LISTENING" and parts[1].rsplit(":", 1)[-1] == str(port):
+                    pids.add(int(parts[4]))
+        else:
+            out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True,
+                                 timeout=15).stdout
+            pids.update(int(x) for x in out.split() if x.isdigit())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    pids.discard(0)
+    return sorted(pids)

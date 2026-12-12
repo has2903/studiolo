@@ -136,4 +136,3 @@ fromBackend({ kind: "web_quota", engine: "Tavily", used: 995, limit: 1000, left:
 ok($("#web-quota").classList.contains("low"), "pochi crediti: in giallo");
 fromBackend({ kind: "web_quota", engine: "" }); await wait(10);
 ok($("#web-quota").hidden && $("#web-quota-set").hidden, "senza chiave Tavily: niente numero");
-

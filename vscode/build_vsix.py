@@ -118,6 +118,29 @@ def install(vsix, cmd=None):
     return name
 
 
+EXT_ID = "has2903.studiolo"
+
+
+def _run(cmd, *args, timeout=120):
+    kw = {"shell": True} if sys.platform == "win32" and str(cmd[0]).endswith(".cmd") else {}
+    return subprocess.run(list(cmd) + list(args), capture_output=True, text=True, timeout=timeout, **kw)
+
+
+def installed(cmd):
+    """True se l'estensione di Studiolo è installata in quell'editor."""
+    try:
+        r = _run(cmd, "--list-extensions", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return EXT_ID in (r.stdout or "").lower().split()
+
+
+def uninstall(cmd):
+    r = _run(cmd, "--uninstall-extension", EXT_ID, timeout=120)
+    if r.returncode != 0 and "not installed" not in (r.stderr + r.stdout).lower():
+        raise RuntimeError((r.stderr or r.stdout or "disinstallazione non riuscita").strip()[-400:])
+
+
 if __name__ == "__main__":
     v = build()
     print(v)

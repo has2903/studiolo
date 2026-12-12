@@ -183,7 +183,8 @@ a chat to the trash (and asks whether to remove the attachments only it used). *
 as Markdown or PDF, with formulas and images.
 
 **⚙ Settings → 🗂 Data…** explains the data folder: how much space each part takes, which chat uses each attachment,
-and the ones no chat uses any more, to move to the trash with one click. Names in the folder are readable: chats are
+and the ones no chat uses any more, to move to the trash with one click. **⚙ Settings → Uninstall…** removes Studiolo from
+the PC: you choose whether to delete chats, downloaded models and the engine too. Names in the folder are readable: chats are
 "2026-12-12 Title [code].json", attachments "2026-12-12 report.pdf/".`, ex: [] },
 
   { id: "keys", icon: "⌨", title: "Shortcuts and zoom", text: `
@@ -257,7 +258,7 @@ memories, settings and keys stay on your PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo inside VS Code", text: `
 Studiolo can also live inside **VS Code**, like a coding assistant: same chats, same settings.
-Install it with one click: **⚙ Settings → Studiolo in VS Code → ＋ Add to VS Code** (finds VS Code or VSCodium by itself, Flatpak too).
+Install it with one click: **⚙ Settings → Studiolo in VS Code → ＋ Add to VS Code** (finds VS Code or VSCodium by itself, Flatpak too); **Remove from VS Code** takes it away.
 - **Ctrl+Alt+J** (or the button above the file, or "Studiolo" in the status bar) opens Studiolo in an **editor tab** next to the file: drag it left, right or into another window, like Claude Code. *Studiolo: Open in a new tab* opens another one.
 - No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - **The model sees the open file**, like Claude Code: under the message box **⧉ file:lines** shows what it sees (the selection, or the lines on screen). Click it to leave it out of the question. Right-click the code → *Chiedi a Studiolo della selezione* copies it into the box.

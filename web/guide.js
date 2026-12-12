@@ -185,7 +185,8 @@ una chat nel cestino (e ti chiede se togliere anche gli allegati che usava solo 
 in Markdown o PDF, con formule e immagini.
 
 **⚙ Impostazioni → 🗂 Dati…** spiega la cartella dei dati: quanto occupa ogni parte, quale chat usa ogni allegato, e
-quelli che non usa più nessuna chat, da mettere nel cestino con un clic. Nella cartella i nomi sono leggibili: le chat
+quelli che non usa più nessuna chat, da mettere nel cestino con un clic. **⚙ Impostazioni → Disinstalla…** toglie Studiolo dal PC:
+scegli tu se cancellare anche chat, modelli scaricati e motore. Nella cartella i nomi sono leggibili: le chat
 sono «2026-12-12 Titolo [codice].json», gli allegati «2026-12-12 relazione.pdf/».`, ex: [] },
 
   { id: "keys", icon: "⌨", title: "Scorciatoie e zoom", text: `
@@ -259,7 +260,7 @@ i ricordi, le impostazioni e le chiavi restano sul tuo PC.`, ex: [] },
 
   { id: "vscode", icon: "⌨", title: "Studiolo dentro VS Code", text: `
 Studiolo può stare anche dentro **VS Code**, come un assistente di programmazione: stessa chat, stesse impostazioni.
-Si installa con un clic: **⚙ Impostazioni → Studiolo in VS Code → ＋ Aggiungi a VS Code** (trova da solo VS Code o VSCodium, anche in Flatpak).
+Si installa con un clic: **⚙ Impostazioni → Studiolo in VS Code → ＋ Aggiungi a VS Code** (trova da solo VS Code o VSCodium, anche in Flatpak); **Togli da VS Code** la rimuove.
 - **Ctrl+Alt+J** (o il pulsante sopra il file, o "Studiolo" nella barra di stato) apre Studiolo in una **scheda dell'editor** accanto al file: la trascini a destra, a sinistra o in un'altra finestra, come Claude Code. *Studiolo: Apri in una scheda nuova* ne apre un'altra.
 - Niente elenco di tutte le chat: **🕘** in alto mostra le chat della cartella aperta (con la spunta anche le altre), **＋** ne apre una nuova. Dopo un riavvio di VS Code le schede tornano sulla loro chat.
 - **Il modello vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede (la selezione, o le righe sullo schermo). Un clic lo esclude dalla domanda. Tasto destro sul codice → *Chiedi a Studiolo della selezione* lo copia nella casella.
