@@ -64,8 +64,8 @@ class DeleteChatOffersFilesTest(unittest.TestCase):
             ev.clear()
             h.trash = lambda p: trashed.append(Path(p))
             h.do_data_trash({"paths": [left[0]["items"][0]["path"], str(data / "chats")], "refresh": False})
-            self.assertEqual(trashed[-1], data / "files" / "x")
-            self.assertNotIn(data / "chats", trashed)
+            self.assertEqual(trashed[-1], (data / "files" / "x").resolve())   # macOS /private/var, Windows RUNNER~1
+            self.assertNotIn((data / "chats").resolve(), trashed)
         finally:
             C.DATA, C.CHATS = old
 
