@@ -2,7 +2,7 @@
   "name": "studiolo",
   "displayName": "Studiolo",
   "description": "Studiolo (assistente con Gemma in locale) dentro VS Code, come Claude Code: una scheda dell'editor spostabile, le chat della cartella aperta, agente sui file del progetto.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "has2903",
   "license": "MIT",
   "repository": {
@@ -67,16 +67,9 @@
     },
     "keybindings": [
       {
-        "command": "studiolo.askSelection",
-        "key": "ctrl+alt+j",
-        "mac": "cmd+alt+j",
-        "when": "editorTextFocus"
-      },
-      {
         "command": "studiolo.open",
         "key": "ctrl+alt+j",
-        "mac": "cmd+alt+j",
-        "when": "!editorTextFocus"
+        "mac": "cmd+alt+j"
       }
     ],
     "configuration": {

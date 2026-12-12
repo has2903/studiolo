@@ -364,6 +364,7 @@ function fillMessage(el, m, streaming) {
     for (const a of m.attachments || []) {
       if (a.mime?.startsWith("image/")) html += `<img class="attached" src="data:${a.mime};base64,${a.data}" alt="${esc(a.name)}">`;
     }
+    if (m.ide) html += `<span class="pdf-chip ide-chip" title="${esc(m.ide.path)}">⧉ ${esc(ideLabel(m.ide))}</span>`;
     if (m.pdf) html += L`<button class="pdf-chip" data-pdfgo="${m.pdf.page}" data-path="${esc(m.pdf.path || "")}" title="Torna a questa pagina">📄 ${esc(m.pdf.name)} · pag. ${m.pdf.page}</button>`;
   }
   if (m.alt) {
@@ -619,6 +620,7 @@ function apiMessages(upto) {
     const item = { role: m.role, content: m.content };
     if (m.pdf) item.content = `[L'utente sta guardando la pagina ${m.pdf.page} di ${m.pdf.pages} del PDF «${m.pdf.name}». ` +
       `Testo della pagina:]\n${m.pdf.text || "(nessun testo estraibile: guarda l'immagine della pagina)"}\n[Fine della pagina. Domanda dell'utente:]\n${m.content}`;
+    if (m.ide) item.content = ideText(m.ide) + item.content;
     const imgs = (m.attachments || []).filter((a) => a.mime?.startsWith("image/")).map((a) => a.data);
     // l'immagine della pagina solo per l'ultima domanda: le vecchie pagine restano come testo (meno contesto)
     if (m.pdf?.image && m === state.chat.messages.slice(0, upto).filter((x) => x.role === "user").at(-1)) imgs.push(m.pdf.image);
@@ -801,6 +803,8 @@ function sendMessage(override) {
   if (docs.length) um.docs = docs;
   const pctx = pdfContextFor();
   if (pctx) um.pdf = pctx;
+  const ictx = ideContext();
+  if (ictx) um.ide = ictx;
   state.chat.messages.push(um);
   if (!state.chat.title) state.chat.title = text.replace(/\s+/g, " ").slice(0, 60) || tr("Immagine");
   $("#chat-title").textContent = state.chat.title;
@@ -2319,7 +2323,8 @@ function compactInfo() {
 function compactText(m) {
   // il messaggio come testo per chi riassume: gli strumenti con argomenti e risultato accorciato
   if (m.role === "user") {
-    const extra = [m.attachments?.length ? `[${m.attachments.length} immagini allegate]` : "", m.pdf ? `[guardava la pagina ${m.pdf.page} del PDF «${m.pdf.name}»]` : ""].filter(Boolean).join(" ");
+    const extra = [m.attachments?.length ? `[${m.attachments.length} immagini allegate]` : "", m.pdf ? `[guardava la pagina ${m.pdf.page} del PDF «${m.pdf.name}»]` : "",
+      m.ide ? `[nell'editor: ${ideLabel(m.ide)}]` : ""].filter(Boolean).join(" ");
     return (extra ? extra + "\n" : "") + m.content;
   }
   return assistantApi(m).map((x) => {
@@ -3580,6 +3585,98 @@ function openVscHistory() {
   }), 0);
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") closeVscHistory(); });
 }
-if (window.STUDIOLO_VSCODE) setupVSCode();
+/* il file aperto in VS Code (come Claude Code): l'estensione manda percorso, righe selezionate o visibili e il loro
+   testo; ⧉ sotto la casella dice cosa vede gemma, un clic lo esclude dalla prossima domanda */
+const ide = { info: null, on: true };
+const ideName = (i) => (i.rel || i.path || "").split("/").pop();
+function ideLabel(i) {
+  const r = i.sel || i.vis;
+  return ideName(i) + (r ? (r.a === r.b ? `:${r.a}` : `:${r.a}-${r.b}`) : "");
+}
+function ideContext() {
+  const i = ide.info;
+  if (!ide.on || !i?.path) return null;
+  return JSON.parse(JSON.stringify(i));
+}
+function ideText(i) {
+  const r = i.sel || i.vis;
+  const where = i.sel ? L`righe ${r.a}-${r.b} selezionate` : r ? L`righe ${r.a}-${r.b} visibili sullo schermo` : "";
+  const head = L`[Nell'editor (VS Code) l'utente ha aperto il file ${i.path}` + (where ? ` (${where})` : "") + "]";
+  const body = r?.text ? `\n\`\`\`${i.lang || ""}\n${r.text}\n\`\`\`` : "";
+  return head + body + "\n" + tr("[Domanda dell'utente:]") + "\n";
+}
+function renderIde() {
+  let b = $("#ide-chip");
+  if (!window.STUDIOLO_VSCODE) return;
+  if (!b) {
+    b = document.createElement("button");
+    b.id = "ide-chip";
+    b.type = "button";
+    b.addEventListener("click", () => { ide.on = !ide.on; renderIde(); });
+    $(".cb-left").prepend(b);
+  }
+  const i = ide.info;
+  b.hidden = !i?.path;
+  if (!i?.path) return;
+  b.classList.toggle("off", !ide.on);
+  b.textContent = "⧉ " + ideLabel(i);
+  b.title = ide.on ? L`gemma vede ${i.sel ? tr("la selezione di") : tr("la parte visibile di")} ${i.path}. Clic per escluderlo dalla domanda`
+    : L`Escluso: clic per far vedere a gemma ${i.path}`;
+}
+window.studioloEditor = (info) => { ide.info = info && info.path ? info : null; renderIde(); };
+
+/* barra in alto compatta: gli interruttori in un menu ⚙︎ "Strumenti", la casella con meno icone (il resto in ⋯) */
+function compactVSCode() {
+  const tb = document.createElement("div");
+  tb.className = "vsc-bar";
+  tb.innerHTML = L`<button id="vsc-tools" title="Strumenti che gemma può usare">🧰 <span class="n"></span></button>`;
+  const pop = document.createElement("div");
+  pop.className = "vsc-pop vsc-tools-pop";
+  pop.hidden = true;
+  for (const sw of [...document.querySelectorAll("header label.switch")]) pop.appendChild(sw);
+  document.body.appendChild(pop);
+  $("#mode-select").after(tb);
+  const count = () => { $("#vsc-tools .n").textContent = pop.querySelectorAll("input:checked").length; };
+  pop.addEventListener("change", count);
+  count();
+  const more = document.createElement("button");
+  more.id = "vsc-more"; more.type = "button"; more.className = "icon-btn"; more.textContent = "⋯";
+  more.title = tr("Altro: schermo, PDF, ricerca, conversazione a voce");
+  const pop2 = document.createElement("div");
+  pop2.className = "vsc-pop vsc-more-pop";
+  pop2.hidden = true;
+  for (const id of ["screen-btn", "pdf-btn", "research-btn", "conv-btn"]) {
+    const b = $("#" + id);
+    const row = document.createElement("div");
+    row.className = "vsc-more-row";
+    b.after(row);
+    row.appendChild(b);
+    const lbl = document.createElement("span");
+    lbl.textContent = (b.title || "").split(/[:(]/)[0].trim();
+    row.appendChild(lbl);
+    row.addEventListener("click", (e) => { if (e.target !== b) b.click(); pop2.hidden = true; });
+    pop2.appendChild(row);
+  }
+  $("#mic").after(more);
+  document.body.appendChild(pop2);
+  const place = (pp, anchor, up) => {
+    const r = anchor.getBoundingClientRect();
+    pp.style.left = Math.max(8, Math.min(r.left, innerWidth - pp.offsetWidth - 8)) + "px";
+    pp.style.top = up ? Math.max(8, r.top - pp.offsetHeight - 6) + "px" : (r.bottom + 6) + "px";
+  };
+  const toggle = (pp, anchor, up) => (e) => {
+    e.stopPropagation();
+    const show = pp.hidden;
+    document.querySelectorAll(".vsc-pop").forEach((x) => (x.hidden = true));
+    pp.hidden = !show;
+    if (show) place(pp, anchor, up);
+  };
+  $("#vsc-tools").addEventListener("click", toggle(pop, $("#vsc-tools"), false));
+  more.addEventListener("click", toggle(pop2, more, true));
+  document.addEventListener("click", (e) => {
+    for (const pp of [pop, pop2]) if (!pp.hidden && !pp.contains(e.target)) pp.hidden = true;
+  });
+}
+if (window.STUDIOLO_VSCODE) { setupVSCode(); compactVSCode(); renderIde(); }
 
 send("init");

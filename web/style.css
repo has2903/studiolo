@@ -835,3 +835,35 @@ body.vscode header > .vsc-bar:last-child { margin-left: auto; }
 .vsc-item:hover button { visibility: visible; }
 .vsc-empty { padding: 10px 8px; }
 .vsc-all { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; padding: 2px 4px; }
+
+body.vscode #toggle-sidebar { display: none; }
+body.vscode header { flex-wrap: nowrap; gap: 4px; padding: 8px 10px; min-height: 48px; }
+body.vscode #mode-select { max-width: 150px; min-width: 0; }
+body.vscode #chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.vscode #ctx { flex-shrink: 0; }
+body.vscode #export-btn { width: 34px; padding: 0; }
+body.vscode #export-btn .txt { display: none; }
+#vsc-tools { height: 34px; padding: 0 10px; white-space: nowrap; }
+#vsc-tools .n { font-size: 12px; color: var(--muted); }
+.vsc-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 2px; padding: 6px; min-width: 220px;
+  background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r); box-shadow: var(--shadow); }
+.vsc-pop[hidden] { display: none; }
+.vsc-tools-pop .switch { border-color: transparent; background: transparent; justify-content: flex-start; height: 32px; padding: 0 8px; }
+.vsc-tools-pop .switch .ico, .vsc-tools-pop .switch .lbl { display: inline !important; }
+.vsc-tools-pop .switch:hover { background: var(--raised); }
+.vsc-more-row { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.vsc-more-row:hover { background: var(--raised); }
+body.vscode .composer-bar .cb-left { flex-wrap: nowrap; }
+body.vscode .composer-bar .switch.think input { display: none; }
+body.vscode .composer-bar .switch.think { padding: 0 8px; }
+body.vscode .composer-bar .switch.think .lbl { display: none; }
+body.vscode .composer-bar #model-select { max-width: 150px; }
+#ide-chip { width: auto !important; max-width: 220px; padding: 0 8px !important; font-size: 12px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; border: 1px solid var(--border) !important; border-radius: 999px !important; height: 26px !important; margin-right: 4px; }
+#ide-chip.off { text-decoration: line-through; opacity: .55; }
+#ide-chip[hidden] { display: none; }
+body.vscode header .export { margin-left: auto; }
+body.vscode header > .vsc-bar:last-child { margin-left: 0; }
+.vsc-tools-pop .switch:has(input:checked) { border-color: transparent; background: transparent; }
+.vsc-tools-pop .switch:has(input:checked):hover, .vsc-tools-pop .switch:hover { background: var(--raised); }
+.vsc-more-row button { border-color: transparent !important; background: transparent !important; }

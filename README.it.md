@@ -209,7 +209,7 @@ Il bordo si trascina. Modificare il blocco con ✎ aggiorna il pannello. Ogni bl
 
 ### Dentro VS Code
 L'estensione in `vscode/` mette Studiolo in VS Code come un assistente di programmazione: una scheda dell'editor che
-si sposta dove vuoi (Ctrl+Alt+J), 🕘 con le chat della cartella aperta, la selezione mandata nella casella con file e righe, chat nuove sulla cartella aperta
+si sposta dove vuoi (Ctrl+Alt+J), 🕘 con le chat della cartella aperta, gemma vede il file aperto e la selezione (⧉ sotto la casella), chat nuove sulla cartella aperta
 (con 🤖 Agente lavora sui file del progetto). È lo stesso programma senza finestra (`shell_vscode.py`), con le stesse
 chat e impostazioni. Installazione: `python3 vscode/build_vsix.py --install` (funziona anche con VS Code in Flatpak).
 Dettagli in [vscode/README.md](vscode/README.md).

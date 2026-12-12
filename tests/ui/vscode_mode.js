@@ -1,5 +1,5 @@
 // dentro VS Code: niente barra laterale, 🕘 elenca le chat della cartella aperta
-window.STUDIOLO_WORKSPACE = "/home/prova/progetto";
+window.STUDIOLO_WORKSPACE = "/home/prova/progetto"; window.STUDIOLO_VSCODE = true;
 let changed = [];
 window.studioloChatChanged = (id, title) => changed.push([id, title]);
 setupVSCode();
@@ -26,3 +26,30 @@ ok(changed.some(([id, t]) => id === "a" && t === "Bug nel parser"), "la scheda r
 $("#vsc-new").click(); await wait(20);
 ok(state.chat.workdir === "/home/prova/progetto" && !state.chat.messages.length, "＋ nuova chat sulla cartella");
 window.STUDIOLO_WORKSPACE = "";
+
+// barra compatta e file aperto nell'editor
+compactVSCode(); renderIde();
+ok(!document.querySelector("header label.switch") && document.querySelectorAll(".vsc-tools-pop label.switch").length >= 6, "interruttori nel menu 🧰");
+$("#vsc-tools").click(); await wait(10);
+ok(!$(".vsc-tools-pop").hidden, "🧰 apre il menu");
+$("#tools-toggle").click(); await wait(10);
+ok($("#vsc-tools .n").textContent === String(document.querySelectorAll(".vsc-tools-pop input:checked").length), "il numero segue gli interruttori");
+document.body.click(); await wait(10);
+ok($(".vsc-tools-pop").hidden, "clic fuori lo chiude");
+ok($(".vsc-more-pop #pdf-btn") && $(".cb-left #mic"), "PDF & co. sotto ⋯, il microfono resta");
+window.studioloEditor({ path: "/p/src/a.py", rel: "src/a.py", lang: "python", sel: { a: 3, b: 5, text: "def f():\n  return 1" } });
+ok(!$("#ide-chip").hidden && $("#ide-chip").textContent === "⧉ a.py:3-5", "⧉ mostra file e righe");
+newChat();
+$("#input").value = "cosa fa?"; sendMessage();
+const um = state.chat.messages.filter((m) => m.role === "user").at(-1);
+ok(um.content === "cosa fa?" && um.ide?.sel?.a === 3, "la domanda resta pulita, il contesto a parte: " + JSON.stringify([um.role, um.content, um.ide]));
+const api = apiMessages(state.chat.messages.length).at(-1).content;
+ok(api.includes("/p/src/a.py") && api.includes("```python\ndef f():") && api.trim().endsWith("cosa fa?"), "gemma riceve file e selezione");
+fromBackend({ kind: "done", rid: sent.filter((x) => x.op === "chat").at(-1)?.rid, stats: {} }); await wait(20);
+state.streaming = false;
+$("#ide-chip").click();
+ok($("#ide-chip").classList.contains("off") && ideContext() === null, "clic su ⧉ lo esclude");
+$("#ide-chip").click();
+window.studioloEditor(null);
+ok($("#ide-chip").hidden, "nessun file aperto: niente ⧉");
+window.STUDIOLO_VSCODE = false;

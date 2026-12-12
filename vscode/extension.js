@@ -95,6 +95,7 @@ class Session {
     if (m.t === "js") { try { (0, eval)(m.js); } catch (err) { console.error(err); } }
     else if (m.t === "insert" && window.studioloInsert) window.studioloInsert(m.text);
     else if (m.t === "workspace" && window.studioloWorkspace) window.studioloWorkspace(m.path);
+    else if (m.t === "editor" && window.studioloEditor) window.studioloEditor(m.info);
   });
 })();
 </script>`;
@@ -163,6 +164,7 @@ class Session {
       if (!this.pageReady && /"op":\s*"init"/.test(m.s)) {
         this.pageReady = true;
         for (const q of this.pageQueue.splice(0)) this.webview.postMessage(q);
+        this.webview.postMessage({ t: "editor", info: editorInfo() });
       }
       this.queueOrWrite(m);
       if (first && this.pageReady && this.resume) {
@@ -268,11 +270,49 @@ function selectionText() {
   return `In \`${doc.uri.fsPath}\` (${where}):\n\n\`\`\`${lang}\n${doc.getText(sel).replace(/\s+$/, "")}\n\`\`\`\n\n`;
 }
 
+/* cosa c'è nell'editor (come Claude Code): file, righe selezionate o visibili, e il loro testo (con un limite) */
+const MAX_LINES = 300, MAX_CHARS = 12000;
+function rangeInfo(doc, start, end) {
+  let a = start.line, b = end.line;
+  if (end.character === 0 && b > a) b--;
+  b = Math.min(b, a + MAX_LINES - 1);
+  let text = doc.getText(new vscode.Range(a, 0, b, doc.lineAt(b).text.length));
+  if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS) + "\n…";
+  return { a: a + 1, b: b + 1, text };
+}
+function editorInfo() {
+  const ed = vscode.window.activeTextEditor || lastEditor;
+  if (!ed || ed.document.isClosed || !["file", "untitled"].includes(ed.document.uri.scheme)) return null;
+  const doc = ed.document;
+  const info = { path: doc.uri.scheme === "file" ? doc.uri.fsPath : doc.uri.path,
+                 rel: vscode.workspace.asRelativePath(doc.uri, false), lang: doc.languageId === "plaintext" ? "" : doc.languageId };
+  const sel = ed.selection;
+  if (sel && !sel.isEmpty) info.sel = rangeInfo(doc, sel.start, sel.end);
+  else if (ed.visibleRanges && ed.visibleRanges.length) {
+    const v = ed.visibleRanges;
+    info.vis = rangeInfo(doc, v[0].start, v[v.length - 1].end);
+  }
+  return info;
+}
+let editorTimer = null;
+function pushEditor() {
+  clearTimeout(editorTimer);
+  editorTimer = setTimeout(() => {
+    const info = editorInfo();
+    for (const s of sessions) s.toPage({ t: "editor", info });
+  }, 250);
+}
+
 function activate(ctx) {
   output = vscode.window.createOutputChannel("Studiolo");
   ctx.subscriptions.push(output);
   lastEditor = vscode.window.activeTextEditor;
-  ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) lastEditor = ed; }));
+  ctx.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((ed) => { if (ed) { lastEditor = ed; pushEditor(); } }));
+  ctx.subscriptions.push(vscode.window.onDidChangeTextEditorSelection((e) => { if (e.textEditor === (vscode.window.activeTextEditor || lastEditor)) pushEditor(); }));
+  ctx.subscriptions.push(vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (e.textEditor === (vscode.window.activeTextEditor || lastEditor)) pushEditor(); }));
+  ctx.subscriptions.push(vscode.workspace.onDidCloseTextDocument((doc) => {
+    if (lastEditor && lastEditor.document === doc) { lastEditor = vscode.window.visibleTextEditors[0]; pushEditor(); }
+  }));
   ctx.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
     for (const s of sessions) s.toPage({ t: "workspace", path: workspaceFolder() });
   }));
