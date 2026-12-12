@@ -720,4 +720,10 @@
   "VS Code non trovato su questo PC. Installalo da code.visualstudio.com, poi torna qui.": "VS Code not found on this PC. Install it from code.visualstudio.com, then come back here.",
   "Trovato:": "Found:",
   ". Un clic e Studiolo si apre dentro l'editor (Ctrl+Alt+J), con le stesse chat.": ". One click and Studiolo opens inside the editor (Ctrl+Alt+J), with the same chats.",
+  "Gemma può cercare su internet e leggere pagine web. Spento: tutto resta sul PC": "Gemma can search the internet and read web pages. Off: everything stays on the PC",
+  "Tavily: non riesco a leggere i crediti (": "Tavily: cannot read the credits (",
+  "Tavily:": "Tavily:",
+  "ricerche fatte questo mese, senza limite": "searches made this month, no limit",
+  "ricerche rimaste su": "searches left out of",
+  "questo mese": "this month",
 };

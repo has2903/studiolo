@@ -59,6 +59,27 @@ def _tavily_search(query, key, k, timeout):
              "snippet": re.sub(r"\s+", " ", x.get("content") or "")[:400]} for x in res[:k]]
 
 
+TAVILY_USAGE = "https://api.tavily.com/usage"
+
+
+def tavily_usage(key, timeout=10):
+    """Crediti del mese per la chiave Tavily: {"used", "limit", "left"} (limit/left None se senza limite).
+    Una ricerca base costa 1 credito. Si legge il limite della chiave, se c'è, altrimenti quello del piano."""
+    req = urllib.request.Request(TAVILY_USAGE, headers={"Authorization": f"Bearer {key}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        d = json.load(r)
+    k, acc = d.get("key") or {}, d.get("account") or {}
+    if k.get("limit") is not None:
+        used, limit = k.get("usage") or 0, k["limit"]
+    else:
+        used, limit = acc.get("plan_usage", k.get("usage") or 0) or 0, acc.get("plan_limit")
+        if acc.get("paygo_limit"):
+            limit = (limit or 0) + acc["paygo_limit"]
+            used += acc.get("paygo_usage") or 0
+    left = None if limit is None else max(0, int(limit) - int(used))
+    return {"used": int(used), "limit": None if limit is None else int(limit), "left": left, "plan": acc.get("current_plan") or ""}
+
+
 SEARXNG_URL = "http://127.0.0.1:8888"
 
 

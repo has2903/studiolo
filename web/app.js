@@ -1234,6 +1234,7 @@ function handleBackend(msg) {
     }
     case "data_info": state.dataInfo = msg; renderData(); break;
     case "vscode_status": case "vscode_install": vscodeStatus(msg); break;
+    case "web_quota": state.webQuota = msg; renderWebQuota(); break;
     case "chat_files_left": {
       const n = msg.items.length, mb = (msg.items.reduce((t, i) => t + i.size, 0) / 1e6).toFixed(1);
       const names = msg.items.slice(0, 3).map((i) => i.name).join(", ") + (n > 3 ? "…" : "");
@@ -1295,7 +1296,8 @@ function handleBackend(msg) {
       break;
     }
     case "done": {
-      if (window.STUDIOLO_VSCODE) setTimeout(pollModelStatus, 500);   // il modello ora è in memoria
+      setTimeout(pollModelStatus, 500);   // il modello ora è in memoria
+      if ($("#web-toggle").checked && state.webQuota?.engine) setTimeout(() => send("web_quota", { force: true }), 800);
       const s = state.streaming;
       if (!s || s.rid !== msg.rid) return;
       hideAsk();
@@ -3347,8 +3349,31 @@ function mcpTestResult(msg) {
 $("#s-pylibs").addEventListener("click", (e) => { if (e.target.closest("[data-pylibs]")) installPylibs(); });
 $("#s-open-models").addEventListener("click", () => { $("#settings").close(); openModels(); });
 $("#s-open-data").addEventListener("click", () => { $("#settings").close(); openData(); });
+/* crediti Tavily rimasti: numero accanto a 🌐 e riga sotto la chiave nelle Impostazioni */
+function renderWebQuota() {
+  const q = state.webQuota || {}, sw = $("#web-toggle").closest(".switch"), set = $("#web-quota-set");
+  let badge = $("#web-quota");
+  if (!badge) { badge = document.createElement("span"); badge.id = "web-quota"; sw.appendChild(badge); }
+  const base = tr("Gemma può cercare su internet e leggere pagine web. Spento: tutto resta sul PC");
+  if (!q.engine) { badge.hidden = true; set.hidden = true; sw.title = base; return; }
+  let text;
+  if (q.error) text = L`Tavily: non riesco a leggere i crediti (${q.error})`;
+  else if (q.left == null) text = L`Tavily: ${q.used} ricerche fatte questo mese, senza limite`;
+  else text = L`Tavily: ${q.left} ricerche rimaste su ${q.limit} questo mese`;
+  set.textContent = text; set.hidden = false;
+  sw.title = base + "\n" + text;
+  badge.hidden = q.error || q.left == null;
+  if (!badge.hidden) {
+    badge.textContent = q.left;
+    badge.className = q.left === 0 ? "out" : q.left < 0.1 * q.limit ? "low" : "";
+  }
+}
+$("#s-web_key").addEventListener("change", () => send("web_quota", { key: $("#s-web_key").value, force: true }));
+$("#web-toggle").addEventListener("change", () => $("#web-toggle").checked && send("web_quota"));
+setTimeout(() => send("web_quota"), 2500);
+
 /* ＋ Aggiungi a VS Code: costruisce l'estensione per questa copia di Studiolo e la installa nell'editor trovato */
-$("#open-settings").addEventListener("click", () => send("vscode_status"));
+$("#open-settings").addEventListener("click", () => { send("vscode_status"); send("web_quota"); });
 $("#s-vscode").addEventListener("click", () => {
   $("#s-vscode").disabled = true;
   $("#vsc-status").textContent = tr("Installo l'estensione…");

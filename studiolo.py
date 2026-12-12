@@ -163,6 +163,7 @@ def _cc_cmd(compiler, std, f):
 
 # testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
 UI_EN = {
+    "chiave non valida": "invalid key",
     "{n} nel cestino ({mb} MB liberati)": "{n} moved to the trash ({mb} MB freed)",
     "Carico il modello in memoria… dopo l'avvio del computer può volerci un minuto.": "Loading the model into memory… right after the computer starts this can take a minute.",
     "Documento": "Document",
@@ -1398,6 +1399,26 @@ class Studio:
         self.send_chats()
         if left:
             self.send("chat_files_left", id=msg["id"], items=[{"path": i["path"], "name": i["name"], "size": i["size"]} for i in left])
+
+    # ---------- crediti Tavily rimasti (🌐 e Impostazioni) ----------
+    def do_web_quota(self, msg):
+        key = str(msg.get("key") if msg.get("key") is not None else self.settings.get("web_key", "")).strip()
+        if not key.startswith("tvly-"):
+            self.send("web_quota", engine="")
+            return
+        cache = getattr(self, "_quota_cache", None)
+        if cache and cache[0] == key and time.time() - cache[1] < 15 and not msg.get("force"):
+            self.send("web_quota", engine="Tavily", **cache[2])
+            return
+        def work():
+            try:
+                q = web_tools.tavily_usage(key)
+                self._quota_cache = (key, time.time(), q)
+                self.send("web_quota", engine="Tavily", **q)
+            except Exception as e:
+                code = getattr(e, "code", None)
+                self.send("web_quota", engine="Tavily", error=self.ui("chiave non valida") if code == 401 else str(e))
+        threading.Thread(target=work, daemon=True).start()
 
     # ---------- Studiolo in VS Code: l'estensione si installa da qui ----------
     def do_vscode_status(self, msg):

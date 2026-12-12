@@ -129,4 +129,11 @@ fromBackend({ kind: "chat_files_left", id: "c9", items: [{ path: "/d/files/z", n
 ok($("#ask-pop")?.textContent.includes("Tienili"), "eliminando una chat chiede degli allegati");
 $('#ask-pop [data-ap="ok"]').click(); await wait(10);
 ok(sent.some((x) => x.op === "data_trash" && x.paths[0] === "/d/files/z"), "…e li mette nel cestino se dici sì");
+// crediti Tavily
+fromBackend({ kind: "web_quota", engine: "Tavily", used: 8, limit: 1000, left: 992 }); await wait(10);
+ok($("#web-quota").textContent === "992" && !$("#web-quota").hidden && $("#web-quota-set").textContent.includes("992 ricerche rimaste su 1000"), "Tavily: 992 accanto a 🌐 e nelle Impostazioni");
+fromBackend({ kind: "web_quota", engine: "Tavily", used: 995, limit: 1000, left: 5 }); await wait(10);
+ok($("#web-quota").classList.contains("low"), "pochi crediti: in giallo");
+fromBackend({ kind: "web_quota", engine: "" }); await wait(10);
+ok($("#web-quota").hidden && $("#web-quota-set").hidden, "senza chiave Tavily: niente numero");
 

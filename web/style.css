@@ -938,3 +938,9 @@ body.vscode header > .vsc-bar:last-child { margin-left: auto; }
 #engine-status.clickable { cursor: pointer; border-radius: 6px; }
 #engine-status.clickable:hover { background: var(--raised); color: var(--text); }
 .share-btns { display: flex; gap: 6px; flex-shrink: 0; }
+#web-quota { font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 8px; line-height: 16px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--muted); margin-left: 2px; }
+#web-quota.low { background: #d2992233; color: #d29922; }
+#web-quota.out { background: color-mix(in srgb, var(--err) 20%, transparent); color: var(--err); }
+#web-quota[hidden] { display: none; }
+#web-quota-set { margin-top: 4px; }
