@@ -184,7 +184,7 @@ as Markdown or PDF, with formulas and images.
 
 **⚙ Settings → App and data → 🗂 Data…** explains the data folder: how much space each part takes, which chat uses each attachment,
 and the ones no chat uses any more, to move to the trash with one click. At startup Studiolo checks GitHub for a new version: **Update** downloads it and reopens the app updated, ✕ closes the
-notice (turn the check off in **⚙ Settings → General → Updates**). **⚙ Settings → App and data → Uninstall…** removes Studiolo from
+notice (turn the check off in **⚙ Settings → App and data → Updates**). **⚙ Settings → App and data → Uninstall…** removes Studiolo from
 the PC: you choose whether to delete chats, downloaded models and the engine too. Names in the folder are readable: chats are
 "2026-12-12 Title [code].json", attachments "2026-12-12 report.pdf/".`, ex: [] },
 

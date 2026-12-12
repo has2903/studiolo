@@ -186,7 +186,7 @@ in Markdown o PDF, con formule e immagini.
 
 **⚙ Impostazioni → App e dati → 🗂 Dati…** spiega la cartella dei dati: quanto occupa ogni parte, quale chat usa ogni allegato, e
 quelli che non usa più nessuna chat, da mettere nel cestino con un clic. All'apertura Studiolo controlla se c'è una versione nuova su GitHub: **Aggiorna** la scarica e riapre l'app aggiornata, ✕ chiude
-l'avviso (il controllo si spegne in **⚙ Impostazioni → Generale → Aggiornamenti**). **⚙ Impostazioni → App e dati → Disinstalla…** toglie Studiolo dal PC:
+l'avviso (il controllo si spegne in **⚙ Impostazioni → App e dati → Aggiornamenti**). **⚙ Impostazioni → App e dati → Disinstalla…** toglie Studiolo dal PC:
 scegli tu se cancellare anche chat, modelli scaricati e motore. Nella cartella i nomi sono leggibili: le chat
 sono «2026-12-12 Titolo [codice].json», gli allegati «2026-12-12 relazione.pdf/».`, ex: [] },
 
