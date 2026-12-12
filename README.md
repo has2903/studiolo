@@ -8,6 +8,11 @@
 > This app is the same idea: your documents and an AI that runs on your GPU, and nothing leaves the room.
 
 A desktop chat app for **local** language models (gemma4 and anything else Ollama runs) on Linux, Windows and macOS.
+
+> **Which model.** Studiolo works with any model Ollama can run (Qwen, Llama, Mistral, gemma…), or with LM Studio,
+> llama.cpp, Jan, vLLM or another OpenAI-compatible server; pick it under the input box. "The model" in this README is
+> the one you picked. **gemma4** is the recommended default and the memory and speed figures are measured with it.
+> Tools (Python, notes, agent, web search) need a model that supports tool calling; reading images needs vision.
 No account and no cloud: chats, memories and documents stay in the app folder, and the model runs on your GPU.
 
 It started as a replacement for a chat client that crashed on bad LaTeX, and grew into a general assistant for
@@ -47,7 +52,7 @@ rereads. Mistakes cluster in **generalizations across documents** ("both", "all"
 - ask for evidence: *"quote the exact sentence and the page"*;
 - ask document by document and compare yourself, rather than *"what do they have in common?"*;
 - one question at a time; turn on 💡 Think for comparisons;
-- after an answer, **✓ Check the answer** (above the input box) makes gemma recheck its cross-document claims.
+- after an answer, **✓ Check the answer** (above the input box) makes the model recheck its cross-document claims.
 
 When you attach documents, example questions written this way appear above the input box. The Guide (📖) has more.
 
@@ -109,7 +114,7 @@ mention each name, so answers like "which hardware appears in more than one pape
 ## Inside VS Code
 
 The extension in `vscode/` puts Studiolo inside VS Code as a coding assistant: a movable editor tab (Ctrl+Alt+J),
-🕘 with the chats of the open folder, gemma sees the open file and selection (⧉ under the box), new chats rooted in the open folder
+🕘 with the chats of the open folder, the model sees the open file and selection (⧉ under the box), new chats rooted in the open folder
 (🤖 Agent works on the project files). It is the same program without its window (`shell_vscode.py`), sharing chats and
 settings with the app. Install it from the app: **Settings → ＋ Add to VS Code** (VS Code or VSCodium, Flatpak too; from source also `python3 vscode/build_vsix.py --install`).
 

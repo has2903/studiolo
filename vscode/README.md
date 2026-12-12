@@ -1,6 +1,6 @@
 # Studiolo per VS Code
 
-Studiolo dentro l'editor, come Claude Code: la stessa chat dell'app, con Gemma in locale.
+Studiolo dentro l'editor, come Claude Code: la stessa chat dell'app, con un modello che gira sul tuo PC.
 
 - **Una scheda dell'editor**: `Ctrl+Alt+J`, il pulsante di Studiolo sopra il file o "Studiolo" nella barra di stato la
   aprono accanto al file. La trascini dove vuoi: a destra, a sinistra, sotto, in un'altra finestra.
@@ -8,10 +8,10 @@ Studiolo dentro l'editor, come Claude Code: la stessa chat dell'app, con Gemma i
 - **Le chat della cartella**: niente elenco laterale di tutte le chat. In alto **🕘** mostra le chat della cartella
   aperta in VS Code (con la spunta anche quelle delle altre cartelle), **＋** ne apre una nuova, ⚙ e 📖 sono
   impostazioni e guida (nel menu ⋯ in alto a destra). Dopo un riavvio di VS Code le schede tornano sulla loro chat.
-- **Vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede gemma. Con una
+- **Vede il file aperto**, come Claude Code: sotto la casella **⧉ file:righe** dice cosa vede il modello. Con una
   selezione riceve quella; senza, le righe sullo schermo con 150 righe sopra e sotto. Nelle anteprime (Markdown…) VS Code
-  non dice dove sei: gemma riceve il file intero fino a 300 righe (⧉ dice «tutto»), altrimenti le prime 300, o la zona
-  del sorgente se è aperto accanto. Per il resto gemma legge il file da sola con `read_open_file` (solo quel file, solo
+  non dice dove sei: il modello riceve il file intero fino a 300 righe (⧉ dice «tutto»), altrimenti le prime 300, o la zona
+  del sorgente se è aperto accanto. Per il resto il modello legge il file da solo con `read_open_file` (solo quel file, solo
   lettura, anche con l'Agente spento). Un clic su ⧉ lo esclude dalla domanda.
 - **Motore e modello a mano**: il pallino accanto al nome del modello è verde se il modello è in memoria, vuoto se
   si caricherà alla prima domanda, giallo mentre si carica o il motore parte, rosso se il motore è spento. Un clic

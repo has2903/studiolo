@@ -10,6 +10,12 @@
 Chat con i modelli di intelligenza artificiale che girano **sul tuo PC** (gemma4 e altri), al posto di Alpaca.
 Niente internet, niente account: tutto resta in questa cartella.
 
+> **Quale modello.** Studiolo funziona con qualsiasi modello che Ollama sa far girare (Qwen, Llama, Mistral, gemma…),
+> oppure con LM Studio, llama.cpp, Jan, vLLM o un altro server compatibile con OpenAI. Il modello si sceglie sotto la
+> casella di scrittura. In questa guida "il modello" è quello che hai scelto; **gemma4** è quello consigliato e
+> predefinito, e gli esempi di memoria e velocità sono misurati con gemma4. Per gli strumenti (Python, appunti, agente,
+> ricerca sul web) serve un modello che sappia chiamare strumenti; per leggere immagini e schermate, uno con la visione.
+
 - **Dove si trova:** `~/Progetti/studiolo/`, con gli altri progetti. `~/Documenti` resta per i documenti veri e propri.
 - **Come si apre:** dal menu delle applicazioni ("Studiolo"), oppure da terminale:
 
@@ -60,13 +66,13 @@ Niente internet, niente account: tutto resta in questa cartella.
     modifica quelli predefiniti ("Ripristina originale" li rimette com'erano) o elimina i tuoi. Sono salvati in
     `settings.json` (chiave `agents`).
 - **🤖 Agente** (spento all'inizio): modalità agente sui file, vedi sotto.
-- **Python**: gemma può eseguire Python da sola per fare calcoli e grafici invece di calcolare a mente.
-- **Appunti**: gemma può cercare nei tuoi documenti (vedi §2).
-- **Immagini**: gemma può generare immagini (vedi §2).
-- **Domande** (acceso all'inizio): gemma può farti domande con opzioni cliccabili (vedi §2).
-- **Internet** (spento all'inizio): gemma può cercare sul web e leggere pagine (vedi §2). Spento, nulla esce dal PC.
+- **Python**: il modello può eseguire Python da solo per fare calcoli e grafici invece di calcolare a mente.
+- **Appunti**: il modello può cercare nei tuoi documenti (vedi §2).
+- **Immagini**: il modello può generare immagini (vedi §2).
+- **Domande** (acceso all'inizio): il modello può farti domande con opzioni cliccabili (vedi §2).
+- **Internet** (spento all'inizio): il modello può cercare sul web e leggere pagine (vedi §2). Spento, nulla esce dal PC.
 - **Memoria (barra con %)**: quanta parte della "memoria a breve termine" del modello (il contesto) è occupata dalla chat.
-  Sopra il 70% diventa gialla, sopra il 90% rossa. Quando è piena, gemma inizia a dimenticare l'inizio:
+  Sopra il 70% diventa gialla, sopra il 90% rossa. Quando è piena, il modello inizia a dimenticare l'inizio:
   apri una chat nuova o aumenta il contesto nelle Impostazioni. Con la finestra stretta resta solo la percentuale.
 - **⤓ Esporta**: la chat in Markdown (.md) o in PDF, con formule, codice e immagini.
 
@@ -88,13 +94,13 @@ Niente internet, niente account: tutto resta in questa cartella.
 
 | Chiedi… | Cosa succede |
 |---|---|
-| un calcolo, una formula, una conversione | gemma scrive ed esegue Python (numpy, scipy, sympy) e risponde con i numeri calcolati, non stimati |
+| un calcolo, una formula, una conversione | il modello scrive ed esegue Python (numpy, scipy, sympy) e risponde con i numeri calcolati, non stimati |
 | di analizzare un CSV o un Excel | prima i **dati grezzi**, poi i **dati elaborati** (tabelle, grafici), poi **cosa ne ricava**, anomalie comprese |
 | una relazione Word, un foglio Excel, una presentazione | file `.docx` / `.xlsx` / `.pptx` veri, con titoli, tabelle e formule, e i pulsanti **Apri** e **Salva…** |
 | di tradurre un documento | Word, PowerPoint, Excel, Markdown o PDF tradotti interi mantenendo titoli, tabelle e stili (un PDF diventa un Word) |
-| «cosa c'è sullo schermo?» | 🖥 ti fa scegliere una finestra o un'area; gemma la vede e spiega errori, grafici, finestre |
+| «cosa c'è sullo schermo?» | 🖥 ti fa scegliere una finestra o un'area; il modello la vede e spiega errori, grafici, finestre |
 | di riordinare una cartella di paper | titolo, anno e DOI letti dai PDF, nomi chiari (*Cognome Anno - Titolo.pdf*), doppioni in `Doppioni/`, un file BibTeX; ogni spostamento lo confermi e si annulla |
-| un'app o una simulazione | si apre nel pannello accanto; se va in errore gemma riceve l'errore e la corregge (al massimo 2 volte) |
+| un'app o una simulazione | si apre nel pannello accanto; se va in errore il modello riceve l'errore e la corregge (al massimo 2 volte) |
 | calendario, database, GitHub… | con i server [MCP](https://modelcontextprotocol.io) che aggiungi nelle Impostazioni (**Strumenti esterni**, stesso formato `{"mcpServers": …}` degli altri assistenti); ogni azione chiede conferma |
 | domande sui tuoi appunti, PDF e paper | risposte con nome del file e pagina |
 
@@ -115,7 +121,7 @@ tutto; si riapre da **Impostazioni → Rivedi la guida iniziale**.
   `web/vendor/hljs/languages.min.js`).
 - **✎ Modifica**: scrivi direttamente dentro il riquadro del codice (per esempio per cambiare masse o gravità).
   Il codice resta colorato mentre scrivi. Tab inserisce 4 spazi, Invio mantiene il rientro, **Ctrl+Invio** chiude la modifica ed esegue, Esc o "✓ Fatto" chiudono la modifica.
-  Il codice modificato resta salvato nella chat, e gemma vede la versione nuova.
+  Il codice modificato resta salvato nella chat, e il modello vede la versione nuova.
   Alla prima modifica l'**originale** viene conservato: nella barra del riquadro compaiono
   **Modificata / Originale / Affiancate**. Affiancate mostra le due versioni una accanto all'altra con le righe cambiate
   evidenziate. ▶ Esegui esegue la versione che stai guardando (in Affiancate, la modificata).
@@ -130,14 +136,14 @@ tutto; si riapre da **Impostazioni → Rivedi la guida iniziale**.
 - **Input da tastiera** (`std::cin`, `scanf`, `input()`, `read`): mentre il programma gira, sotto l'output c'è
   la casella ⌨. Scrivi e premi Invio: il testo va al programma e resta nell'output, colorato. **Fine input**
   (o Ctrl+D nella casella) chiude l'input, per i programmi che leggono "fino alla fine". Un programma che aspetta
-  input senza riceverlo resta in attesa fino a ■ Ferma o al timeout. Gli strumenti di gemma non ricevono input.
-- **🔧 Correggi**: se il codice eseguito va in errore, lo rimanda a gemma insieme al messaggio d'errore.
+  input senza riceverlo resta in attesa fino a ■ Ferma o al timeout. Gli strumenti del modello non ricevono input.
+- **🔧 Correggi**: se il codice eseguito va in errore, lo rimanda al modello insieme al messaggio d'errore.
 - **SVG e Mermaid** (diagrammi) disegnati direttamente, con il pulsante "Codice" per vedere il sorgente.
   I blocchi HTML hanno un'"Anteprima" isolata.
 - **Anteprima di Markdown e LaTeX**: il pulsante "Anteprima" mostra il testo impaginato sotto al codice e si aggiorna
   mentre lo modifichi. Per LaTeX è approssimata (titoli, grassetto, elenchi, formule con KaTeX), non un PDF compilato.
 
-### Strumenti che gemma usa da sola
+### Strumenti che il modello usa da solo
 Ogni uso è mostrato in chat in un riquadro che puoi aprire.
 
 | Strumento | Cosa fa | Limiti / sicurezza |
@@ -150,7 +156,7 @@ Ogni uso è mostrato in chat in un riquadro che puoi aprire.
 | ❓ **ask_user** | ti fa una domanda con 2-5 opzioni in una finestrella sopra la barra della chat, e aspetta la risposta | solo quando la risposta cambia il risultato, o quando le chiedi di farti domande (quiz, interrogazioni, scelte guidate) |
 | 🧠 **save_memory** | ricorda un fatto su di te per tutte le chat | i ricordi si vedono e si cancellano nelle Impostazioni |
 
-**Immagini.** Chiedi per esempio "disegnami un faro in tempesta, acquerello, orizzontale". Gemma scrive da sola
+**Immagini.** Chiedi per esempio "disegnami un faro in tempesta, acquerello, orizzontale". Il modello scrive da solo
 un prompt dettagliato in inglese, che è la lingua che il modello capisce meglio, e sceglie un formato:
 
 - quadrata 1024×1024;
@@ -173,11 +179,11 @@ I risultati sono link che aprono il file.
 
 **Domande.** Nella finestrella clicchi un'opzione, oppure premi il suo numero (1, 2, 3…), oppure scrivi
 una risposta tua in "Altro…" e premi Invio. Alcune domande accettano più risposte: le selezioni e premi Conferma.
-✕ o Esc chiudono senza rispondere, e gemma procede con la scelta più ragionevole. Le formule nelle opzioni
+✕ o Esc chiudono senza rispondere, e il modello procede con la scelta più ragionevole. Le formule nelle opzioni
 vengono disegnate. Per un quiz scrivi per esempio "interrogami sulle derivate, 5 domande".
 
 ### Modalità agente (🤖)
-Gemma lavora su **una cartella** che scegli tu (📂 nella barra sopra la casella di scrittura; la nuova chat tiene
+Il modello lavora su **una cartella** che scegli tu (📂 nella barra sopra la casella di scrittura; la nuova chat tiene
 l'ultima cartella usata), come un programmatore: esplora il progetto, modifica i file, compila, lancia i test e
 corregge finché funziona, fino a 40 passi per risposta.
 
@@ -186,7 +192,7 @@ corregge finché funziona, fino a 40 passi per risposta.
   modifica in verde e rosso, o il comando: **Consenti**, **Consenti sempre in questa chat** (separato per modifiche
   e per comandi; "chiedi sempre" nella barra della cartella lo revoca), oppure **Rifiuta** scrivendo cosa preferisci
   (Esc rifiuta). ■ ferma tutto, anche un comando in corso.
-- **↺ Annulla** su ogni modifica rimette il file com'era prima (un file creato da gemma va nel cestino).
+- **↺ Annulla** su ogni modifica rimette il file com'era prima (un file creato dal modello va nel cestino).
 - **Sicurezza**: ogni percorso è chiuso nella cartella scelta (niente `../`, percorsi assoluti o link che escono).
   I comandi invece girano come te, senza isolamento: per questo li approvi uno per uno. Tempo massimo per comando:
   quello delle Impostazioni (120 s). Codice in `agent_tools.py`.
@@ -194,11 +200,11 @@ corregge finché funziona, fino a 40 passi per risposta.
 ### Studiare un PDF (📄)
 Il PDF si apre a sinistra della chat, pagina per pagina (disegnate con `pdftoppm` solo quando stanno per comparire).
 La domanda riguarda la pagina che stai guardando: al messaggio vengono aggiunti il testo della pagina (`pdftotext`)
-e, per l'ultima domanda, anche l'immagine della pagina, così gemma vede formule e figure. Il chip 📄 sul messaggio
+e, per l'ultima domanda, anche l'immagine della pagina, così il modello vede formule e figure. Il chip 📄 sul messaggio
 riporta a quella pagina. Si può spegnere l'allegato della pagina dalla barra sopra la casella.
 
 ### Ricerca approfondita (🔬)
-Il messaggio dopo 🔬 diventa una ricerca (`research.py`): gemma pianifica 4-6 ricerche, legge fino a 10 pagine in
+Il messaggio dopo 🔬 diventa una ricerca (`research.py`): il modello pianifica 4-6 ricerche, legge fino a 10 pagine in
 parallelo, estrae appunti da ognuna, fa un secondo giro sulle lacune e scrive un rapporto con citazioni [n] e
 l'elenco delle fonti. Circa 2-4 minuti; ■ la ferma.
 
@@ -209,7 +215,7 @@ Il bordo si trascina. Modificare il blocco con ✎ aggiorna il pannello. Ogni bl
 
 ### Dentro VS Code
 L'estensione in `vscode/` mette Studiolo in VS Code come un assistente di programmazione: una scheda dell'editor che
-si sposta dove vuoi (Ctrl+Alt+J), 🕘 con le chat della cartella aperta, gemma vede il file aperto e la selezione (⧉ sotto la casella), chat nuove sulla cartella aperta
+si sposta dove vuoi (Ctrl+Alt+J), 🕘 con le chat della cartella aperta, il modello vede il file aperto e la selezione (⧉ sotto la casella), chat nuove sulla cartella aperta
 (con 🤖 Agente lavora sui file del progetto). È lo stesso programma senza finestra (`shell_vscode.py`), con le stesse
 chat e impostazioni. Si installa dall'app: **Impostazioni → ＋ Aggiungi a VS Code** (VS Code o VSCodium, anche in Flatpak; da sorgente anche `python3 vscode/build_vsix.py --install`).
 Dettagli in [vscode/README.md](vscode/README.md).
@@ -230,17 +236,17 @@ Dettagli in [vscode/README.md](vscode/README.md).
   La versione precedente resta in `ollama.old`.
 
 ### Compiti impegnativi: piano e assistenti per ogni passo (📋)
-Con l'interruttore **📋 Piano** acceso, prima di rispondere a una richiesta lunga (più di qualche riga) gemma decide in un
+Con l'interruttore **📋 Piano** acceso, prima di rispondere a una richiesta lunga (più di qualche riga) il modello decide in un
 secondo se è un **compito impegnativo** (più parti da produrre, più analisi, codice con più componenti, ricerca + sintesi).
 Se sì:
 1. scrive un **piano** di 2-8 passi, ognuno con un brief dettagliato e autosufficiente (dati e vincoli tuoi riportati per intero);
 2. ogni passo lo svolge un **assistente nuovo, con il contesto pulito**: vede solo l'obiettivo, il suo brief e i risultati
    dei passi precedenti (accorciati se tanti), e ha gli stessi strumenti (Python, appunti, web, file dell'agente…);
-3. alla fine gemma riceve tutti i risultati e scrive **la risposta finale completa**.
+3. alla fine il modello riceve tutti i risultati e scrive **la risposta finale completa**.
 
 In chat il riquadro 📋 mostra i passi che avanzano (○ ✱ ✓), e ogni passo si apre per vedere istruzioni, strumenti usati e
 risultato. ■ ferma anche i passi; le domande (❓) e le conferme dell'agente funzionano anche dentro i passi.
-gemma può anche decidere da sola di fare un piano (strumento `create_plan`). Codice: `_maybe_plan` e `_plan_call` in
+Il modello può anche decidere da solo di fare un piano (strumento `create_plan`). Codice: `_maybe_plan` e `_plan_call` in
 `studiolo.py`, `planStepHtml` in `web/app.js`. Prova reale: uno studio in 4 punti sul pendolo smorzato, 3 passi, circa 4 minuti.
 
 **Testi lunghi** (report, relazione, tesina, articolo, manuale): il piano è di tipo `documento`, fino a 12 passi, e ogni
@@ -250,7 +256,7 @@ passo con `sezione=true` scrive una sezione che verrà incollata così com'è. D
   mancanti, riferimenti inesistenti, salti tra le sezioni;
 - **Correzioni e montaggio**: ogni sezione con problemi viene riscritta cambiando il meno possibile (se la versione nuova
   è molto più corta si tiene la vecchia), poi le sezioni vengono unite sotto un titolo e il documento viene mostrato
-  intero, senza farlo riscrivere a gemma (così non si accorcia).
+  intero, senza farlo riscrivere al modello (così non si accorcia).
 Codice: `_doc_review` in `studiolo.py`.
 
 ### Documenti grandi: lettura a parti e mappa (📄)
@@ -258,8 +264,8 @@ Un PDF o un file di testo che supera il 45% di `num_ctx` non va nel messaggio. V
 (`docs.py`: testo pagina per pagina, id = hash del testo) e il messaggio porta solo il riferimento (`docs`).
 - **Prima domanda**: le pagine vengono divise in parti consecutive di circa il 45% della memoria. Ogni parte la legge un
   assistente nuovo, che scrive **Contenuto** (riassunto con le pagine, per la mappa) e **Per la richiesta** (il materiale
-  utile alla domanda, con le pagine). gemma risponde con quegli appunti.
-- **Domande successive**: la mappa (i riassunti delle parti) va nel prompt di sistema e gemma ha due strumenti:
+  utile alla domanda, con le pagine). Il modello risponde con quegli appunti.
+- **Domande successive**: la mappa (i riassunti delle parti) va nel prompt di sistema e il modello ha due strumenti:
   `search_document` (pagine più pertinenti per parole chiave) e `read_document_pages` (testo completo di alcune pagine).
 - Prova reale: il manuale di hwloc, 314 pagine e circa 216.000 token, con `num_ctx` 40.960. È stato letto in 13 parti
   (25-55 s ciascuna) e la risposta è arrivata in 7 min 40 s in tutto. Le pagine citate sono giuste.
@@ -277,7 +283,7 @@ Se allo stesso messaggio vanno a parti **due o più documenti**:
 2. **Classificazione e confronto**: da tutte le schede escono le categorie (le tue, se le indichi), una **tabella di
    confronto** (metodo, dati, risultato chiave, categorie) e i **risultati principali** per categoria, segnando se i
    documenti concordano, sono in contrasto o se il risultato è di uno solo;
-3. gemma risponde con schede e visione d'insieme, citando (Autore anno, pag. N). Se chiedi un **report**, il piano di tipo
+3. il modello risponde con schede e visione d'insieme, citando (Autore anno, pag. N). Se chiedi un **report**, il piano di tipo
    documento riceve schede e confronto come materiale per ogni sezione, e alla fine c'è il controllo di coerenza.
 
 Le schede restano salvate nei documenti: alle domande dopo vanno nel prompt di sistema e `search_document` senza
@@ -298,14 +304,14 @@ La barretta in alto a destra è il contesto usato. Quando supera l'**80%**, **al
 metà di un compito, anche lungo), l'app compatta la chat:
 1. dalla fine all'indietro tiene **interi** i messaggi che stanno in circa un quarto del contesto (almeno l'ultimo scambio),
    partendo sempre da un tuo messaggio;
-2. i **primissimi** messaggi (la tua richiesta iniziale e la prima risposta) restano **sempre interi**: gemma li riceve
+2. i **primissimi** messaggi (la tua richiesta iniziale e la prima risposta) restano **sempre interi**: il modello li riceve
    alla lettera (accorciati nel mezzo solo se enormi, per esempio un file incollato);
-3. quelli in mezzo li fa riassumere da gemma in un **riassunto di lavoro strutturato** (Obiettivo, Fatti e dati,
+3. quelli in mezzo li fa riassumere dal modello in un **riassunto di lavoro strutturato** (Obiettivo, Fatti e dati,
    Decisioni, Codice e file con i frammenti essenziali alla lettera, Formule, Stato attuale, Preferenze), con i risultati
    degli strumenti accorciati; se sono troppi per una passata li fa a pezzi, aggiornando il riassunto pezzo per pezzo;
 4. alle compattazioni successive **aggiorna** il riassunto con i soli messaggi nuovi, invece di riassumere un riassunto.
 
-A gemma arriva il riassunto nel prompt di sistema + gli ultimi messaggi. Tu continui a vedere tutta la chat; la riga
+Al modello arriva il riassunto nel prompt di sistema + gli ultimi messaggi. Tu continui a vedere tutta la chat; la riga
 "📝 Conversazione compattata qui" mostra il riassunto e permette di annullare. Clic sulla barretta: compatta subito.
 Rigenerare o modificare un messaggio che sta prima del taglio annulla la compattazione. Il riassunto è salvato nella chat
 (`chat.compact`). Codice: `compactChat` in `web/app.js`, `do_compact` in `studiolo.py`.
@@ -320,8 +326,8 @@ Rigenerare o modificare un messaggio che sta prima del taglio annulla la compatt
 
 ### Voce
 - **🎙 Conversazione a mani libere**: parli, l'app capisce da sola quando hai finito (pausa di circa 0,85 s),
-  trascrive, gemma risponde e la risposta viene detta **frase per frase mentre gemma la scrive**, poi l'app torna ad
-  ascoltarti. Se parli mentre gemma parla, si ferma e ascolta te. In questa modalità gemma risponde breve e senza
+  trascrive, il modello risponde e la risposta viene detta **frase per frase mentre il modello la scrive**, poi l'app torna ad
+  ascoltarti. Se parli mentre il modello parla, si ferma e ascolta te. In questa modalità il modello risponde breve e senza
   codice o formule (a meno che tu li chieda); i blocchi di codice non vengono letti. Con le casse a volume alto meglio
   le cuffie. **■ Termina** nella barra blu.
 - **🎤 Dettatura**: clic e parli, clic di nuovo e il testo compare nella casella. Riconosce da solo italiano o inglese,
@@ -332,8 +338,8 @@ Rigenerare o modificare un messaggio che sta prima del taglio annulla la compatt
   valgono solo per espeak. Le voci mancanti si scaricano lì (circa 60 MB l'una). "▶ Ascolta" prova senza salvare.
 
 ### Memoria e chat
-- **Ricordi**: di' "ricordati che studio Ingegneria al PoliMi". Gemma lo salva e lo saprà in tutte le chat.
-- **Titoli automatici**: dopo la prima risposta gemma dà un titolo breve alla chat.
+- **Ricordi**: di' "ricordati che studio Ingegneria al PoliMi". Il modello lo salva e lo saprà in tutte le chat.
+- **Titoli automatici**: dopo la prima risposta il modello dà un titolo breve alla chat.
 - **Ricerca**: la casella "Cerca chat…" cerca nel testo di tutte le chat, non solo nei titoli.
 - Eliminare una chat la sposta nel **cestino**, quindi si può recuperare.
 - **Categorie**: "＋ Nuova categoria" in cima all'elenco. Le chat si spostano trascinandole su una categoria o con 📁
@@ -438,20 +444,20 @@ viene convertito (marked) e ripulito (DOMPurify), infine le formule vengono dise
   - `Qwen3-4B-Instruct-2507-Q4_K_M.gguf`: legge il prompt;
   - `ae.safetensors`: il VAE, che trasforma il risultato in pixel.
 - **Parametri**: 8 passi, `cfg-scale 1`, flash attention.
-- **Memoria video**: prima di generare, gemma viene scaricata dalla scheda video (`keep_alive: 0`), perché servono
-  circa 8 GB liberi sui 12 disponibili. Gemma si ricarica da sola per la risposta successiva, qualche secondo in più.
+- **Memoria video**: prima di generare, il modello della chat viene scaricato dalla scheda video (`keep_alive: 0`), perché servono
+  circa 8 GB liberi sui 12 disponibili. Il modello si ricarica da solo per la risposta successiva, qualche secondo in più.
 
 ### Voce: dettatura, Piper, conversazione
 Tutto gira nell'ambiente **micromamba `studiolo-voice`** (Python 3.12 + faster-whisper + piper-tts, circa 650 MB),
 separato dal Python di sistema. `voice.py` (nell'app) avvia `voice_worker.py` in quell'ambiente e gli parla con una
 riga JSON per messaggio; il processo resta aperto, quindi i modelli si caricano una volta sola.
 
-- **Trascrizione**: faster-whisper `large-v3-turbo`, sul processore in int8 (la scheda video è occupata da gemma).
+- **Trascrizione**: faster-whisper `large-v3-turbo`, sul processore in int8 (la scheda video è occupata dal modello).
   Il wav viene letto con numpy invece che con PyAV, che nella versione installata ha un'incompatibilità.
 - **Voce**: Piper genera l'audio a pezzi e lo manda a `pw-cat` in un unico flusso, quindi tra una frase e l'altra
   non ci sono pause. Le voci stanno in `~/.local/share/studiolo/piper/` (da huggingface rhasspy/piper-voices).
 - **Conversazione**: `pw-record` resta aperto a 16 kHz; ogni 30 ms si misura l'energia del segnale con una soglia
-  che si adatta al rumore di fondo. 0,2 s di voce aprono una frase, 0,85 s di silenzio la chiudono. Mentre gemma parla
+  che si adatta al rumore di fondo. 0,2 s di voce aprono una frase, 0,85 s di silenzio la chiudono. Mentre il modello parla
   la soglia è 2,6 volte più alta (per non interrompersi da sola con le casse) e 0,33 s di voce la interrompono.
 - Se l'ambiente non c'è, la dettatura torna al Whisper di Alpaca (`stt.py`) e la lettura a espeak-ng.
 
@@ -463,7 +469,7 @@ Per ricrearlo su un altro PC:
 Il modello Whisper si scarica da solo al primo uso (circa 1,6 GB, in `~/.cache/huggingface`); le voci dalle Impostazioni.
 
 ### Ricerca su internet
-Con l'interruttore **Internet** acceso gemma ha `web_search` e `fetch_url` (codice in `web_tools.py`).
+Con l'interruttore **Internet** acceso il modello ha `web_search` e `fetch_url` (codice in `web_tools.py`).
 La ricerca prova i motori in quest'ordine e passa al successivo se uno non risponde o non trova nulla:
 
 1. **Tavily** (o Ollama), se c'è una chiave nelle Impostazioni. Tavily dà 1000 ricerche gratuite al mese.
@@ -647,7 +653,7 @@ A cosa serve ciascuno:
 |---|---|---|
 | python3-gobject, gtk4, libadwaita, webkitgtk6.0 | la finestra | l'app non parte |
 | poppler-utils | leggere i PDF | i PDF non si allegano |
-| bubblewrap | Python di gemma, in isolamento | gemma non può eseguire codice |
+| bubblewrap | Python del modello, in isolamento | il modello non può eseguire codice |
 | espeak-ng | 🔊 Leggi | niente lettura ad alta voce |
 | micromamba + ambiente studiolo-voice | voce naturale, conversazione, dettatura senza Alpaca | vedi "Voce" nella parte 3 |
 | tesseract + lingua ita | PDF scansionati | usa le immagini delle pagine al posto del testo |
@@ -685,12 +691,12 @@ Immagini diventa grigio, oppure la generazione dà un errore.
 |---|---|
 | "Motore non raggiungibile" in basso a sinistra | guarda `data/ollama.log`; controlla che Alpaca sia installato |
 | Le risposte sono lente o il PC rallenta | il modello non sta tutto nella scheda video: usa gemma4:12b, o riduci il Contesto |
-| Gemma dice di aver generato un'immagine ma non si vede | corretto l'8 dicembre 2026 (vedi §3, "Come funzionano gli strumenti"); se ricapita, chiedi "generala davvero" |
+| Il modello dice di aver generato un'immagine ma non si vede | corretto l'8 dicembre 2026 (vedi §3, "Come funzionano gli strumenti"); se ricapita, chiedi "generala davvero" |
 | La ricerca su internet dice "verifica anti-robot" | DuckDuckGo limita chi fa molte ricerche ravvicinate: aspetta qualche minuto e riprova, oppure metti una chiave Tavily nelle Impostazioni |
 | La generazione di immagini dà errore di memoria | chiudi altri programmi che usano la GPU (giochi, Blender) e riprova |
 | Un modello nuovo non compare | scaricalo in Alpaca, poi torna su Studiolo: la lista si aggiorna |
 | La dettatura non parte | serve il microfono attivo in PipeWire, e il modello Whisper in `~/.var/app/com.jeffser.Alpaca/data/whisper/` |
-| Gemma non trova nei miei appunti | controlla le cartelle nelle Impostazioni e premi "Aggiorna indice"; prova parole chiave diverse |
+| Il modello non trova nei miei appunti | controlla le cartelle nelle Impostazioni e premi "Aggiorna indice"; prova parole chiave diverse |
 | Super+A non apre l'app, o mostra il logo vecchio, dopo averla spostata | ricopia il `.desktop` (vedi §4), poi `sudo update-desktop-database /usr/share/applications` ed esci e rientra nella sessione. GNOME Shell tiene in memoria il vecchio lanciatore e la vecchia icona finché non rientri |
 
 ## Licenza
