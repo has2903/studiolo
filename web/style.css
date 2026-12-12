@@ -1036,3 +1036,5 @@ mark.set-hit { background: color-mix(in srgb, var(--accent) 35%, transparent); c
   .set-head { flex-wrap: wrap; }
   #s-search { width: 100%; }
 }
+.share-btns { display: inline-flex; align-items: center; gap: var(--s2); flex-shrink: 0; }
+dialog .share-btns label.row-check { flex-direction: row; align-items: center; gap: 6px; margin: 0 var(--s2) 0 0; font-weight: 400; white-space: nowrap; }
