@@ -627,4 +627,9 @@
   "aperto in anteprima; qui le righe": "open as a preview; here lines",
   "del file": "of the file",
   "tutto": "whole file",
+  "sullo schermo le righe": "lines on screen",
+  "; qui le righe": "; here lines",
+  "qui le righe": "here lines",
+  "righe in tutto": "lines in total",
+  "Per altre parti del file usa read_open_file.": "For other parts of the file use read_open_file.",
 };

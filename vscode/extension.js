@@ -309,12 +309,23 @@ async function onTabs() {
   output.appendLine(`scheda attiva: «${tab.label}» ${tab.input ? (tab.input.viewType || tab.input.constructor.name) : "?"} → ${uri ? uri.fsPath : "nessun file"}`);
   if (uri && uri.scheme === "file") { lastShown = uri; pushEditor(); }
 }
+function windowInfo(doc, center) {
+  // MAX_LINES righe centrate su center (riga da 0), dentro il file
+  const n = doc.lineCount;
+  let a = Math.max(0, center - MAX_LINES / 2);
+  const b = Math.min(n - 1, a + MAX_LINES - 1);
+  a = Math.max(0, b - MAX_LINES + 1);
+  return rangeInfo(doc, new vscode.Position(a, 0), new vscode.Position(b, doc.lineAt(b).text.length));
+}
 async function fileInfo(uri) {
   try {
     const doc = await vscode.workspace.openTextDocument(uri);
-    const last = Math.max(0, Math.min(doc.lineCount, MAX_LINES) - 1);
+    // un'anteprima non dice dove sei: se il sorgente è aperto in un editor visibile (scorrono insieme) si usa quello
+    const src = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri.toString());
+    const v = src && src.visibleRanges && src.visibleRanges[0];
+    const center = v ? Math.floor((v.start.line + src.visibleRanges[src.visibleRanges.length - 1].end.line) / 2) : MAX_LINES / 2;
     return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: doc.languageId === "plaintext" ? "" : doc.languageId,
-             preview: true, whole: doc.lineCount <= MAX_LINES, vis: rangeInfo(doc, new vscode.Position(0, 0), new vscode.Position(last, doc.lineAt(last).text.length)) };
+             preview: true, total: doc.lineCount, whole: doc.lineCount <= MAX_LINES, vis: windowInfo(doc, center) };
   } catch {
     return { path: uri.fsPath, rel: vscode.workspace.asRelativePath(uri, false), lang: "" };   // non è testo: solo il nome
   }
@@ -343,11 +354,15 @@ async function editorInfo() {
   const doc = ed.document;
   const info = { path: doc.uri.scheme === "file" ? doc.uri.fsPath : doc.uri.path,
                  rel: vscode.workspace.asRelativePath(doc.uri, false), lang: doc.languageId === "plaintext" ? "" : doc.languageId };
+  info.total = doc.lineCount;
   const sel = ed.selection;
   if (sel && !sel.isEmpty) info.sel = rangeInfo(doc, sel.start, sel.end);
   else if (ed.visibleRanges && ed.visibleRanges.length) {
+    // le righe sullo schermo e, attorno, ±150 righe (gemma legge il resto con read_open_file se serve)
     const v = ed.visibleRanges;
-    info.vis = rangeInfo(doc, v[0].start, v[v.length - 1].end);
+    const a = v[0].start.line, b = v[v.length - 1].end.line;
+    info.view = { a: a + 1, b: b + 1 };
+    info.vis = windowInfo(doc, Math.floor((a + b) / 2));
   }
   return info;
 }

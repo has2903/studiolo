@@ -72,3 +72,14 @@ window.studioloEditor({ path: "/p/learn/01_se2.md", rel: "learn/01_se2.md", lang
 ok(ideText(ide.info).includes("anteprima") && ideText(ide.info).includes("# Teoria"), "anteprima Markdown: gemma riceve il file");
 window.studioloEditor(null);
 window.STUDIOLO_VSCODE = false;
+window.STUDIOLO_VSCODE = true;
+window.studioloEditor({ path: "/p/big.py", rel: "big.py", lang: "python", total: 1000, view: { a: 500, b: 540 }, vis: { a: 370, b: 669, text: "x = 1" } });
+ok($("#ide-chip").textContent === "⧉ big.py:500-540", "⧉ con le righe sullo schermo");
+ok(/sullo schermo le righe 500-540; qui le righe 370-669, 1000 righe in tutto/.test(ideText(ide.info)) && ideText(ide.info).includes("read_open_file"), "gemma sa dov'è e che può leggere il resto");
+state.streaming = false; newChat(); sent = []; hook();
+$("#input").value = "spiega"; sendMessage();
+const pl = sent.find((x) => x.op === "chat");
+ok(pl.tools.includes("open_file") && pl.open_file === "/p/big.py", "read_open_file disponibile anche senza agente");
+fromBackend({ kind: "done", rid: pl.rid, stats: {} }); await wait(20); state.streaming = false;
+window.studioloEditor(null);
+window.STUDIOLO_VSCODE = false;

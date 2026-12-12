@@ -753,6 +753,9 @@ function startAssistant() {
   const users = chat.messages.slice(0, index).filter((x) => x.role === "user");
   const docs = users.flatMap((u) => (u.docs || []).map((d) => ({ ...d, fresh: u === users.at(-1) })));
   if (docs.length) payload.docs = docs.filter((d, k) => docs.findLastIndex((x) => x.id === d.id) === k);
+  // VS Code: il file aperto si può leggere tutto con read_open_file (nella domanda ce n'è solo una parte)
+  const lastIde = users.at(-1)?.ide;
+  if (lastIde?.path) { tools.push("open_file"); payload.open_file = lastIde.path; }
   if (agentOn()) {
     tools.push("files");
     payload.workdir = chat.workdir;
@@ -3594,6 +3597,7 @@ const ideName = (i) => (i.rel || i.path || "").split("/").pop();
 function ideLabel(i) {
   const r = i.sel || i.vis;
   if (!i.sel && i.whole) return ideName(i) + " · " + tr("tutto");   // anteprima: il file intero
+  if (!i.sel && i.view) return ideName(i) + `:${i.view.a}-${i.view.b}`;   // le righe sullo schermo
   return ideName(i) + (r ? (r.a === r.b ? `:${r.a}` : `:${r.a}-${r.b}`) : "");
 }
 function ideContext() {
@@ -3604,8 +3608,10 @@ function ideContext() {
 function ideText(i) {
   const r = i.sel || i.vis;
   const where = i.sel ? L`righe ${r.a}-${r.b} selezionate` : r && i.preview ? L`aperto in anteprima; qui le righe ${r.a}-${r.b} del file`
-    : r ? L`righe ${r.a}-${r.b} visibili sullo schermo` : "";
-  const head = L`[Nell'editor (VS Code) l'utente ha aperto il file ${i.path}` + (where ? ` (${where})` : "") + "]";
+    : r && i.view ? L`sullo schermo le righe ${i.view.a}-${i.view.b}; qui le righe ${r.a}-${r.b}` : r ? L`qui le righe ${r.a}-${r.b}` : "";
+  const total = i.total ? L`, ${i.total} righe in tutto` : "";
+  const more = i.total && r && (r.a > 1 || r.b < i.total) ? " " + tr("Per altre parti del file usa read_open_file.") : "";
+  const head = L`[Nell'editor (VS Code) l'utente ha aperto il file ${i.path}` + (where ? ` (${where}${total})` : "") + "]" + more;
   const body = r?.text ? `\n\`\`\`${i.lang || ""}\n${r.text}\n\`\`\`` : "";
   return head + body + "\n" + tr("[Domanda dell'utente:]") + "\n";
 }

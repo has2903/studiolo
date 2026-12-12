@@ -1561,6 +1561,11 @@ class Studio:
         if tools is True:
             tools = ["python"]
         st = {"resp": None, "stop": False, "rounds": self.MAX_TOOL_ROUNDS}
+        open_file = str(msg.get("open_file") or "")
+        if "open_file" in tools and open_file and Path(open_file).is_file():
+            # VS Code: il file aperto nell'editor si può leggere tutto (solo quello, solo lettura), anche senza agente
+            st["open_file"] = open_file
+            body.setdefault("tools", []).append(self.OPEN_FILE_TOOL)
         if "files" in tools:
             # modalità agente: strumenti sui file della cartella di lavoro, e più passaggi a disposizione
             wd = str(msg.get("workdir") or "")
@@ -1765,6 +1770,8 @@ class Studio:
             return self._ask_call(rid, args, st)
         if name in ("web_search", "fetch_url"):
             return self._web_call(rid, name, args)
+        if name == "read_open_file":
+            return self._open_file_call(rid, args, st)
         if name in agent_tools.NAMES:
             return self._agent_call(rid, name, args, st)
         if name != "run_python" and name in self.mcp.tools:
@@ -2908,6 +2915,31 @@ Al massimo circa {words} parole."""
             finally:
                 self.streams.pop(rid, None)
         threading.Thread(target=work, daemon=True).start()
+
+    # ---------- VS Code: il file aperto nell'editor ----------
+    OPEN_FILE_TOOL = {"type": "function", "function": {
+        "name": "read_open_file",
+        "description": ("Legge il file che l'utente ha aperto nell'editor (VS Code), con i numeri di riga. Nel messaggio "
+                        "ne vedi solo una parte: usalo quando ti servono righe prima o dopo, o il file intero."),
+        "parameters": {"type": "object", "properties": {
+            "start_line": {"type": "integer", "description": "Prima riga (da 1), facoltativa"},
+            "end_line": {"type": "integer", "description": "Ultima riga, facoltativa"},
+        }}}}
+
+    def _open_file_call(self, rid, args, st):
+        f = st.get("open_file")
+        if not f:
+            return {"role": "tool", "tool_name": "read_open_file", "content": "Nessun file aperto nell'editor."}
+        p = Path(f)
+        a, b = args.get("start_line"), args.get("end_line")
+        self.send("tool_start", rid=rid, tool="fs", fs="read_file", code=p.name + (f" {a or 1}-{b or ''}" if a or b else ""))
+        try:
+            out = agent_tools.read_file(p.parent, p.name, a, b)
+        except Exception as e:
+            self.send("tool_end", rid=rid, code=1, error=str(e))
+            return {"role": "tool", "tool_name": "read_open_file", "content": f"Errore: {e}"}
+        self.send("tool_end", rid=rid, code=0, output=out[:6000])
+        return {"role": "tool", "tool_name": "read_open_file", "content": out}
 
     # ---------- modalità agente: file della cartella di lavoro ----------
     def _agent_call(self, rid, name, args, st):
