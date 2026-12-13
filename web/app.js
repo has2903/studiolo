@@ -3302,7 +3302,20 @@ $("#mem-add").addEventListener("click", () => {
   const v = $("#mem-input").value.trim();
   if (v) { send("add_memory", { text: v }); $("#mem-input").value = ""; }
 });
-$("#toggle-sidebar").addEventListener("click", () => document.body.classList.toggle("no-sidebar"));
+/* finestra stretta (come in Claude): l'elenco delle chat sparisce da solo e ☰ lo apre sopra la chat; si richiude
+   scegliendo una chat o cliccando fuori. Finestra larga: ☰ lo mostra o nasconde come prima */
+const NARROW = matchMedia("(max-width: 760px)");
+$("#toggle-sidebar").addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (NARROW.matches) document.body.classList.toggle("side-open");
+  else document.body.classList.toggle("no-sidebar");
+});
+NARROW.addEventListener("change", () => document.body.classList.remove("side-open"));
+document.addEventListener("click", (e) => {
+  if (!document.body.classList.contains("side-open") || !NARROW.matches) return;
+  const side = $("#sidebar");
+  if (!side.contains(e.target) || e.target.closest(".chat-item, #new-chat, #open-settings, #open-guide")) document.body.classList.remove("side-open");
+});
 $("#model-select").addEventListener("change", (e) => {
   if (e.target.value === "__models") { e.target.value = state.chat?.model || state.settings.model; openModels(); return; }
   if (state.chat) state.chat.model = e.target.value;
