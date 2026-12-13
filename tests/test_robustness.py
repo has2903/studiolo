@@ -342,5 +342,30 @@ class BrokenToolCall(unittest.TestCase):
         self.assertIn("qualcos'altro", done.get("error", ""))
 
 
+class AgentRechecks(unittest.TestCase):
+    def run_script(self, script):
+        class M(FakeModel):
+            def stream(self, h, rid, body, st):
+                self.seen = getattr(self, "seen", []) + [body["messages"][-1].get("content", "")]
+                names = script.pop(0) if script else []
+                calls = [{"function": {"name": n, "arguments": {"path": "a.py", "command": "python3 t.py"}}} for n in names]
+                h.send("delta", rid=rid, content="fatto" if not calls else "", thinking="")
+                return ("fatto" if not calls else ""), calls, {}
+        m = M()
+        h, ev, _ = make(model=m)
+        h._tool_call = lambda rid, call, st, body: {"role": "tool", "tool_name": call["function"]["name"], "content": "ok"}
+        run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("sistema il codice")]})
+        return m.seen
+
+    def test_edit_after_last_run_gets_a_recheck(self):
+        seen = self.run_script([["run_command"], ["edit_file"], [], ["run_command"], []])
+        self.assertTrue(any("riesegui gli stessi test" in x for x in seen))
+        self.assertEqual(sum("riesegui gli stessi test" in x for x in seen), 1)
+
+    def test_no_recheck_when_tests_ran_last(self):
+        seen = self.run_script([["edit_file"], ["run_command"], []])
+        self.assertFalse(any("riesegui gli stessi test" in x for x in seen))
+
+
 if __name__ == "__main__":
     unittest.main()

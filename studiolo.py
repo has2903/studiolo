@@ -2019,7 +2019,8 @@ class Studio:
         used_tools = nudged = faked = False
         seen = {}
         after_tool = bool(body["messages"]) and body["messages"][-1].get("role") == "tool"   # es. documenti già letti
-        bad_calls = 0
+        bad_calls = recheck = 0
+        ran_cmd = edited_after = False
         for _ in range(rounds):
             try:
                 content, calls, stats = self._stream_once(rid, body, st)
@@ -2047,9 +2048,25 @@ class Studio:
                     faked = True
                     self._tool_call(rid, fake, st, body)
                     break
+            if not calls and not st["stop"] and ran_cmd and edited_after and recheck < 2:
+                # agente: ha cambiato i file dopo l'ultima prova e sta per dire che funziona: prima si riprova
+                recheck += 1
+                edited_after = False
+                body["messages"].append({"role": "assistant", "content": content})
+                body["messages"].append({"role": "user", "content": (
+                    "(Hai modificato dei file dopo l'ultimo comando che hai eseguito. Prima di concludere riesegui gli "
+                    "stessi test o comandi con run_command e controlla il risultato; se qualcosa non va, correggi. "
+                    "Nella risposta finale riporta il risultato vero dell'ultima esecuzione.)")})
+                continue
             if st["stop"] or not calls:
                 break
             used_tools = True
+            for call in calls:
+                name = call.get("function", {}).get("name", "")
+                if name == "run_command":
+                    ran_cmd, edited_after = True, False
+                elif name in ("write_file", "edit_file"):
+                    edited_after = True
             body["messages"].append({"role": "assistant", "content": content, "tool_calls": calls})
             for call in calls:
                 if st["stop"]:
