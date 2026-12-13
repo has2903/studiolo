@@ -11,7 +11,9 @@ import os
 import shutil
 import subprocess
 import sys
+import re as _re
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -107,8 +109,124 @@ def pull(engine_url, name, on_progress, should_stop):
                 continue
             d = json.loads(line)
             if d.get("error"):
+                if name.startswith("hf.co/") and "sharded" in d["error"].lower():
+                    # Hugging Face non dà a Ollama i GGUF divisi in più file: li scarichiamo noi e li importiamo
+                    return pull_hf_split(engine_url, name, on_progress, should_stop)
                 raise RuntimeError(d["error"])
             on_progress(d.get("status", ""), d.get("completed") or 0, d.get("total") or 0)
+    return True
+
+
+SPLIT_RE = _re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", _re.I)
+HF = "https://huggingface.co"
+HF_IMPORT = APP_HOME / "hf-import"           # pezzi scaricati a metà (si riprende da qui)
+
+
+def _quant_of(filename):
+    stem = _re.sub(r"-\d{5}-of-\d{5}$", "", filename[:-5])
+    m = None
+    for m in QUANT_RE.finditer(stem):
+        pass
+    return m.group(1).upper() if m else ""
+
+
+def hf_split_files(repo, quant):
+    """I pezzi (nome, dimensione, sha256) di una quantizzazione divisa, più il proiettore per le immagini se c'è."""
+    files = _get(f"{HF}/api/models/{repo}/tree/main?recursive=1", timeout=15)
+    parts, proj = [], []
+    for f in files:
+        p = f.get("path", "")
+        base = p.rsplit("/", 1)[-1]
+        oid = (f.get("lfs") or {}).get("oid")
+        if f.get("type") != "file" or not base.lower().endswith(".gguf") or not oid:
+            continue
+        item = {"path": p, "name": base, "size": f.get("size", 0), "digest": "sha256:" + oid}
+        if "mmproj" in base.lower():
+            proj.append(item)
+        elif SPLIT_RE.search(base) and _quant_of(base) == quant.upper() and not base.lower().startswith(("mtp-", "imatrix")):
+            parts.append(item)
+    if not parts:
+        raise RuntimeError(f"nessun file {quant} diviso in pezzi trovato in {repo}")
+    parts.sort(key=lambda x: x["name"])
+    want = int(SPLIT_RE.search(parts[0]["name"]).group(2))
+    if len(parts) != want:
+        raise RuntimeError(f"{repo}: trovati {len(parts)} pezzi di {quant} su {want}")
+    if proj:
+        # per le immagini basta un proiettore: F16 se c'è, altrimenti il più piccolo
+        pref = [x for x in proj if "f16" in x["name"].lower() and "bf16" not in x["name"].lower()]
+        parts.append(pref[0] if pref else min(proj, key=lambda x: x["size"]))
+    return parts
+
+
+def _blob_exists(engine_url, digest):
+    try:
+        req = urllib.request.Request(engine_url(f"/api/blobs/{digest}"), method="HEAD")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status == 200
+    except urllib.error.HTTPError:
+        return False
+
+
+def pull_hf_split(engine_url, name, on_progress, should_stop):
+    """Scarica da Hugging Face un GGUF diviso in pezzi e lo importa in Ollama col nome hf.co/utente/repo:QUANT.
+
+    I pezzi vanno in APP_HOME/hf-import (si riprende da dove si era arrivati se il download si interrompe),
+    vengono caricati nel motore come blob e poi cancellati; alla fine /api/create unisce tutto in un modello."""
+    repo, _, quant = name[len("hf.co/"):].partition(":")
+    if not quant:
+        raise RuntimeError("indica la quantizzazione, es. hf.co/utente/repo:Q4_K_M")
+    parts = hf_split_files(repo, quant)
+    total = sum(p["size"] for p in parts)
+    done = 0
+    HF_IMPORT.mkdir(parents=True, exist_ok=True)
+    for p in parts:
+        if _blob_exists(engine_url, p["digest"]):
+            done += p["size"]
+            on_progress(f"pulling {p['digest'][7:19]}", done, total)
+            continue
+        tmp = HF_IMPORT / (p["digest"][7:] + ".part")
+        have = tmp.stat().st_size if tmp.exists() else 0
+        if have < p["size"]:
+            req = urllib.request.Request(f"{HF}/{repo}/resolve/main/{p['path']}",
+                                         headers={"User-Agent": UA, **({"Range": f"bytes={have}-"} if have else {})})
+            with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "ab" if have and r.status == 206 else "wb") as out:
+                if r.status != 206:
+                    have = 0
+                while True:
+                    if should_stop():
+                        return False
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    have += len(chunk)
+                    on_progress(f"pulling {p['digest'][7:19]}", done + have, total)
+        if tmp.stat().st_size != p["size"]:
+            raise RuntimeError(f"download incompleto: {p['name']}")
+        on_progress(f"importing {p['name']}", done + p["size"], total)
+        with open(tmp, "rb") as f:
+            # il motore ricalcola lo sha256: se il file è rovinato rifiuta il blob
+            req = urllib.request.Request(engine_url(f"/api/blobs/{p['digest']}"), data=f, method="POST",
+                                         headers={"Content-Length": str(p["size"]),
+                                                  "Content-Type": "application/octet-stream"})
+            try:
+                urllib.request.urlopen(req, timeout=3600).close()
+            except urllib.error.HTTPError as e:
+                tmp.unlink(missing_ok=True)
+                raise RuntimeError(f"il motore ha rifiutato {p['name']}: {e.read().decode(errors='replace')[:200]}")
+        tmp.unlink(missing_ok=True)
+        done += p["size"]
+    on_progress("writing manifest", total, total)
+    req = urllib.request.Request(engine_url("/api/create"), headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"model": name, "stream": True,
+                                                  "files": {p["name"]: p["digest"] for p in parts}}).encode())
+    with urllib.request.urlopen(req, timeout=3600) as r:
+        for line in r:
+            if line.strip():
+                d = json.loads(line)
+                if d.get("error"):
+                    raise RuntimeError(d["error"])
+                on_progress(d.get("status", ""), total, total)
     return True
 
 

@@ -108,7 +108,7 @@ mention each name, so answers like "which hardware appears in more than one pape
 - Deep research: 4–6 searches, up to 10 pages read in parallel, a second pass on gaps, a cited report.
 - Voice: hands-free conversation (Whisper large-v3-turbo + Piper, spoken sentence by sentence while the model
   writes), dictation, read aloud.
-- Model manager: search Ollama and Hugging Face GGUF models, with a fit-in-VRAM indicator for each size.
+- Model manager: search Ollama and Hugging Face GGUF models, with a fit-in-VRAM indicator for each size. Split (multi-file) GGUFs, which Ollama refuses, are downloaded with resume and imported automatically.
 - Chats with full-text search, categories and a trash; PDF export.
 
 ## Inside VS Code

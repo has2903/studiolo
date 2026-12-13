@@ -165,7 +165,8 @@ In the model menu, **⚙ Manage models…**: see the installed models (size, whi
 delete them, free the GPU memory. **Find and download** searches all open models, the Ollama library
 and **Hugging Face** (GGUF): open a result to see its versions with size and memory needed. 🟢 fits entirely in the
 GPU, 🟡 partly on the CPU (slower), 🔴 too large. The **recommended** version is the best one that
-fits your GPU; **Download** with one click, with a progress bar. **Make independent of Alpaca** copies the engine and moves the models into the app's folder:
+fits your GPU; **Download** with one click, with a progress bar. Hugging Face models split into several files
+(which Ollama alone cannot download) are fetched piece by piece and imported automatically. **Make independent of Alpaca** copies the engine and moves the models into the app's folder:
 then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollama from GitHub.
 
 **Other engines:** if you already use **LM Studio**, **llama.cpp server**, **Jan** or **vLLM**, pick it in

@@ -227,7 +227,8 @@ Dettagli in [vscode/README.md](vscode/README.md).
   Ogni risultato mostra cosa sa fare (immagini, strumenti, ragionamento) e le taglie; aperto, elenca le versioni
   con peso, memoria necessaria e contesto, e il semaforo: 🟢 sta tutto nella scheda video, 🟡 in parte nella RAM
   (più lento; per i modelli "a esperti" come 30b-a3b resta abbastanza veloce), 🔴 troppo grande. È evidenziata la
-  versione migliore che sta nella scheda. I modelli Hugging Face si scaricano come `hf.co/utente/modello:Q4_K_M`.
+  versione migliore che sta nella scheda. I modelli Hugging Face si scaricano come `hf.co/utente/modello:Q4_K_M`;
+  quelli divisi in più file (che Ollama rifiuta) li scarica Studiolo pezzo per pezzo, riprendendo se si interrompe, e li importa nel motore.
   Sotto, "Consigliati e nome esatto" per scrivere un nome a mano. Avanzamento e ■ per fermare; **Elimina** chiede conferma.
 - **Rendi indipendente da Alpaca**: copia il motore in `~/.local/share/studiolo/ollama` e sposta i modelli in
   `~/.local/share/studiolo/models`, lasciando un collegamento al vecchio posto (Alpaca continua a vederli).
