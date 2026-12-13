@@ -266,7 +266,7 @@ Install it with one click: **⚙ Settings → App and data → Studiolo in VS Co
 - No list of every chat: **🕘** at the top shows the chats of the open folder (tick the box for the others), **＋** starts a new one. After restarting VS Code the tabs come back on their chat.
 - **The model sees the open file**, like Claude Code: under the message box **⧉ file:lines** shows what it sees (the selection, or the lines on screen). Click it to leave it out of the question. Right-click the code → *Chiedi a Studiolo della selezione* copies it into the box.
 - The **dot** next to the model: green = in memory, hollow = loads at the first question, red = engine off. **Click it** to start or stop the engine and to load or remove the model: loaded by hand it stays in memory until you remove it. Guide, export and settings are in **⋯** at the top right.
-- In a narrow tab the switches live in **🧰** at the top; screen, PDF, research and voice conversation in **⋯** under the box.
+- In a narrow tab the switches live in **🧰** at the top; screen, PDF, research and voice conversation in **＋** under the box.
 - New chats start on the **folder open in VS Code**: turn on 🤖 Agent and the model works on the project files (with your confirmation).
 - Text files you open from Studiolo open in the editor. Only PDF export has to be done from the app.`, ex: [] },
 
