@@ -2466,16 +2466,21 @@ function ask(text, { ok = "OK", danger = false, input = null, cancel = null } = 
       if (b) done(b.dataset.ap === "ok" ? val() : (inp ? null : false));
     });
     // dentro una finestra modale aperta (Dati, Modelli…), altrimenti resterebbe dietro e non si potrebbe cliccare
-    ([...document.querySelectorAll("dialog[open]")].pop() || document.body).appendChild(pop);
+    const host = [...document.querySelectorAll("dialog[open]")].pop();
+    (host || document.body).appendChild(pop);
+    // dentro una finestra il riquadro viene tagliato ai suoi bordi: deve starci dentro tutto
+    const b = host ? host.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth };
+    if (host) pop.style.maxWidth = Math.max(160, b.width - 16) + "px";
     let a = askAnchor && document.body.contains(askAnchor) && askAnchor.getBoundingClientRect();
     if (a && !a.width && askAnchor.parentElement) a = askAnchor.parentElement.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight;
-    let x = innerWidth / 2 - w / 2, y = innerHeight / 3 - h / 2;
+    let x = (b.left + b.right) / 2 - w / 2, y = b.top + (b.bottom - b.top) / 3 - h / 2;
     if (a && a.width) {
-      x = Math.min(Math.max(8, a.left + a.width / 2 - w / 2), innerWidth - w - 8);
-      y = a.bottom + 6 + h > innerHeight - 8 ? a.top - h - 6 : a.bottom + 6;
-      y = Math.max(8, y);
+      x = a.left + a.width / 2 - w / 2;
+      y = a.bottom + 6 + h > b.bottom - 8 ? a.top - h - 6 : a.bottom + 6;
     }
+    x = Math.min(Math.max(b.left + 8, x), b.right - w - 8);
+    y = Math.min(Math.max(b.top + 8, y), b.bottom - h - 8);
     pop.style.left = x + "px"; pop.style.top = y + "px";
     setTimeout(() => { document.addEventListener("pointerdown", outside, true); document.addEventListener("keydown", key, true); (inp || $("[data-ap=ok]", pop)).focus(); inp?.select(); }, 0);
   });
