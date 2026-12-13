@@ -166,6 +166,7 @@ def _cc_cmd(compiler, std, f):
 
 # testi mostrati nell'interfaccia quando la lingua è l'inglese (le chiavi sono i testi italiani, con {segnaposto})
 UI_EN = {
+    "Riprendo il download di {name}": "Resuming the download of {name}",
     "Tolgo l'estensione da VS Code…": "Removing the VS Code extension…",
     "Fermo il motore…": "Stopping the engine…",
     "Cancello…": "Deleting…",
@@ -633,6 +634,7 @@ class Studio:
             self.send("engine", ok=ok, text=self._engine_text(text), backend=self.settings.get("backend", "ollama"))
             if ok:
                 self.do_models({})
+                self._resume_pulls()
         threading.Thread(target=work, daemon=True).start()
         self.send("notes_status", text=self.notes.status, building=False)
         if self.settings.get("notes_folders"):
@@ -721,6 +723,7 @@ class Studio:
         if not name or name in self.pulls:
             return
         self.pulls[name] = {"stop": False}
+        self._pending_pull(name, True)
 
         def work():
             last = [0.0]
@@ -735,10 +738,32 @@ class Studio:
                 self.send("model_pull", name=name, finished=True, ok=ok, status="scaricato" if ok else "annullato")
             except Exception as e:
                 self.send("model_pull", name=name, finished=True, ok=False, status=f"errore: {e}")
+            if self._closing:
+                return      # l'app si sta chiudendo: il download resta in sospeso e riparte al prossimo avvio
+            self._pending_pull(name, False)
             self.pulls.pop(name, None)
             self.do_models({})
             self.do_models_info({})
         threading.Thread(target=work, daemon=True).start()
+
+    _closing = False
+
+    def _pending_pull(self, name, on):
+        """Download non finiti (app chiusa a metà): il motore tiene i pezzi già scaricati, al prossimo avvio si riprende."""
+        cur = [n for n in self.settings.get("pending_pulls") or [] if n != name]
+        if on:
+            cur.append(name)
+        if cur != (self.settings.get("pending_pulls") or []):
+            self.settings["pending_pulls"] = cur
+            save_json(SETTINGS_FILE, self.settings)
+
+    def _resume_pulls(self):
+        if self.backend.openai:
+            return
+        for name in list(self.settings.get("pending_pulls") or []):
+            if name not in self.pulls:
+                self.send("toast", text=self.ui("Riprendo il download di {name}", name=name))
+                self.do_model_pull({"name": name})
 
     def do_model_pull_stop(self, msg):
         if msg.get("name") in self.pulls:
@@ -1034,7 +1059,9 @@ class Studio:
     def do_save_settings(self, msg):
         keys = ("backend", "openai_url", "openai_key")
         before = [self.settings.get(k) for k in keys]
-        self.settings.update(msg.get("settings", {}))
+        new = dict(msg.get("settings", {}))
+        new.pop("pending_pulls", None)      # lo tiene solo il programma: la pagina ne ha una copia vecchia
+        self.settings.update(new)
         save_json(SETTINGS_FILE, self.settings)
         if [self.settings.get(k) for k in keys] != before:      # motore cambiato: ci si ricollega e si rileggono i modelli
             def work():
@@ -3933,6 +3960,7 @@ Al massimo circa {words} parole."""
 
     # ---------- chiusura ----------
     def shutdown(self, *_):
+        self._closing = True
         for st in list(self.streams.values()):
             st["stop"] = True
         for p in list(self.runs.values()):
