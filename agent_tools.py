@@ -282,6 +282,8 @@ def diff_text(before, after, name):
 
 def plan_write(root, path, content):
     """Prepara una scrittura senza farla: (percorso assoluto, contenuto prima o None, contenuto dopo)."""
+    if not str(path or "").strip():
+        raise AgentError("Manca il nome del file (path): richiama lo strumento con path e content.")
     p = resolve(root, path)
     if p.is_dir():
         raise AgentError(f"'{path}' è una cartella.")
