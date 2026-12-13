@@ -1061,3 +1061,7 @@ body:not(.vscode) .composer-bar #model-select { min-width: 44px; }
   body.side-open #sidebar { display: flex; position: fixed; top: 0; left: 0; bottom: 0; z-index: 70; width: 268px;
     box-shadow: var(--shadow); }
 }
+.plus-head { font-size: 12px; color: var(--muted); padding: 8px 8px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+.plus-pop .switch.plus-switch { border-color: transparent; background: transparent; justify-content: flex-start; height: 32px; padding: 0 8px; }
+.plus-pop .switch.plus-switch .ico, .plus-pop .switch.plus-switch .lbl { display: inline !important; }
+.plus-pop .switch.plus-switch:hover { background: var(--raised); }

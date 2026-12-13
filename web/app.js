@@ -4016,7 +4016,8 @@ function compactVSCode() {
   const pop = document.createElement("div");
   pop.className = "vsc-pop vsc-tools-pop";
   pop.hidden = true;
-  for (const sw of [...document.querySelectorAll("header label.switch")]) pop.appendChild(sw);
+  for (const sw of [...document.querySelectorAll("header label.switch, .plus-pop label.switch")]) { sw.classList.remove("plus-switch"); pop.appendChild(sw); }
+  document.querySelector(".plus-head")?.remove();
   document.body.appendChild(pop);
   $("#mode-select").after(tb);
   const count = () => { $("#vsc-tools .n").textContent = pop.querySelectorAll("input:checked").length; };
@@ -4058,6 +4059,15 @@ function composerPlus() {
     row.appendChild(lbl);
     row.addEventListener("click", (e) => { if (e.target !== b) b.click(); pop.hidden = true; });
     pop.appendChild(row);
+  }
+  if (document.querySelector("header label.switch")) {
+    // nell'app anche gli interruttori degli strumenti stanno qui (in VS Code restano nel menu 🧰)
+    const head = document.createElement("div");
+    head.className = "plus-head";
+    head.textContent = tr("Strumenti che il modello può usare");
+    pop.appendChild(head);
+    for (const sw of [...document.querySelectorAll("header label.switch")]) { sw.classList.add("plus-switch"); pop.appendChild(sw); }
+    pop.addEventListener("click", (e) => { if (e.target.closest("label.switch")) e.stopPropagation(); });   // resta aperto per accenderne più d'uno
   }
   document.body.appendChild(pop);
   const mark = () => plus.classList.toggle("on", !!pop.querySelector("button.on"));
@@ -4193,7 +4203,6 @@ function vscMenu() {
   });
   document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
 }
-composerPlus();
 if (window.STUDIOLO_VSCODE) {
   setupVSCode(); compactVSCode(); renderIde(); vscMenu(); setupModelDot();
 } else {
@@ -4202,5 +4211,6 @@ if (window.STUDIOLO_VSCODE) {
   $("#engine-status").title = tr("Clic: avvia o ferma il motore, carica o togli il modello");
   $("#engine-status").addEventListener("click", toggleEnginePop);
 }
+composerPlus();   // dopo compactVSCode: in VS Code gli interruttori sono già nel menu 🧰
 
 send("init");
