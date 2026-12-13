@@ -1041,3 +1041,13 @@ mark.set-hit { background: color-mix(in srgb, var(--accent) 35%, transparent); c
 }
 .share-btns { display: inline-flex; align-items: center; gap: var(--s2); flex-shrink: 0; }
 dialog .share-btns label.row-check { flex-direction: row; align-items: center; gap: 6px; margin: 0 var(--s2) 0 0; font-weight: 400; white-space: nowrap; }
+
+/* app con la colonna della chat stretta: se pulsanti, Ragiona e modello non stanno in una riga, modello e invio vanno
+   a capo (prima si accavallavano e il nome del modello spariva) */
+body:not(.vscode) .composer-bar { flex-wrap: wrap; row-gap: 4px; }
+body:not(.vscode) .composer-bar .cb-right { min-width: min(100%, 230px); }
+body:not(.vscode) .composer-bar .cb-left { flex-wrap: wrap; flex: 0 1 auto; }
+body:not(.vscode) .composer-bar #model-select { min-width: 44px; }
+@container chat (max-width: 560px) {
+  body:not(.vscode) .composer-bar .switch.think input { display: none; }
+}
