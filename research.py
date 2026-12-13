@@ -28,9 +28,10 @@ def _json(text):
 
 
 class Research:
-    def __init__(self, llm, progress, should_stop, search_kw):
+    def __init__(self, llm, progress, should_stop, search_kw, max_queries=6, max_pages=MAX_PAGES):
         """llm(messages, json_schema=None, on_text=None) -> testo; progress(dict); should_stop() -> bool."""
         self.llm, self.progress, self.stop, self.search_kw = llm, progress, should_stop, search_kw
+        self.max_queries, self.max_pages = max_queries, max_pages
         self.sources = []   # [{n, url, title, notes}]
         self.state = {"phase": "piano", "queries": [], "sources": [], "note": ""}
         self.lock = threading.Lock()
@@ -48,17 +49,17 @@ class Research:
             {"role": "system", "content": "Pianifichi una ricerca sul web. Rispondi solo in JSON."},
             {"role": "user", "content": (
                 (f"Contesto della conversazione:\n{context}\n\n" if context else "") +
-                f"Domanda da approfondire: {question}\n\nScrivi da 4 a 6 ricerche web DIVERSE tra loro (come le scriveresti "
+                f"Domanda da approfondire: {question}\n\nScrivi da {min(4, self.max_queries)} a {self.max_queries} ricerche web DIVERSE tra loro (come le scriveresti "
                 "in un motore di ricerca, brevi) che insieme coprono tutti gli aspetti della domanda. Metti almeno una "
                 "ricerca in inglese se le fonti migliori sono probabilmente in inglese. JSON: {\"queries\": [...]}")}],
             json_schema=schema)
         qs = [q.strip() for q in _json(out).get("queries", []) if isinstance(q, str) and q.strip()]
-        return qs[:6] or [question]
+        return qs[:self.max_queries] or [question]
 
     def gather(self, queries):
         seen = {s["url"] for s in self.sources}
         for q in queries:
-            if self.stop() or len(self.sources) >= MAX_PAGES:
+            if self.stop() or len(self.sources) >= self.max_pages:
                 break
             self._p(phase="cerco", note=q, queries=self.state["queries"] + [q])
             try:
@@ -68,7 +69,7 @@ class Research:
                 continue
             for r in res[:3]:
                 u = r["url"].split("#")[0]
-                if u in seen or len(self.sources) >= MAX_PAGES:
+                if u in seen or len(self.sources) >= self.max_pages:
                     continue
                 seen.add(u)
                 self.sources.append({"n": len(self.sources) + 1, "url": u, "title": r["title"], "snippet": r.get("snippet", ""),
@@ -151,7 +152,7 @@ class Research:
         self._p(phase="cerco", queries=[])
         self.gather(qs)
         self.read_all(question)
-        if not self.stop() and len(self.sources) < MAX_PAGES:
+        if not self.stop() and len(self.sources) < self.max_pages:
             extra = self.gaps(question)
             if extra:
                 self._p(phase="approfondisco", note="; ".join(extra))

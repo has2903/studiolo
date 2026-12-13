@@ -1008,8 +1008,9 @@ window.addEventListener("message", (e) => {
   showArtErrors();
 });
 // 🔧 correzione automatica: se l'app appena scritta va in errore all'apertura, gemma riceve l'errore e corregge da
-// sola, al massimo AUTOFIX_MAX volte di fila (il conto riparte quando scrivi tu)
-const AUTOFIX_MAX = 2, AUTOFIX_WAIT = 2500;
+// sola, al massimo autofixMax() volte di fila (il conto riparte quando scrivi tu)
+const AUTOFIX_WAIT = 2500;
+const autofixMax = () => Number(state.settings.autofix_max ?? state.defaults?.autofix_max ?? 2);
 const AUTOFIX_TAG = "🔧 Correzione automatica";
 function autofixText(errs) {
   return `${tr(AUTOFIX_TAG)} — ${tr("nell'anteprima il browser segnala questi errori:")}\n` + errs.map((x) => "- " + x).join("\n") + "\n" +
@@ -1022,7 +1023,7 @@ function watchAutofix(blk) {
   const streak = done < 0 ? 0 : chat.messages.slice(chat.messages.length - done).filter((m) => m.role === "user" && m.auto).length;
   setTimeout(() => {
     if (state.chat !== chat || state.streaming || art.block !== blk || !artErrors.length || $("#input").value.trim()) return;
-    if (streak >= AUTOFIX_MAX) { toast(tr("L'anteprima ha ancora errori: guarda la barra rossa e decidi tu come procedere"), 6000); return; }
+    if (streak >= autofixMax()) { toast(tr("L'anteprima ha ancora errori: guarda la barra rossa e decidi tu come procedere"), 6000); return; }
     const errs = [...artErrors];
     resetArtErrors();
     state.nextAuto = true;
@@ -1234,6 +1235,7 @@ function handleBackend(msg) {
     case "settings":
       if (msg.settings.ui_lang && msg.settings.ui_lang !== LANG) { setLang(msg.settings.ui_lang); return; }
       state.settings = msg.settings;
+      if (msg.defaults) { state.defaults = msg.defaults; state.limits = msg.limits || {}; }
       if (msg.version) { state.version = msg.version; $("#up-version").textContent = L`Questa è la versione ${msg.version}.`; }
       if (!state.updateAsked && !window.STUDIOLO_VSCODE) { state.updateAsked = true; send("update_check"); }
       $("#tools-toggle").checked = msg.settings.tools !== false;
@@ -3396,8 +3398,60 @@ window.pinchZoom = (phase, scale) => {
 };
 
 /* impostazioni */
-const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "max_tokens:s-max_tokens", "keep_alive:s-keep_alive",
-  "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
+/* Impostazioni → Strumenti: i valori di ogni strumento, già scritti (mai caselle vuote) e con ↺ per tornare al
+   predefinito. I predefiniti e i limiti arrivano dal programma (TOOL_OPTS in studiolo.py) */
+const TOOL_OPT_UI = [
+  ["🐍 Python", [["python", "Interprete Python per ▶", "text"], ["run_timeout", "Tempo massimo per eseguire il codice (secondi)"],
+    ["tool_rounds", "Strumenti usati al massimo in una risposta"]]],
+  ["📚 Appunti", [["notes_k", "Brani degli appunti trovati per ogni ricerca"]]],
+  ["🎨 Immagini", [["image_steps", "Passi di generazione di un'immagine (più passi = più lento)"]]],
+  ["🌐 Internet", [["web_k", "Risultati per ogni ricerca"], ["web_page_chars", "Testo letto da ogni pagina (caratteri)"]]],
+  ["🔬 Ricerca approfondita", [["research_queries", "Ricerche al massimo"], ["research_pages", "Pagine lette al massimo"]]],
+  ["📋 Piano", [["plan_steps", "Passi al massimo"]]],
+  ["🤖 Agente", [["agent_rounds", "Passaggi al massimo sui file"]]],
+  ["💬 Risposte", [["max_tokens", "Lunghezza massima di una risposta, ragionamento compreso (token; anche per ogni passo di Piano e Agente)"]]],
+  ["🔧 Anteprima", [["autofix_max", "Correzioni automatiche di fila"]]],
+];
+function toolOptDefault(k) { return (state.defaults || {})[k]; }
+function renderToolOpts() {
+  const box = $("#tool-opts");
+  box.innerHTML = TOOL_OPT_UI.map(([group, opts]) => `<div class="topt-group"><div class="topt-head">${esc(tr(group))}</div>` +
+    opts.map(([k, label, type]) => {
+      const [lo, hi] = (state.limits || {})[k] || [];
+      const d = toolOptDefault(k);
+      const v = state.settings[k] === undefined || state.settings[k] === null || state.settings[k] === "" ? d : state.settings[k];
+      const input = type === "text" ? `<input data-topt="${k}" value="${esc(String(v ?? ""))}">`
+        : `<input data-topt="${k}" type="number" value="${esc(String(v ?? ""))}"${lo !== undefined ? ` min="${lo}" max="${hi}"` : ""}>`;
+      return `<label class="topt-row"><span>${esc(tr(label))}</span>${input}` +
+        `<button type="button" class="topt-reset" data-treset="${k}" title="${esc(L`Torna al predefinito: ${d}`)}">↺</button></label>`;
+    }).join("") + `</div>`).join("");
+  box.querySelectorAll("[data-topt]").forEach(markToolOpt);
+}
+function markToolOpt(inp) {
+  const d = toolOptDefault(inp.dataset.topt);
+  const same = String(inp.value).trim() === String(d ?? "");
+  inp.closest(".topt-row").classList.toggle("changed", !same);
+}
+$("#tool-opts").addEventListener("input", (e) => { if (e.target.dataset.topt) markToolOpt(e.target); });
+$("#tool-opts").addEventListener("click", (e) => {
+  const k = e.target.dataset?.treset;
+  if (!k) return;
+  e.preventDefault();
+  const inp = $(`[data-topt="${k}"]`);
+  inp.value = toolOptDefault(k) ?? "";
+  markToolOpt(inp);
+});
+function readToolOpts(s) {
+  for (const inp of document.querySelectorAll("[data-topt]")) {
+    const k = inp.dataset.topt, d = toolOptDefault(k), v = inp.value.trim();
+    if (inp.type !== "number") { s[k] = v && v !== String(d ?? "") ? v : (k === "python" ? d ?? "" : ""); continue; }
+    const [lo, hi] = (state.limits || {})[k] || [-Infinity, Infinity];
+    const n = Math.round(Number(v));
+    s[k] = !v || !Number.isFinite(n) || n === d ? null : Math.max(lo, Math.min(hi, n));   // null = predefinito
+  }
+}
+const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
+  "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
   "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
   "piper_voice:s-piper_voice", "ui_lang:s-ui_lang", "openai_url:s-openai_url", "openai_key:s-openai_key", "mcp:s-mcp"].map((p) => p.split(":"));
 // motori: indirizzi predefiniti dei server compatibili con OpenAI (uguali a backend.PRESETS)
@@ -3420,6 +3474,7 @@ $("#open-settings").addEventListener("click", () => {
   for (const [k, id] of FIELDS) document.getElementById(id).value = state.settings[k] ?? "";
   if (!ka.value) ka.value = "5m";
   $("#s-notes").value = (state.settings.notes_folders || []).join("\n");
+  renderToolOpts();
   $("#s-preview_autofix").checked = state.settings.preview_autofix !== false;
   $("#s-update_check").checked = state.settings.update_check !== false;
   $("#s-pylibs").textContent = tr("Controllo le librerie…"); send("pylibs_info");
@@ -3679,8 +3734,8 @@ $("#s-save").addEventListener("click", (e) => {
   for (const [k, id] of FIELDS) {
     const v = document.getElementById(id).value;
     s[k] = ["temperature", "num_ctx", "run_timeout", "tts_rate", "tts_pitch"].includes(k) ? Number(v) : v;
-    if (k === "max_tokens") s[k] = Number(v) > 0 ? Number(v) : null;   // vuoto = 12288
   }
+  readToolOpts(s);
   s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
   s.preview_autofix = $("#s-preview_autofix").checked;
   s.update_check = $("#s-update_check").checked;

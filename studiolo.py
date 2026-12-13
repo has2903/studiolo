@@ -81,6 +81,23 @@ def _engine_defaults():
             "models_dir": os.environ.get("OLLAMA_MODELS") or str(Path.home() / ".ollama/models")}
 
 
+# opzioni degli strumenti che si possono cambiare in Impostazioni → Strumenti: valore predefinito, minimo, massimo
+TOOL_OPTS = {
+    "max_tokens": (12288, 1024, 131072),      # lunghezza massima di una risposta (anche di ogni passo di Piano e Agente)
+    "tool_rounds": (12, 1, 60),               # strumenti usati di fila in una risposta
+    "agent_rounds": (40, 5, 300),             # passaggi dell'agente sui file
+    "plan_steps": (8, 2, 20),                 # passi di un piano (un documento ne ha fino a 12, o di più se qui è più alto)
+    "notes_k": (5, 1, 20),                    # brani degli appunti per ricerca
+    "web_k": (6, 1, 20),                      # risultati per ricerca web
+    "web_page_chars": (12000, 2000, 60000),   # testo letto da una pagina web
+    "research_queries": (6, 2, 15),           # ricerche della ricerca approfondita
+    "research_pages": (10, 3, 40),            # pagine lette dalla ricerca approfondita
+    "image_steps": (8, 1, 50),                # passi di generazione di un'immagine
+    "autofix_max": (2, 0, 10),                # correzioni automatiche di fila dell'anteprima
+    "run_timeout": (120, 5, 3600),            # secondi al massimo per eseguire il codice
+}
+
+
 DEFAULTS = {
     **_engine_defaults(),
     # motore: "ollama" (quello dell'app) oppure "openai" (LM Studio, llama.cpp server, Jan, vLLM… già acceso)
@@ -118,8 +135,8 @@ DEFAULTS = {
     "notes_folders": [str(p) for p in (Path.home() / "Documenti", Path.home() / "Progetti") if p.is_dir()]
                      or [str(Path.home() / "Documents")],
     "python": "",
-    "run_timeout": 120,
     "theme": "auto",
+    **{k: v[0] for k, v in TOOL_OPTS.items()},
 }
 
 
@@ -621,9 +638,20 @@ class Studio:
                 self.send("error", text=f"{type(e).__name__}: {e}")
 
     # ---------- operazioni ----------
+    def opt(self, key):
+        """Opzione di uno strumento, riportata nei limiti (vuota o sbagliata = predefinita)."""
+        d, lo, hi = TOOL_OPTS[key]
+        try:
+            v = self.settings.get(key)
+            return d if v is None or v == "" else max(lo, min(hi, int(v)))
+        except (TypeError, ValueError):
+            return d
+
     def do_init(self, msg):
         s = dict(self.settings)
-        self.send("settings", settings=s, version=VERSION)
+        self.send("settings", settings=s, version=VERSION,
+                  defaults={**{k: v[0] for k, v in TOOL_OPTS.items()}, "python": default_python()},
+                  limits={k: v[1:] for k, v in TOOL_OPTS.items()})
         self.send_chats()
         self.send("memories", memories=self.memories())
         ok, why = self.imagegen.available()
@@ -1769,7 +1797,7 @@ class Studio:
         else:
             self.send("tool_start", rid=rid, **info)
         try:
-            text, is_error = self.mcp.call(key, args, timeout=float(self.settings.get("run_timeout", 120)) + 60)
+            text, is_error = self.mcp.call(key, args, timeout=float(self.opt("run_timeout")) + 60)
         except mcp_client.McpError as e:
             self.send("tool_end", rid=rid, code=1, error=str(e))
             return reply(f"Errore: {e}")
@@ -1807,7 +1835,7 @@ class Studio:
                     "goal": {"type": "string", "description": "L'obiettivo complessivo, con tutti i requisiti dell'utente"},
                     "tipo": {"type": "string", "enum": ["lavoro", "documento"],
                              "description": "'documento' se il risultato è un testo lungo scritto a sezioni, altrimenti 'lavoro'"},
-                    "steps": {"type": "array", "description": "Da 2 a 8 passi in ordine (fino a 12 per un documento)",
+                    "steps": {"type": "array", "description": "Almeno 2 passi in ordine, di solito non più di 8",
                               "items": {"type": "object", "properties": {
                                   "title": {"type": "string", "description": "Titolo breve del passo (per un documento: il titolo della sezione)"},
                                   "brief": {"type": "string", "description": "Istruzioni dettagliate e autosufficienti per chi svolge il passo"},
@@ -1937,9 +1965,6 @@ class Studio:
             },
         },
     }}
-    MAX_TOOL_ROUNDS = 12
-    AGENT_ROUNDS = 40
-
     def do_chat(self, msg):
         rid = msg["rid"]
         body = {
@@ -1953,7 +1978,7 @@ class Studio:
                 # tetto per ogni passaggio: se gemma si incastra in un ciclo (anche dentro una chiamata a uno
                 # strumento, che il motore non mostra finché non è finita) non scrive per dieci minuti fino a riempire
                 # la memoria. ~3 minuti di scrittura bastano per qualunque risposta vera
-                "num_predict": int(self.settings.get("max_tokens") or 12288),
+                "num_predict": self.opt("max_tokens"),
             },
         }
         if "think" in msg:
@@ -1961,7 +1986,7 @@ class Studio:
         tools = msg.get("tools") or []
         if tools is True:
             tools = ["python"]
-        st = {"resp": None, "stop": False, "rounds": self.MAX_TOOL_ROUNDS}
+        st = {"resp": None, "stop": False, "rounds": self.opt("tool_rounds")}
         open_file = str(msg.get("open_file") or "")
         if "open_file" in tools and open_file and Path(open_file).is_file():
             # VS Code: il file aperto nell'editor si può leggere tutto (solo quello, solo lettura), anche senza agente
@@ -1971,7 +1996,7 @@ class Studio:
             # modalità agente: strumenti sui file della cartella di lavoro, e più passaggi a disposizione
             wd = str(msg.get("workdir") or "")
             if wd and Path(wd).is_dir():
-                st.update(workdir=wd, auto=dict(msg.get("auto") or {}), rounds=self.AGENT_ROUNDS)
+                st.update(workdir=wd, auto=dict(msg.get("auto") or {}), rounds=self.opt("agent_rounds"))
                 body.setdefault("tools", []).extend(agent_tools.TOOLS.values())
         if tools:
             body.setdefault("tools", []).extend(self.TOOLS[t] for t in tools if t in self.TOOLS)
@@ -2045,7 +2070,7 @@ class Studio:
             if st.get("plan_check") and not st["stop"]:
                 self._maybe_plan(rid, body, st)
             if not st.get("final_done"):
-                _, stats = self._rounds(rid, body, st, st.get("rounds", self.MAX_TOOL_ROUNDS))
+                _, stats = self._rounds(rid, body, st, st.get("rounds", self.opt("tool_rounds")))
             self.send("done", rid=rid, stopped=st["stop"], stats=stats)
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")[:500]
@@ -2195,7 +2220,7 @@ class Studio:
             out.append(text)
             self.send("tool_out", rid=rid, stream=stream, text=text)
         rc, images = self.exec_code("python", code, on_line, key=rid, sandbox=True,
-                                    timeout=min(60.0, float(self.settings.get("run_timeout", 120))))
+                                    timeout=min(60.0, float(self.opt("run_timeout"))))
         self.send("tool_end", rid=rid, code=rc, images=images)
         text = "".join(out)
         if len(text) > 6000:
@@ -2267,7 +2292,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
             plan = json.loads(self._llm_once(model, [{"role": "system", "content": msgs[0].get("content", "") if msgs and msgs[0].get("role") == "system" else ""},
                 *[m for m in msgs[1:] if m.get("role") in ("user", "assistant") and m.get("content")][-6:],
                 {"role": "user", "content":
-                 "Prima di svolgerlo, scrivi il PIANO di questo compito: 2-8 passi in ordine (fino a 12 per un documento). "
+                 f"Prima di svolgerlo, scrivi il PIANO di questo compito: 2-{self.opt('plan_steps')} passi in ordine (fino a {max(12, self.opt('plan_steps'))} per un documento). "
                  "tipo = 'documento' se l'utente chiede un TESTO LUNGO da consegnare (report, relazione, tesina, articolo, "
                  "capitolo, manuale, documentazione): allora ogni passo con sezione=true scrive UNA sezione del testo finale, "
                  "nell'ordine in cui comparirà, e il suo brief dice cosa deve contenere e quanto deve essere lungo; eventuali "
@@ -2308,7 +2333,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
         is_doc = str(args.get("tipo", "")).strip().lower() == "documento"
         steps = [{"title": str(s.get("title") or self.ui("Passo {n}", n=i + 1)).strip(), "brief": str(s.get("brief") or s.get("title") or "").strip(),
                   "sezione": bool(s.get("sezione", True)) if is_doc else False}
-                 for i, s in enumerate(steps) if isinstance(s, dict)][:12 if is_doc else 8]
+                 for i, s in enumerate(steps) if isinstance(s, dict)][:max(12, self.opt("plan_steps")) if is_doc else self.opt("plan_steps")]
         is_doc = is_doc and sum(s["sezione"] for s in steps) >= 2
         if len(steps) < 2:
             return {"role": "tool", "tool_name": "create_plan",
@@ -2360,7 +2385,7 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
             self.streams[sub] = st      # stesso stato: ■ ferma anche i passi, le conferme funzionano uguale
             t0 = time.time()
             try:
-                text, _ = self._rounds(sub, wbody, st, st.get("rounds", self.MAX_TOOL_ROUNDS))
+                text, _ = self._rounds(sub, wbody, st, st.get("rounds", self.opt("tool_rounds")))
                 if not text.strip():
                     # risultato = l'ultima cosa scritta (se ha finito con uno strumento)
                     text = next((m.get("content", "") for m in reversed(wbody["messages"])
@@ -3090,7 +3115,7 @@ Costruisci la visione d'insieme, basandoti solo sulle schede:
             text = "Indice degli appunti vuoto: l'utente deve indicare le cartelle nelle Impostazioni."
             self.send("tool_end", rid=rid, code=1, results=[])
             return {"role": "tool", "tool_name": "search_notes", "content": text}
-        res = self.notes.search(query, k=5)
+        res = self.notes.search(query, k=self.opt("notes_k"))
         self.send("tool_end", rid=rid, code=0, results=[{"path": r["path"], "page": r.get("page"), "snippet": r["text"][:300]} for r in res])
         if not res:
             text = f"Nessun risultato per '{query}'. Prova altre parole chiave."
@@ -3293,7 +3318,8 @@ Al massimo circa {words} parole."""
                     lambda m, json_schema=None, on_text=None: self._llm_once(model, m, st, json_schema, on_text),
                     lambda state: self.send("research_progress", rid=rid, state=state),
                     lambda: st["stop"],
-                    {"key": self.settings.get("web_key", ""), "searxng": self.settings.get("searxng_url", web_tools.SEARXNG_URL)})
+                    {"key": self.settings.get("web_key", ""), "searxng": self.settings.get("searxng_url", web_tools.SEARXNG_URL)},
+                    max_queries=self.opt("research_queries"), max_pages=self.opt("research_pages"))
                 buf, last = [], [0.0]
 
                 def on_text(t):
@@ -3432,7 +3458,7 @@ Al massimo circa {words} parole."""
                 def on_out(text):
                     self.send("tool_out", rid=rid, stream="stdout", text=text)
                 rc, out = agent_tools.run_command(
-                    root, preview, timeout=float(self.settings.get("run_timeout", 120)), on_output=on_out,
+                    root, preview, timeout=float(self.opt("run_timeout")), on_output=on_out,
                     register=lambda p: self.runs.__setitem__(rid, p))
                 self.runs.pop(rid, None)
                 self.send("tool_end", rid=rid, code=rc, approved=approved_by)
@@ -3490,7 +3516,7 @@ Al massimo circa {words} parole."""
             query = str(args.get("query", "")).strip()
             self.send("tool_start", rid=rid, tool="web", code=query)
             try:
-                res, via = web_tools.search(query, key=self.settings.get("web_key", ""),
+                res, via = web_tools.search(query, k=self.opt("web_k"), key=self.settings.get("web_key", ""),
                                             searxng=self.settings.get("searxng_url", web_tools.SEARXNG_URL)) if query else ([], "")
             except Exception as e:
                 self.send("tool_end", rid=rid, code=1, error=str(e), results=[])
@@ -3503,7 +3529,7 @@ Al massimo circa {words} parole."""
         url = str(args.get("url", "")).strip()
         self.send("tool_start", rid=rid, tool="page", code=url)
         try:
-            title, text, final = web_tools.fetch(url)
+            title, text, final = web_tools.fetch(url, max_chars=self.opt("web_page_chars"))
         except Exception as e:
             self.send("tool_end", rid=rid, code=1, error=str(e))
             return {"role": "tool", "tool_name": name, "content": f"Impossibile leggere {url}: {e}"}
@@ -3540,7 +3566,7 @@ Al massimo circa {words} parole."""
         try:
             self._free_vram()
             path, seed, secs = self.imagegen.generate(
-                rid, prompt, size=size, seed=seed,
+                rid, prompt, size=size, seed=seed, steps=self.opt("image_steps"),
                 on_progress=lambda i, n: self.send("tool_progress", rid=rid, step=i, total=n))
         except Exception as e:
             self.send("tool_end", rid=rid, code=1, error=str(e))
@@ -3729,7 +3755,7 @@ Al massimo circa {words} parole."""
                 key=runid, interactive=True,
                 # i programmi con una finestra (SFML, SDL, raylib...) restano aperti finché li chiudi tu
                 timeout=None if lang in ("cpp", "c++", "cc", "cxx", "c") and cc_libs(msg["code"])[0]
-                else float(self.settings.get("run_timeout", 120)))
+                else float(self.opt("run_timeout")))
             self.send("run_end", runid=runid, code=rc, images=images)
         threading.Thread(target=work, daemon=True).start()
 

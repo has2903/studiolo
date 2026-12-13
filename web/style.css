@@ -1065,3 +1065,17 @@ body:not(.vscode) .composer-bar #model-select { min-width: 44px; }
 .plus-pop .switch.plus-switch { border-color: transparent; background: transparent; justify-content: flex-start; height: 32px; padding: 0 8px; }
 .plus-pop .switch.plus-switch .ico, .plus-pop .switch.plus-switch .lbl { display: inline !important; }
 .plus-pop .switch.plus-switch:hover { background: var(--raised); }
+
+/* Impostazioni → Strumenti: opzioni di ogni strumento */
+.topt-group { margin-top: 10px; }
+.topt-head { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.topt-row { display: grid !important; grid-template-columns: 1fr 140px 30px; align-items: center; gap: 8px; margin: 3px 0;
+  font-size: 13px; color: var(--muted); }
+.topt-row input { width: 100%; min-width: 0; }
+.topt-row:has(input:not([type=number])) { grid-template-columns: 1fr minmax(140px, 260px) 30px; }
+.topt-reset { width: 30px; height: 30px; padding: 0; opacity: .3; }
+.topt-row.changed .topt-reset { opacity: 1; }
+.topt-row.changed > span { color: var(--text); }
+.topt-row > span { font-weight: 400; }
+#tool-opts { margin-top: 4px; }
+.set-item:has(#tool-opts) { margin-top: 14px; }

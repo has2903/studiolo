@@ -179,7 +179,7 @@ class _Text(HTMLParser):
             self.parts.append(data if data.strip() else " ")
 
 
-def fetch(url, timeout=20):
+def fetch(url, timeout=20, max_chars=MAX_PAGE_CHARS):
     """Ritorna (titolo, testo leggibile, url finale). Solleva un'eccezione se non è una pagina di testo."""
     if not re.match(r"https?://", url):
         url = "https://" + url
@@ -195,12 +195,12 @@ def fetch(url, timeout=20):
         raise RuntimeError(f"contenuto non testuale ({ctype.split(';')[0]})")
     text = raw.decode(charset, errors="replace")
     if "html" not in ctype and not text.lstrip().startswith("<"):
-        return final, text[:MAX_PAGE_CHARS], final
+        return final, text[:max_chars], final
     p = _Text()
     p.feed(text)
     body = "".join(p.parts)
     body = re.sub(r"[ \t\r\f\v]+", " ", body)
     body = re.sub(r"\n\s*\n+", "\n\n", body).strip()
-    if len(body) > MAX_PAGE_CHARS:
-        body = body[:MAX_PAGE_CHARS] + "\n...[pagina troncata]"
+    if len(body) > max_chars:
+        body = body[:max_chars] + "\n...[pagina troncata]"
     return _clean(p.title) or final, body, final

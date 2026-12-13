@@ -8,6 +8,7 @@ Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). Il mod
   a sinistra **＋** apre il menu con 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca e 🎙 conversazione; accanto c'è 🎤 dettatura.
 - In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).
 - Gli **interruttori** nel menu **＋** (sotto *Strumenti*) dicono cosa il modello può usare da solo: 🐍 Python, 📚 Appunti, 🎨 Immagini, 🌐 Internet, ❓ Domande, 🤖 Agente.
+  Quanto lavora ognuno (risultati, pagine, passi, tempi, lunghezza delle risposte) si regola in **Impostazioni → Strumenti**: ogni casella mostra il valore predefinito e **↺** lo rimette.
 - Non ti ricordi cosa serve? Scrivi la richiesta: sopra la casella compaiono **suggerimenti** ("🐍 Accendi Python", "📊 Allega il file di dati"…). Un clic li attiva, ✕ li nasconde per quella chat; da solo non si accende niente.
 - **Ctrl+N** apre una chat nuova; le chat sono nella barra laterale e si possono cercare e raggruppare.
 - Tutto gira sul tuo PC: nulla esce, tranne quando accendi 🌐 Internet.`,
@@ -257,7 +258,7 @@ leggi il riassunto o lo annulli. Clic sulla barretta = **compatta ora**. Se scri
 appena ha finito (10-30 secondi).
 
 **Risposte interrotte perché troppo lunghe:** una risposta (ragionamento compreso, e ogni passo di Piano o Agente) si ferma a 12.288 token.
-In Impostazioni → Modello → Avanzate alza **Risposta massima**, per esempio a 30.000, e tieni il **Contesto** più grande di
+In Impostazioni → Strumenti → 💬 Risposte alza la **lunghezza massima**, per esempio a 30.000, e tieni il **Contesto** più grande di
 risposta + domanda (per esempio 65.536). Su gemma4:26b ogni 10.000 token di contesto costano circa 0,2 GB.`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Condividere l'app", text: `

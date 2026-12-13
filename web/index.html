@@ -172,7 +172,7 @@
       <select id="s-keep_alive"><option value="5m">5 minuti</option><option value="30m">30 minuti</option><option value="2h">2 ore</option>
         <option value="-1">Finché non lo togli</option><option value="0">Toglilo subito</option></select></label></div>
     <details class="set-adv"><summary>Avanzate</summary>
-    <div class="grid"><div class="set-item"><label>Contesto (token) <input id="s-num_ctx" type="number" step="1024" min="2048"></label></div><div class="set-item"><label>Temperatura <input id="s-temperature" type="number" step="0.05" min="0" max="2"></label></div><div class="set-item"><label title="Quanto può essere lunga al massimo una risposta, ragionamento compreso (vale anche per ogni passo di Piano e Agente). Più alta = risposte lunghe non si interrompono, ma il contesto deve bastare">Risposta massima (token) <input id="s-max_tokens" type="number" step="1024" min="1024" placeholder="12288"></label></div></div>
+    <div class="grid"><div class="set-item"><label>Contesto (token) <input id="s-num_ctx" type="number" step="1024" min="2048"></label></div><div class="set-item"><label>Temperatura <input id="s-temperature" type="number" step="0.05" min="0" max="2"></label></div></div>
     <div class="set-item"><label>Indirizzo Ollama <input id="s-host"></label></div>
     <div class="set-item"><label>Prompt di sistema <small class="muted">(vuoto = quello predefinito, che spiega al modello cosa sa mostrare l'app)</small>
       <textarea id="s-system" rows="6"></textarea></label></div>
@@ -185,11 +185,10 @@
     <div class="set-item"><label>Chiave per la ricerca web <small class="muted">(facoltativa: Tavily, gratuita su app.tavily.com, oppure Ollama con crediti. Vuota = DuckDuckGo)</small>
       <input id="s-web_key" type="password" autocomplete="off"></label>
     <div class="muted small" id="web-quota-set" hidden></div></div>
-    <div class="set-item"><label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo (al massimo 2 volte)</label></div>
+    <div class="set-item"><label class="row-check"><input type="checkbox" id="s-preview_autofix"> 🔧 Se un'app nell'anteprima va in errore, il modello lo corregge da solo</label></div>
+    <div class="set-item"><b>Opzioni di ogni strumento</b> <small class="muted">(↺ rimette il valore predefinito)</small>
+      <div id="tool-opts"></div><div id="s-pylibs" class="muted pylibs"></div></div>
     <details class="set-adv"><summary>Avanzate</summary>
-    <div class="set-item"><label>Interprete Python per ▶ <input id="s-python"></label>
-    <div id="s-pylibs" class="muted pylibs"></div></div>
-    <div class="set-item"><label>Timeout esecuzione codice (s) <input id="s-run_timeout" type="number" min="5"></label></div>
     <div class="set-item"><label>Strumenti esterni (MCP) <small class="muted">(facoltativi: programmi che danno al modello nuovi strumenti, come calendario, database o GitHub, nel formato {"mcpServers": {…}} usato anche da altri assistenti; prima di ogni azione il modello chiede conferma)</small>
       <textarea id="s-mcp" rows="4" spellcheck="false" placeholder='{"mcpServers": {"nome": {"command": "npx", "args": ["-y", "pacchetto"]}}}'></textarea></label>
     <div class="notes-row"><span id="mcp-status" class="muted"></span><button type="button" id="mcp-test">Prova</button></div></div>

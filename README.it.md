@@ -100,7 +100,7 @@ Niente internet, niente account: tutto resta in questa cartella.
 | di tradurre un documento | Word, PowerPoint, Excel, Markdown o PDF tradotti interi mantenendo titoli, tabelle e stili (un PDF diventa un Word) |
 | «cosa c'è sullo schermo?» | 🖥 ti fa scegliere una finestra o un'area; il modello la vede e spiega errori, grafici, finestre |
 | di riordinare una cartella di paper | titolo, anno e DOI letti dai PDF, nomi chiari (*Cognome Anno - Titolo.pdf*), doppioni in `Doppioni/`, un file BibTeX; ogni spostamento lo confermi e si annulla |
-| un'app o una simulazione | si apre nel pannello accanto; se va in errore il modello riceve l'errore e la corregge (al massimo 2 volte) |
+| un'app o una simulazione | si apre nel pannello accanto; se va in errore il modello riceve l'errore e la corregge (di base 2 volte di fila) |
 | calendario, database, GitHub… | con i server [MCP](https://modelcontextprotocol.io) che aggiungi nelle Impostazioni (**Strumenti esterni**, stesso formato `{"mcpServers": …}` degli altri assistenti); ogni azione chiede conferma |
 | domande sui tuoi appunti, PDF e paper | risposte con nome del file e pagina |
 
@@ -356,7 +356,7 @@ Rigenerare o modificare un messaggio che sta prima del taglio annulla la compatt
 | Temperatura | creatività: 0,2 dà risposte precise e ripetibili, 1 risposte più varie (predefinita 0,7) |
 | Contesto (token) | quanta chat il modello ricorda (predefinito 16384, massimo di gemma4 262144). Vedi "Quanto contesto usare" qui sotto |
 | Tieni il modello in memoria | per quanto il modello resta caricato dopo l'ultima risposta (5m = 5 minuti) |
-| Timeout esecuzione codice | limite per ▶ Esegui |
+| Opzioni di ogni strumento (Strumenti) | caselle già scritte col valore predefinito e ↺ per tornarci: interprete Python, tempo massimo per il codice (120 s), strumenti per risposta (12), brani degli appunti (5), passi per un'immagine (8), risultati web (6) e testo letto per pagina (12.000 caratteri), ricerche (6) e pagine (10) della ricerca approfondita, passi del piano (8), passaggi dell'agente (40), lunghezza massima di una risposta (12.288 token), correzioni automatiche dell'anteprima (2) |
 | Memoria | i ricordi salvati: aggiungi o cancella |
 | Lingua della dettatura | automatica, italiano o inglese |
 | Interprete Python per ▶ | predefinito `~/micromamba/envs/vision/bin/python` (numpy, matplotlib) |

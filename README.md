@@ -22,6 +22,7 @@ programs through MCP, searches your notes and the web, generates images and talk
 start picks a model that fits your GPU.
 
 The interface is available in **English and Italian** (Settings → Interface language).
+How much each tool does (results per search, pages read, plan steps, agent rounds, answer length, time limits) is set in **Settings → Tools**: every box shows its default value and ↺ brings it back.
 
 ![Studiolo studying four open-access papers on LLM quantization and answering a follow-up question](docs/demo.gif)
 
@@ -40,7 +41,7 @@ compares them and answers with page citations. The answers are unedited.*
 | the translation of a document | Word, PowerPoint, Excel, Markdown or PDF translated whole, keeping headings, tables and styles (a PDF becomes a Word file) |
 | "what is on my screen?" | 🖥 lets you pick a window or an area; the model sees it and explains errors, charts or dialogs |
 | tidying a folder of papers | titles, years and DOIs read from the PDFs, clear names (*Author Year - Title.pdf*), duplicates set aside, a BibTeX file; every move needs your OK and can be undone |
-| an app or a simulation | it opens in a side panel; if it throws an error the model gets the error and fixes it (at most twice) |
+| an app or a simulation | it opens in a side panel; if it throws an error the model gets the error and fixes it (twice in a row by default) |
 | your calendar, a database, GitHub… | through any [MCP](https://modelcontextprotocol.io) server you add in Settings; actions ask for confirmation |
 | questions on your notes, PDFs, papers | answers with file names and page numbers (see below) |
 

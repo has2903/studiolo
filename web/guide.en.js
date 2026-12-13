@@ -6,6 +6,7 @@ Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line).
   on the left **＋** opens the menu with 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research and 🎙 conversation; next to it is 🎤 dictation.
 - At the top pick the **agent** (the role: Tutor, Programmer…).
 - The **switches** in the **＋** menu (under *Tools*) say what the model may use on its own: 🐍 Python, 📚 Notes, 🎨 Images, 🌐 Internet, ❓ Questions, 🤖 Agent.
+  How much each one does (results, pages, steps, times, answer length) is set in **Settings → Tools**: every box shows the default value and **↺** brings it back.
 - Can't remember what you need? Type the request: **suggestions** appear above the box ("🐍 Turn on Python", "📊 Attach the data file"…). One click turns them on, ✕ hides them for that chat; nothing turns on by itself.
 - **Ctrl+N** opens a new chat; chats are in the sidebar and can be searched and grouped.
 - Everything runs on your PC: nothing leaves it, except when you turn on 🌐 Internet.`,
@@ -255,7 +256,7 @@ shows the summary or undoes it. Click the bar = **compact now**. If you write wh
 as soon as it's done (10-30 seconds).
 
 **Answers cut off for being too long:** an answer (reasoning included, and each step of Plan or Agent) stops at 12,288 tokens.
-In Settings → Model → Advanced raise **Longest answer**, e.g. to 30,000, and keep the **Context** larger than
+In Settings → Tools → 💬 Answers raise the **longest answer**, e.g. to 30,000, and keep the **Context** larger than
 answer + question (e.g. 65,536). On gemma4:26b every 10,000 tokens of context cost about 0.2 GB.`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Sharing the app", text: `
