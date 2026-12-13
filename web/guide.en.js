@@ -3,7 +3,7 @@ const GUIDE_EN = [
   { id: "start", icon: "👋", title: "First steps", text: `
 Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line). The model answers as it writes; **■** stops it.
 - Below the box, on the right, pick the **model** (at the bottom of the list *⚙ Manage models…*) and **💡 Think**;
-  on the left there are 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research, 🎙 conversation and 🎤 dictation.
+  on the left **＋** opens the menu with 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research and 🎙 conversation; next to it is 🎤 dictation.
 - At the top pick the **agent** (the role: Tutor, Programmer…).
 - The **switches** at the top say what the model may use on its own: 🐍 Python, 📚 Notes, 🎨 Images, 🌐 Internet, ❓ Questions, 🤖 Agent.
 - Can't remember what you need? Type the request: **suggestions** appear above the box ("🐍 Turn on Python", "📊 Attach the data file"…). One click turns them on, ✕ hides them for that chat; nothing turns on by itself.
@@ -65,7 +65,7 @@ document piece by piece, keeping headings, tables, bold text and slides, and giv
     ex: [{ p: "Translate the attached document into Italian.", on: ["tools-toggle"] }] },
 
   { id: "screen", icon: "🖥", title: "Reading the screen", text: `
-**🖥** below the box: choose what to show (a window, an area or the whole screen; on Linux the system asks) and the
+**＋ → 🖥** below the box: choose what to show (a window, an area or the whole screen; on Linux the system asks) and the
 capture becomes an attached image. Write your question or just send: the model describes what it sees and what matters
 (an error, a chart, what to click). Nothing is captured until you press 🖥.`, ex: [] },
 
@@ -91,14 +91,14 @@ The *Study from notes* agent always searches there before answering.`,
       { p: "Where in my notes do they talk about how a system loses energy over time?", on: ["notes-toggle"] }] },
 
   { id: "pdfstudy", icon: "📄", title: "Studying a PDF", text: `
-**📄** next to the box opens a PDF **to the left of the chat**. Scroll the pages: the question you write is about the
+**＋ → 📄** next to the box opens a PDF **to the left of the chat**. Scroll the pages: the question you write is about the
 page you're looking at (text + image of the page, so the model also sees formulas and figures). In the bar above
 the box choose whether to attach the page; the 📄 chip on your message takes you back to that page.`,
     ex: [{ p: "Explain this page step by step, like in a lecture." },
       { p: "Give me 3 exam questions on this page, without solutions." }] },
 
   { id: "research", icon: "🔬", title: "Deep research", text: `
-Press **🔬** and write the question: the model plans 4-6 searches, reads up to 10 pages, takes notes, looks for
+Press **＋ → 🔬** and write the question: the model plans 4-6 searches, reads up to 10 pages, takes notes, looks for
 what's missing and writes a **report with numbered sources** [1], [2]… In 2-4 minutes. You see the steps as it works.`,
     ex: [{ p: "State of the art in 2026 of numerical solvers for stiff differential equations: methods, libraries, comparison." }] },
 
@@ -153,7 +153,7 @@ that…", or manage them in **Settings → Memory**.`,
 (Whisper large-v3-turbo, on the PC, about 2 s). Esc cancels.`, ex: [] },
 
   { id: "conv", icon: "🎙", title: "Voice conversation", text: `
-**🎙** (or **Ctrl+Shift+M**) and talk without touching anything: the app notices when you've finished, the model answers
+**＋ → 🎙** (or **Ctrl+Shift+M**) and talk without touching anything: the app notices when you've finished, the model answers
 **aloud** (Piper, a natural voice) as it writes, then listens again. You can **interrupt it by speaking**. In this
 mode the model answers briefly, in spoken style; the chat is still written as usual. **■ End** in the blue bar.
 Tip: with loud speakers use headphones, so its voice isn't mistaken for yours.
@@ -175,7 +175,7 @@ then Alpaca can be uninstalled. **Check for updates** downloads the latest Ollam
 «Context» should match the server's. Everything else (tools, documents, images) works the same.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Attachments", text: `
-📎, drag or paste: **images** (the model looks at them), **PDFs** (text, or pages as images if scanned),
+**＋ → 📎**, drag or paste: **images** (the model looks at them), **PDFs** (text, or pages as images if scanned),
 **data** (CSV, Excel, ODS, JSON: they stay on your PC and the model opens them with Python), **Word and PowerPoint**
 (text for the model, editable file), text and code files. 🖥 attaches a screen capture.`, ex: [] },
 

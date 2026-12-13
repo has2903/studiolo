@@ -36,7 +36,7 @@ $("#tools-toggle").click(); await wait(10);
 ok($("#vsc-tools .n").textContent === String(document.querySelectorAll(".vsc-tools-pop input:checked").length), "il numero segue gli interruttori");
 document.body.click(); await wait(10);
 ok($(".vsc-tools-pop").hidden, "clic fuori lo chiude");
-ok($(".vsc-more-pop #pdf-btn") && $(".cb-left #mic"), "PDF & co. sotto ⋯, il microfono resta");
+ok($(".plus-pop #pdf-btn") && $(".plus-pop #attach") && $(".cb-left #mic") && $(".cb-left #composer-plus"), "allegati, PDF & co. sotto ＋, il microfono resta");
 window.studioloEditor({ path: "/p/src/a.py", rel: "src/a.py", lang: "python", sel: { a: 3, b: 5, text: "def f():\n  return 1" } });
 ok(!$("#ide-chip").hidden && $("#ide-chip").textContent === "⧉ a.py:3-5", "⧉ mostra file e righe");
 newChat();

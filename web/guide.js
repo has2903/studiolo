@@ -5,7 +5,7 @@ const GUIDE = [
   { id: "start", icon: "👋", title: "Primi passi", text: `
 Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). Il modello risponde mentre scrive; **■** la ferma.
 - Sotto la casella, a destra, scegli il **modello** (in fondo all'elenco *⚙ Gestisci modelli…*) e **💡 Ragiona**;
-  a sinistra ci sono 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca, 🎙 conversazione e 🎤 dettatura.
+  a sinistra **＋** apre il menu con 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca e 🎙 conversazione; accanto c'è 🎤 dettatura.
 - In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).
 - Gli **interruttori** in alto dicono cosa il modello può usare da solo: 🐍 Python, 📚 Appunti, 🎨 Immagini, 🌐 Internet, ❓ Domande, 🤖 Agente.
 - Non ti ricordi cosa serve? Scrivi la richiesta: sopra la casella compaiono **suggerimenti** ("🐍 Accendi Python", "📊 Allega il file di dati"…). Un clic li attiva, ✕ li nasconde per quella chat; da solo non si accende niente.
@@ -67,7 +67,7 @@ diventa un documento Word (l'impaginazione di un PDF non si può riscrivere). Se
     ex: [{ p: "Traduci in inglese il documento allegato.", on: ["tools-toggle"] }] },
 
   { id: "screen", icon: "🖥", title: "Leggere lo schermo", text: `
-**🖥** sotto la casella: scegli cosa mostrare (una finestra, un'area o tutto lo schermo; su Linux lo chiede il
+**＋ → 🖥** sotto la casella: scegli cosa mostrare (una finestra, un'area o tutto lo schermo; su Linux lo chiede il
 sistema) e la cattura diventa un'immagine allegata. Scrivi la domanda o invia così: il modello descrive cosa vede e cosa
 conta (un errore, un grafico, cosa cliccare). Niente viene catturato finché non premi 🖥.`, ex: [] },
 
@@ -93,14 +93,14 @@ L'agente *Studio dagli appunti* cerca sempre lì prima di rispondere.`,
       { p: "Dove nei miei appunti si parla di come un sistema perde energia nel tempo?", on: ["notes-toggle"] }] },
 
   { id: "pdfstudy", icon: "📄", title: "Studiare un PDF", text: `
-**📄** accanto alla casella apre un PDF **a sinistra della chat**. Scorri le pagine: la domanda che scrivi riguarda la
+**＋ → 📄** accanto alla casella apre un PDF **a sinistra della chat**. Scorri le pagine: la domanda che scrivi riguarda la
 pagina che stai guardando (testo + immagine della pagina, così il modello vede anche formule e figure). Nella barra sopra
 la casella scegli se allegare la pagina; il chip 📄 sul tuo messaggio riporta a quella pagina.`,
     ex: [{ p: "Spiegami questa pagina passo per passo, come a lezione." },
       { p: "Fammi 3 domande d'esame su questa pagina, senza soluzioni." }] },
 
   { id: "research", icon: "🔬", title: "Ricerca approfondita", text: `
-Premi **🔬** e scrivi la domanda: il modello fa un piano di 4-6 ricerche, legge fino a 10 pagine, prende appunti, cerca
+Premi **＋ → 🔬** e scrivi la domanda: il modello fa un piano di 4-6 ricerche, legge fino a 10 pagine, prende appunti, cerca
 quello che manca e scrive un **rapporto con fonti numerate** [1], [2]… In 2-4 minuti. Vedi i passi mentre lavora.`,
     ex: [{ p: "Stato dell'arte 2026 dei solutori numerici per equazioni differenziali stiff: metodi, librerie, confronto." }] },
 
@@ -155,7 +155,7 @@ che…", oppure gestirli in **Impostazioni → Memoria**.`,
 (Whisper large-v3-turbo, sul PC, circa 2 s). Esc annulla.`, ex: [] },
 
   { id: "conv", icon: "🎙", title: "Conversazione a voce", text: `
-**🎙** (o **Ctrl+Maiusc+M**) e parli senza toccare nulla: l'app capisce da sola quando hai finito, il modello risponde
+**＋ → 🎙** (o **Ctrl+Maiusc+M**) e parli senza toccare nulla: l'app capisce da sola quando hai finito, il modello risponde
 **a voce** (Piper, voce naturale) mentre scrive, poi ti riascolta. Puoi **interromperla parlando**. In questa
 modalità il modello risponde breve e parlato; la chat resta scritta come sempre. **■ Termina** nella barra blu.
 Consiglio: con le casse alte usa le cuffie, così la sua voce non viene scambiata per la tua.
@@ -177,7 +177,7 @@ poi Alpaca si può disinstallare. **Controlla aggiornamenti** scarica l'ultima v
 gestiscono lì, e «Contesto» va messo uguale a quello del server. Tutto il resto (strumenti, documenti, immagini) funziona uguale.`, ex: [] },
 
   { id: "files", icon: "📎", title: "Allegati", text: `
-📎, trascina o incolla: **immagini** (il modello le guarda), **PDF** (testo, o pagine come immagini se è scansionato),
+**＋ → 📎**, trascina o incolla: **immagini** (il modello le guarda), **PDF** (testo, o pagine come immagini se è scansionato),
 **dati** (CSV, Excel, ODS, JSON: restano sul PC e il modello li apre con Python), **Word e PowerPoint** (testo per il modello,
 file modificabile), file di testo e codice. 🖥 allega una cattura dello schermo.`, ex: [] },
 

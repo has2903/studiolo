@@ -808,4 +808,5 @@
   "Nome da mostrare per": "Name to show for",
   "(vuoto = nome originale):": "(empty = original name):",
   "Il nome che vedi nella barra della chat; quello vero resta collegato": "The name you see in the chat bar; the real one stays linked",
+  "Aggiungi: file, schermo, PDF, ricerca, conversazione a voce": "Add: files, screen, PDF, research, voice conversation",
 };

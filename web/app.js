@@ -4009,26 +4009,6 @@ function compactVSCode() {
   const count = () => { $("#vsc-tools .n").textContent = pop.querySelectorAll("input:checked").length; };
   pop.addEventListener("change", count);
   count();
-  const more = document.createElement("button");
-  more.id = "vsc-more"; more.type = "button"; more.className = "icon-btn"; more.textContent = "⋯";
-  more.title = tr("Altro: schermo, PDF, ricerca, conversazione a voce");
-  const pop2 = document.createElement("div");
-  pop2.className = "vsc-pop vsc-more-pop";
-  pop2.hidden = true;
-  for (const id of ["screen-btn", "pdf-btn", "research-btn", "conv-btn"]) {
-    const b = $("#" + id);
-    const row = document.createElement("div");
-    row.className = "vsc-more-row";
-    b.after(row);
-    row.appendChild(b);
-    const lbl = document.createElement("span");
-    lbl.textContent = (b.title || "").split(/[:(]/)[0].trim();
-    row.appendChild(lbl);
-    row.addEventListener("click", (e) => { if (e.target !== b) b.click(); pop2.hidden = true; });
-    pop2.appendChild(row);
-  }
-  $("#mic").after(more);
-  document.body.appendChild(pop2);
   const place = (pp, anchor, up) => {
     const r = anchor.getBoundingClientRect();
     pp.style.left = Math.max(8, Math.min(r.left, innerWidth - pp.offsetWidth - 8)) + "px";
@@ -4042,10 +4022,45 @@ function compactVSCode() {
     if (show) place(pp, anchor, up);
   };
   $("#vsc-tools").addEventListener("click", toggle(pop, $("#vsc-tools"), false));
-  more.addEventListener("click", toggle(pop2, more, true));
-  document.addEventListener("click", (e) => {
-    for (const pp of [pop, pop2]) if (!pp.hidden && !pp.contains(e.target)) pp.hidden = true;
+  document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
+}
+
+/* ＋ nella casella, come in Claude: allegare, schermo, PDF, ricerca e voce in un menu invece di cinque icone.
+   Il microfono resta fuori. Se ricerca o conversazione a voce sono attive, il ＋ si colora */
+function composerPlus() {
+  const plus = document.createElement("button");
+  plus.id = "composer-plus"; plus.type = "button"; plus.className = "icon-btn"; plus.textContent = "＋";
+  plus.title = tr("Aggiungi: file, schermo, PDF, ricerca, conversazione a voce");
+  const pop = document.createElement("div");
+  pop.className = "vsc-pop plus-pop";
+  pop.hidden = true;
+  $("#attach").before(plus);
+  for (const id of ["attach", "screen-btn", "pdf-btn", "research-btn", "conv-btn"]) {
+    const b = $("#" + id);
+    const row = document.createElement("div");
+    row.className = "vsc-more-row";
+    row.appendChild(b);
+    const lbl = document.createElement("span");
+    lbl.textContent = (b.title || "").split(/[:(]/)[0].trim();
+    row.appendChild(lbl);
+    row.addEventListener("click", (e) => { if (e.target !== b) b.click(); pop.hidden = true; });
+    pop.appendChild(row);
+  }
+  document.body.appendChild(pop);
+  const mark = () => plus.classList.toggle("on", !!pop.querySelector("button.on"));
+  new MutationObserver(mark).observe(pop, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  plus.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const show = pop.hidden;
+    document.querySelectorAll(".vsc-pop").forEach((x) => (x.hidden = true));
+    pop.hidden = !show;
+    if (show) {
+      const r = plus.getBoundingClientRect();
+      pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
+      pop.style.top = Math.max(8, r.top - pop.offsetHeight - 6) + "px";
+    }
   });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
 }
 /* pallino accanto al modello: verde = in memoria, vuoto = si carica alla prima domanda, rosso = motore spento.
    Si chiede solo lo stato (mai caricare il modello in anticipo) */
@@ -4165,6 +4180,7 @@ function vscMenu() {
   });
   document.addEventListener("click", (e) => { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
 }
+composerPlus();
 if (window.STUDIOLO_VSCODE) {
   setupVSCode(); compactVSCode(); renderIde(); vscMenu(); setupModelDot();
 } else {

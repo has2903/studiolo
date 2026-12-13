@@ -1051,3 +1051,6 @@ body:not(.vscode) .composer-bar #model-select { min-width: 44px; }
 @container chat (max-width: 560px) {
   body:not(.vscode) .composer-bar .switch.think input { display: none; }
 }
+#composer-plus { font-size: 20px; line-height: 1; }
+#composer-plus.on { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-line); color: var(--text); }
+.plus-pop .vsc-more-row button { flex-shrink: 0; }
