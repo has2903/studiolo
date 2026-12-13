@@ -53,8 +53,9 @@ data libraries are needed: if they are missing it offers to install them, or ins
 
   { id: "office", icon: "📝", title: "Word, Excel and PowerPoint documents", text: `
 Ask for a document and the model creates it with Python: **Word** with real headings and tables, **Excel** with formulas
-(=SUM…) and a frozen first row, **PowerPoint** with a few lines per slide. Below the step you get **Open** (with the
-default program) and **Save…**. You can also attach a Word or PowerPoint file: the model reads its text and can save an
+(=SUM…) and a frozen first row, **PowerPoint** in 16:9 with a theme and a few lines per slide. With 🎨 Images on, the generated images go into the
+slides. Below the step you get **Open** (with the default program) and **Save…**; with 📋 Plan the files made in the steps
+are collected at the end of the answer. You can also attach a Word or PowerPoint file: the model reads its text and can save an
 edited version.`,
     ex: [{ p: "Make me an Excel sheet for a monthly budget with income, expenses by category, totals and savings.", on: ["tools-toggle"] },
       { p: "Make a 5-slide PowerPoint presentation about solar panels.", on: ["tools-toggle"] }] },

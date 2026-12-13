@@ -839,4 +839,5 @@
   "Un'altra chat sta ancora rispondendo («": "Another chat is still answering («",
   "»): aspetta che finisca": "»): wait for it to finish",
   "Questa chat sta rispondendo: fermala prima di eliminarla": "This chat is answering: stop it before deleting it",
+  "File creati": "Files created",
 };

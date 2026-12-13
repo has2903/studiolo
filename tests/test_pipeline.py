@@ -253,3 +253,12 @@ class PremiseTest(unittest.TestCase):
         u, _ = self._ask([{"documento": "kambale.pdf", "secondo_la_scheda": "event camera", "la_domanda_presume": "usa il sensore",
                            "coerente": True, "correzione": ""}])
         self.assertNotIn("PREMESSA SBAGLIATA", u)
+
+
+class PlanStepsPassFiles(unittest.TestCase):
+    def test_made_files(self):
+        import studiolo
+        msgs = [{"role": "tool", "content": "Immagine generata...\nFile dell'immagine: /d/images/img-1.png (per metterla ...)"},
+                {"role": "tool", "content": "exit code 0\n[File creati, che l'utente vede ...: a.pptx (percorso, leggibile da run_python: /d/outputs/x/a.pptx)]"},
+                {"role": "assistant", "content": "File dell'immagine: /non/conta.png"}]
+        self.assertEqual(studiolo.made_files(msgs), ["/d/images/img-1.png", "/d/outputs/x/a.pptx"])

@@ -1079,3 +1079,6 @@ body:not(.vscode) .composer-bar #model-select { min-width: 44px; }
 .topt-row > span { font-weight: 400; }
 #tool-opts { margin-top: 4px; }
 .set-item:has(#tool-opts) { margin-top: 14px; }
+
+.plan-files { margin-top: 10px; }
+.plan-files > b { font-size: .85em; color: var(--muted, #888); }

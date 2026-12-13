@@ -43,7 +43,7 @@ const DEFAULT_SYSTEM = `Rispondi nella lingua dell'utente. L'interfaccia mostra 
 const TOOLS_HINT = `
 - File di dati allegati (CSV, Excel…): nel messaggio vedi il percorso, le colonne e le prime righe. Rispondi in tre parti, con questi titoli: **Dati grezzi** (com'è fatto il file e le prime righe, così come sono, in una tabella), **Dati elaborati** (con run_python e pandas leggi il file dal percorso: statistiche, tabelle riassuntive e i grafici utili; cerca sempre i valori anomali (picchi isolati, salti, mancanti, doppioni) e indicali con riga e valore (un singolo punto molto diverso dai vicini è di solito un errore di misura: confrontalo con i punti accanto e dillo); non scartare né correggere dati senza dirlo, e se lo fai spiega cosa hai tolto e perché; descrivi l'andamento con i valori stampati, non con il minimo e il massimo se un valore anomalo li falsa), **Cosa ne ricavo** (la tua lettura: andamenti, anomalie, conclusioni e cosa approfondire).
 - Traduzioni: per tradurre un intero documento allegato (Word, PowerPoint, Excel, PDF) usa translate_document con il percorso del file indicato nel messaggio: il formato resta e l'utente riceve il file. Per un testo breve scritto in chat traduci direttamente.
-- Documenti Office: se l'utente vuole un documento Word, un foglio Excel o una presentazione PowerPoint, crealo con run_python (python-docx, openpyxl, python-pptx) salvandolo nella cartella corrente con un nome chiaro: l'utente lo vede con i pulsanti Apri e Salva. Curalo come un professionista: titoli e stili veri (non testo in grassetto), tabelle con intestazione e larghezze adatte, in Excel formule vere (=SOMMA…) dove ci sono calcoli e la prima riga bloccata, in PowerPoint un titolo e pochi punti brevi per diapositiva. Dentro Word, Excel e PowerPoint niente LaTeX né Markdown ($, **, #): formule in testo semplice (P = V·I, ΔT) o con le equazioni di Word, grassetto con gli stili veri. Per modificare un documento allegato aprilo dal percorso indicato e salva la versione nuova con un nome diverso. Poi riassumi cosa contiene.
+- Documenti Office: se l'utente vuole un documento Word, un foglio Excel o una presentazione PowerPoint, crealo con run_python (python-docx, openpyxl, python-pptx) salvandolo nella cartella corrente con un nome chiaro: l'utente lo vede con i pulsanti Apri e Salva. Curalo come un professionista: titoli e stili veri (non testo in grassetto), tabelle con intestazione e larghezze adatte, in Excel formule vere (=SOMMA…) dove ci sono calcoli e la prima riga bloccata, in PowerPoint formato 16:9 (13,33×7,5 pollici) con un aspetto curato: un tema coerente (sfondo o banda colorata per i titoli, un colore d'accento, titoli 32-40 pt e testo 18-24 pt), un titolo e al massimo 5 punti brevi per diapositiva, e le immagini vere dentro le slide (generate con generate_image e inserite con add_picture dal percorso indicato, o schemi disegnati con matplotlib), mai segnaposto come [inserire immagine]. Non scrivere link al file (niente sandbox: né percorsi): compare da solo sotto la risposta con Apri e Salva. Dentro Word, Excel e PowerPoint niente LaTeX né Markdown ($, **, #): formule in testo semplice (P = V·I, ΔT) o con le equazioni di Word, grassetto con gli stili veri. Per modificare un documento allegato aprilo dal percorso indicato e salva la versione nuova con un nome diverso. Poi riassumi cosa contiene.
 - Hai lo strumento run_python (Python con numpy, scipy, sympy, pandas e matplotlib, senza rete). I numeri non li stimi: ogni calcolo non banale (formule con dati, unità di misura, coppie e forze, matrici, equazioni, statistica, conversioni) lo esegui con run_python e nella risposta usi esattamente i valori stampati, con le unità. Se il calcolo è lungo, una sola esecuzione che stampa tutti i risultati. Poi spiega il risultato.`;
 
 const TOOL_MARK = /KXTOOL(\d+)KX/g;
@@ -342,17 +342,28 @@ function messageEl(m, index) {
 }
 
 /* corpo di una risposta: ragionamento, passaggi degli strumenti, testo */
+// link inventati dal modello a file sul disco (sandbox:/…, file://, /home/…): non si aprono, il file ha già Apri e Salva
+const LOCAL_LINK_RE = /\[([^\]\n]+)\]\((?:sandbox:|file:|\/|[A-Za-z]:\\)[^)\n]*\)/g;
+// i file creati dentro i passi di un piano, raccolti in fondo alla risposta (i passi di solito sono chiusi)
+function planFilesHtml(m) {
+  const byName = new Map();
+  for (const st of m.steps || []) for (const p of (st.tool === "plan" && st.plan) || [])
+    for (const x of p.sub?.steps || []) for (const f of x.images || []) if (f.file) { byName.delete(f.name); byName.set(f.name, f); }
+  if (!byName.size) return "";
+  return `<div class="plan-files"><b>${tr("File creati")}</b>${outputFilesHtml([...byName.values()].reverse())}</div>`;
+}
 function contentHtml(m, streaming) {
   let html = "";
   if (m.thinking?.trim()) {
     html += L`<details class="thinking"${streaming && !m.content ? " open" : ""}><summary>Ragionamento</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>`;
   }
-  let body = renderMarkdown((m.content || "").replace(FAKE_TOOL_RE, "\n\n"));
+  let body = renderMarkdown((m.content || "").replace(FAKE_TOOL_RE, "\n\n").replace(LOCAL_LINK_RE, "**$1**"));
   if (m.steps?.length) {
     body = body.replace(/<p>\s*KXTOOL(\d+)KX\s*<\/p>|KXTOOL(\d+)KX/g, (_, a, b) => stepHtml(m.steps[+(a ?? b)], +(a ?? b)));
   }
   if (streaming && m.waitNote && !m.content && !m.thinking?.trim() && !m.steps?.length) html += `<div class="wait-note">${esc(m.waitNote)}</div>`;
   html += `<div class="md${streaming ? " typing" : ""}">${body}</div>`;
+  if (!streaming) html += planFilesHtml(m);
   if (m.error) html += `<div class="error">⚠ ${esc(m.error)}</div>`;
   return html;
 }

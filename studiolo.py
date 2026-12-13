@@ -542,6 +542,20 @@ class Engine:
         self.proc = None
 
 
+MADE_RE = re.compile(r"(?:File dell'immagine: |percorso, leggibile da run_python: )(\S+?)(?=[)\s]|$)")
+
+def made_files(messages):
+    """Percorsi dei file (immagini generate, documenti) che gli strumenti di un passo hanno creato."""
+    out = []
+    for m in messages:
+        if m.get("role") == "tool" and isinstance(m.get("content"), str):
+            for f in MADE_RE.findall(m["content"]):
+                if f not in out:
+                    out.append(f)
+    return out
+
+
+
 class Studio:
     """Tutta la logica dell'app. Una shell (shell_gtk.py, shell_webview.py) ne fa una sottoclasse e fornisce
     la finestra: _post_js, open_uri, trash, downloads_dir, ask_folder, ask_open, ask_save, export_pdf_to."""
@@ -2263,7 +2277,8 @@ class Studio:
         if pics:
             result += f"\n[{len(pics)} figura/e mostrata/e all'utente]"
         if files:
-            result += "\n[File creati, che l'utente vede con i pulsanti Apri e Salva: " + ", ".join(i["name"] for i in files) + "]"
+            result += ("\n[File creati, che l'utente vede da solo con i pulsanti Apri e Salva (non scrivere link): " +
+                       ", ".join(f'{i["name"]} (percorso, leggibile da run_python: {i["file"]})' for i in files) + "]")
         return {"role": "tool", "tool_name": name, "content": result}
 
     # ---------- 📋 compiti impegnativi: piano + un assistente nuovo per ogni passo ----------
@@ -2275,7 +2290,10 @@ Non vedi la chat con l'utente: hai solo quello che c'è nel messaggio qui sotto.
 usando gli strumenti quando servono (calcoli, file, ricerche). Non fare domande se non è indispensabile.
 Alla fine scrivi il RISULTATO COMPLETO del passo: è l'unica cosa che passa ai passi successivi e a chi scrive la
 risposta finale, quindi metti dentro tutto ciò che serve (dati, numeri, codice, file creati, conclusioni, fonti),
-in modo ordinato, senza saluti né commenti sul procedimento."""
+in modo ordinato, senza saluti né commenti sul procedimento.
+I file creati dai passi precedenti (immagini, documenti) sono elencati con il loro percorso: run_python li può leggere,
+per esempio per inserire le immagini in una presentazione o completare un documento. Mai segnaposto come
+"[inserire qui l'immagine]": se un'immagine serve e c'è, inseriscila; se non c'è, disegna uno schema con matplotlib."""
 
     PLAN_SCHEMA = {"type": "object", "required": ["goal", "tipo", "steps"], "properties": {
         "goal": {"type": "string"},
@@ -2437,6 +2455,10 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
             finally:
                 self.streams.pop(sub, None)
             text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+            made = made_files(wbody["messages"])
+            if text and made:
+                text += ("\n\nFILE PRODOTTI IN QUESTO PASSO (i passi successivi li leggono da questi percorsi, "
+                         "per esempio per inserire le immagini o unire i documenti):\n" + "\n".join(f"- {f}" for f in made))
             results.append(text or f"(passo non riuscito{': ' + err if err else ''})")
             self.send("plan_progress", rid=rid, index=i, status="error" if err or not text else ("stopped" if st["stop"] else "done"),
                       error=err, secs=round(time.time() - t0))
@@ -3618,7 +3640,9 @@ Al massimo circa {words} parole."""
         return {"role": "tool", "tool_name": "generate_image", "content": (
             f"Immagine generata e già mostrata all'utente (formato {size}, seed {seed}, {secs:.0f} s). "
             "Non puoi vederla: in una o due frasi di' cosa hai chiesto di disegnare e proponi eventuali "
-            "modifiche. Non inserire link o markdown di immagini.")}
+            "modifiche. Non inserire link o markdown di immagini.\n"
+            f"File dell'immagine: {path} (per metterla in un documento Word o PowerPoint usa questo percorso "
+            "in run_python, per esempio slide.shapes.add_picture(percorso, ...))")}
 
     def _output_path(self, p):
         """Solo i file prodotti dal codice (data/outputs) o le immagini generate: niente percorsi qualunque dalla pagina."""

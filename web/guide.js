@@ -55,8 +55,9 @@ se mancano te lo propone, o le installi da Impostazioni.`,
 
   { id: "office", icon: "📝", title: "Documenti Word, Excel e PowerPoint", text: `
 Chiedi un documento e il modello lo crea con Python: **Word** con titoli e tabelle vere, **Excel** con formule (=SOMMA…)
-e la prima riga bloccata, **PowerPoint** con poche righe per diapositiva. Sotto il passo compaiono **Apri** (con il
-programma predefinito) e **Salva…**. Puoi anche allegare un Word o un PowerPoint: il modello ne legge il testo e può
+e la prima riga bloccata, **PowerPoint** in 16:9 con un tema e poche righe per diapositiva. Con 🎨 Immagini acceso le immagini generate
+finiscono dentro le slide. Sotto il passo compaiono **Apri** (con il programma predefinito) e **Salva…**; con 📋 Piano i file
+creati nei passi sono raccolti in fondo alla risposta. Puoi anche allegare un Word o un PowerPoint: il modello ne legge il testo e può
 salvarne una versione modificata.`,
     ex: [{ p: "Preparami un foglio Excel per il budget mensile con entrate, spese per categoria, totali e risparmio.", on: ["tools-toggle"] },
       { p: "Fammi una presentazione PowerPoint di 5 diapositive sui pannelli solari.", on: ["tools-toggle"] }] },
