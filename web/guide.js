@@ -237,7 +237,7 @@ Quando alleghi dei documenti, sopra la casella compaiono domande di esempio scri
       { p: "Controlla la tua ultima risposta: per ogni frase che parla di più documenti (entrambi, tutti, nessuno, a differenza di) cita il passaggio esatto di ciascuno con la pagina. Correggi o togli quello che non trovi." }] },
 
   { id: "plan", icon: "📋", title: "Compiti impegnativi (piano)", text: `
-Con **📋 Piano** acceso (in alto), quando chiedi un lavoro con più parti (uno studio, una relazione, un progetto di
+Con **📋 Piano** acceso (nel menu ＋), quando chiedi un lavoro con più parti (uno studio, una relazione, un progetto di
 codice, un'analisi in più fasi) il modello prima **scrive un piano** di 2-8 passi, poi **svolge ogni passo con un assistente
 nuovo** che ha il contesto pulito, gli stessi strumenti e istruzioni dettagliate (più i risultati dei passi prima), e alla
 fine ti scrive **la risposta completa**. Tutto in automatico: nel riquadro vedi i passi avanzare (○ da fare, ✱ in corso,

@@ -235,7 +235,7 @@ When you attach documents, example questions written this way appear above the i
       { p: "Check your last answer: for every sentence about more than one document (both, all, none, unlike), quote the exact passage from each with the page. Correct or remove whatever you can't find." }] },
 
   { id: "plan", icon: "📋", title: "Demanding tasks (plan)", text: `
-With **📋 Plan** on (at the top), when you ask for work with several parts (a study, a report, a code
+With **📋 Plan** on (in the ＋ menu), when you ask for work with several parts (a study, a report, a code
 project, a multi-stage analysis) the model first **writes a plan** of 2-8 steps, then **does each step with a fresh
 assistant** that has a clean context, the same tools and detailed instructions (plus the results of earlier steps), and at the
 end writes you **the complete answer**. All automatic: in the box you see the steps progress (○ to do, ✱ running,
