@@ -145,6 +145,9 @@ body.no-sidebar #sidebar { display: none; }
 #engine-status.err::before { background: var(--err); }
 #open-settings { justify-content: flex-start; background: transparent; border-color: transparent; color: var(--muted); padding: 0 var(--s2); }
 #open-settings:hover { background: var(--raised); color: var(--text); }
+/* Guida e Impostazioni vicine, come due voci dello stesso elenco */
+.side-foot > button { height: 32px; }
+#open-guide + #open-settings { margin-top: calc(2px - var(--s2)); }
 
 /* ---------- intestazione ---------- */
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
