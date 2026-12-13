@@ -372,7 +372,7 @@ function fillMessage(el, m, streaming) {
   }
   if (m.alt) {
     html += `<div class="compare"><div class="col"><div class="col-head">${esc(m.model || "")}${speed(m)}</div>${contentHtml(m, streaming === true)}</div>` +
-      L`<div class="col"><div class="col-head">${esc(m.alt.model)}${speed(m.alt)}<button data-mact="drop-alt" title="Chiudi il confronto">✕</button><button data-mact="use-alt" title="Tieni questa risposta">Usa questa</button></div>${contentHtml(m.alt, streaming === "alt")}</div></div>`;
+      L`<div class="col"><div class="col-head">${esc(mname(m.alt.model))}${speed(m.alt)}<button data-mact="drop-alt" title="Chiudi il confronto">✕</button><button data-mact="use-alt" title="Tieni questa risposta">Usa questa</button></div>${contentHtml(m.alt, streaming === "alt")}</div></div>`;
   } else {
     html += contentHtml(m, !!streaming);
   }
@@ -387,7 +387,7 @@ function fillMessage(el, m, streaming) {
   if (streaming) { meta.innerHTML = ""; return; }
   const parts = [];
   if (m.role === "assistant") {
-    if (m.model && !m.alt) parts.push(`<span>${esc(m.model)}${speed(m)}</span>`);
+    if (m.model && !m.alt) parts.push(`<span title="${esc(m.model)}">${esc(mname(m.model))}${speed(m)}</span>`);
     if (m.stopped) parts.push(`<span>interrotta</span>`);
     parts.push(L`<button data-mact="copy">Copia</button><button data-mact="speak">${speaking === m ? tr("■ Ferma") : tr("🔊 Leggi")}</button><button data-mact="regen">Rigenera</button><button data-mact="compare" title="Fai la stessa domanda a un altro modello">⇄ Confronta</button>`);
   } else {
@@ -1269,7 +1269,7 @@ function handleBackend(msg) {
       // i modelli di embedding servono alla ricerca negli appunti, non per chattare
       state.embedModels = msg.models.filter(isEmbed);
       state.models = msg.models.filter((m) => !isEmbed(m));
-      sel.innerHTML = state.models.map((m) => `<option${m === want ? " selected" : ""}>${esc(m)}</option>`).join("");
+      sel.innerHTML = state.models.map((m) => `<option value="${esc(m)}"${m === want ? " selected" : ""}${mname(m) !== m ? ` title="${esc(m)}"` : ""}>${esc(mname(m))}</option>`).join("");
       if (!state.models.length) sel.innerHTML = tr("<option value=''>nessun modello</option>");
       sel.insertAdjacentHTML("beforeend", L`<option value="__models">⚙ Gestisci modelli…</option>`);
       renderWzModel();
@@ -2441,7 +2441,7 @@ function placeCompactMark() {
 // conferme e domande piccole, vicino al pulsante cliccato (niente finestre che coprono tutto)
 let askAnchor = null;
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.("#ask-pop")) askAnchor = e.target.closest?.("button, .chat-item, [data-ci]") || e.target; }, true);
-function ask(text, { ok = "OK", danger = false, input = null, cancel = null } = {}) {
+function ask(text, { ok = "OK", danger = false, input = null, cancel = null, empty = false } = {}) {
   $("#ask-pop")?._done(null);
   return new Promise((resolve) => {
     const pop = document.createElement("div");
@@ -2454,7 +2454,7 @@ function ask(text, { ok = "OK", danger = false, input = null, cancel = null } = 
     if (inp) inp.value = input;
     const done = (v) => { pop.remove(); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", key, true); resolve(v); };
     pop._done = done;
-    const val = () => (inp ? inp.value.trim() || null : true);
+    const val = () => (inp ? inp.value.trim() || (empty ? "" : null) : true);   // empty: casella vuota = risposta valida
     const outside = (e) => { if (!pop.contains(e.target)) done(inp ? null : false); };
     const key = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(inp ? null : false); }
@@ -2719,9 +2719,10 @@ function renderModelsDlg(info) {
     L`<button type="button" data-md="check">Cerca aggiornamenti del motore</button><button type="button" data-md="refresh">↻</button></div>`;
   const installed = new Set(info.models.map((m) => m.name));
   $("#md-list").innerHTML = info.models.map((m) => `<div class="md-row${m.loaded ? " loaded" : ""}">` +
-    `<div class="md-name"><b>${esc(m.name)}</b>${m.name === state.settings.model ? L` <span class="pill">predefinito</span>` : ""}${m.embedding || isEmbed(m.name) ? tr(' <span class="pill">per la ricerca negli appunti</span>') : ""}` +
+    `<div class="md-name"><b>${esc(mname(m.name))}</b>${mname(m.name) !== m.name ? ` <span class="muted small">${esc(m.name)}</span>` : ""}${m.name === state.settings.model ? L` <span class="pill">predefinito</span>` : ""}${m.embedding || isEmbed(m.name) ? tr(' <span class="pill">per la ricerca negli appunti</span>') : ""}` +
     `<div class="muted small">${[m.params, m.quant, gb(m.size), m.loaded ? L`in memoria: ${gb(m.vram)} sulla GPU` : ""].filter(Boolean).map(esc).join(" · ")}</div></div>` +
     (m.loaded ? L`<button type="button" data-md="unload" data-name="${esc(m.name)}" title="Libera la memoria della scheda video">Scarica dalla memoria</button>` : "") +
+    (m.embedding || isEmbed(m.name) ? "" : L`<button type="button" data-md="rename" data-name="${esc(m.name)}" title="Il nome che vedi nella barra della chat; quello vero resta collegato">Rinomina</button>`) +
     L`<button type="button" data-md="delete" data-name="${esc(m.name)}" class="danger-text">Elimina</button></div>`).join("") ||
     L`<p class="muted">Nessun modello: scaricane uno qui sotto.</p>`;
   $("#md-sugg").innerHTML = info.suggested.map((x) => `<button type="button" class="md-s" data-md="pull" data-name="${esc(x.name)}"${installed.has(x.name) || installed.has(x.name + ":latest") ? " disabled" : ""}>` +
@@ -2908,6 +2909,10 @@ $("#models-dlg").addEventListener("click", (e) => {
   switch (b.dataset.md) {
     case "refresh": send("models_info"); break;
     case "unload": send("model_unload", { name }); break;
+    case "rename":
+      ask(L`Nome da mostrare per ${name} (vuoto = nome originale):`, { ok: tr("Rinomina"), input: mname(name) === name ? "" : mname(name), empty: true })
+        .then((v) => { if (v !== null) renameModel(name, v); });
+      break;
     case "delete":
       ask(L`Eliminare definitivamente ${name} dal PC?\nPer riaverlo andrà riscaricato.`, { ok: tr("Elimina"), danger: true }).then((y) => y && send("model_delete", { name }));
       break;
@@ -2931,6 +2936,19 @@ $("#models-dlg").addEventListener("click", (e) => {
       break;
   }
 });
+/* Nome scelto dall'utente per un modello: si vede nella barra della chat, ma si usa sempre quello vero. */
+function mname(n) {
+  return (state.settings?.model_names || {})[n] || n;
+}
+function renameModel(name, alias) {
+  const names = { ...(state.settings.model_names || {}) };
+  alias = (alias || "").trim();
+  if (alias && alias !== name) names[name] = alias; else delete names[name];
+  state.settings.model_names = names;
+  send("save_settings", { settings: { model_names: names }, quiet: true });
+  send("models"); renderModelsDlg();
+  if (state.chat && $("#artifact").hidden && !state.streaming) renderChat();     // aggiorna il nome sotto le risposte
+}
 function startPull(name) {
   name = (name || "").trim();
   if (!name) return;
@@ -4042,8 +4060,8 @@ function renderModelDot() {
   else if (state.enginePending) { cls = "wait"; tip = state.enginePending === "stop" ? tr("Fermo il motore…") : tr("Avvio del motore…"); }
   else if (starting) { cls = "wait"; }
   else if (eng.classList.contains("err") || (st && !st.ok)) { cls = "err"; tip = L`Motore spento: ${eng.textContent}`; }
-  else if (st?.loaded && model && st.loaded.includes(model)) { cls = "on"; tip = L`${model} è in memoria: risponde subito`; }
-  else if (st?.loaded) { cls = "off"; tip = L`Motore pronto. ${model} si carica alla prima domanda (fino a un paio di minuti)`; }
+  else if (st?.loaded && model && st.loaded.includes(model)) { cls = "on"; tip = L`${mname(model)} è in memoria: risponde subito`; }
+  else if (st?.loaded) { cls = "off"; tip = L`Motore pronto. ${mname(model)} si carica alla prima domanda (fino a un paio di minuti)`; }
   else if (eng.classList.contains("ok")) { cls = "off"; tip = eng.textContent; }
   dot.className = cls + (st?.pinned ? " pinned" : "");
   dot.title = tip + (st?.pinned ? " · " + tr("resta in memoria finché non lo togli") : "") + " · " + tr("clic: motore e memoria");
@@ -4066,7 +4084,7 @@ function renderEnginePop() {
   pop.innerHTML =
     `<div class="erow">${dot(engCls)}<b>${tr("Motore")}</b><span class="muted">${esc(e.engOn ? tr("acceso") : tr("spento"))}</span>` +
       `<button data-eng="${e.engOn ? "stop" : "start"}" ${state.enginePending ? "disabled" : ""}>${e.engOn ? tr("⏻ Ferma") : tr("▶ Avvia")}</button></div>` +
-    `<div class="erow">${dot(modCls)}<b>${esc(e.model || tr("Modello"))}</b><span class="muted">${esc(state.modelPending ? tr("carico…") : e.loaded ? tr("in memoria") : tr("non in memoria"))}</span>` +
+    `<div class="erow">${dot(modCls)}<b>${esc(e.model ? mname(e.model) : tr("Modello"))}</b><span class="muted">${esc(state.modelPending ? tr("carico…") : e.loaded ? tr("in memoria") : tr("non in memoria"))}</span>` +
       `<button data-eng="${e.loaded ? "release" : "load"}" ${state.modelPending || !e.model ? "disabled" : ""}>${e.loaded ? tr("Togli dalla memoria") : tr("Carica in memoria")}</button></div>` +
     `<div class="enote muted">${e.pinned ? (window.STUDIOLO_VSCODE ? tr("📌 Resta in memoria finché non lo togli (anche chiudendo la scheda).") : tr("📌 Resta in memoria finché non lo togli (anche chiudendo Studiolo)."))
       : tr("Senza caricarlo a mano si toglie da solo 5 minuti dopo l'ultima risposta.")}</div>`;

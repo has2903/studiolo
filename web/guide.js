@@ -164,7 +164,8 @@ La voce si sceglie in Impostazioni → Voce → *Voce che legge* (Paola, Riccard
 
   { id: "models", icon: "⬇", title: "Modelli e motore", text: `
 Nel menu dei modelli, **⚙ Gestisci modelli…**: vedi i modelli installati (spazio, quale è in memoria video),
-li elimini, liberi la memoria video. **Trova e scarica** cerca tra tutti i modelli aperti, nella libreria di Ollama
+li elimini, liberi la memoria video, e con **Rinomina** gli dai un nome tuo (è quello che vedi nella barra della chat;
+il nome vero resta collegato, e lasciando vuoto si torna a quello). **Trova e scarica** cerca tra tutti i modelli aperti, nella libreria di Ollama
 e su **Hugging Face** (GGUF): apri un risultato e vedi le versioni con peso e memoria che serve. 🟢 sta tutto nella
 scheda video, 🟡 in parte sul processore (più lento), 🔴 troppo grande. La versione **consigliata** è la migliore che
 sta nella tua scheda; **Scarica** con un clic, con barra di avanzamento. Anche i modelli di Hugging Face divisi in più file

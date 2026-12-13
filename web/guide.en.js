@@ -162,7 +162,8 @@ The voice is chosen in Settings → Voice → *Reading voice* (Italian and Engli
 
   { id: "models", icon: "⬇", title: "Models and engine", text: `
 In the model menu, **⚙ Manage models…**: see the installed models (size, which one is in GPU memory),
-delete them, free the GPU memory. **Find and download** searches all open models, the Ollama library
+delete them, free the GPU memory, and give them a name of your own with **Rename** (the one you see in the chat bar;
+the real name stays linked, and leaving it empty goes back to it). **Find and download** searches all open models, the Ollama library
 and **Hugging Face** (GGUF): open a result to see its versions with size and memory needed. 🟢 fits entirely in the
 GPU, 🟡 partly on the CPU (slower), 🔴 too large. The **recommended** version is the best one that
 fits your GPU; **Download** with one click, with a progress bar. Hugging Face models split into several files

@@ -805,4 +805,7 @@
   "2 ore": "2 hours",
   "Finché non lo togli": "Until you remove it",
   "Toglilo subito": "Remove it right away",
+  "Nome da mostrare per": "Name to show for",
+  "(vuoto = nome originale):": "(empty = original name):",
+  "Il nome che vedi nella barra della chat; quello vero resta collegato": "The name you see in the chat bar; the real one stays linked",
 };
