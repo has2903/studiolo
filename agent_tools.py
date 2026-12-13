@@ -334,9 +334,15 @@ def restore(root, path, before):
     apply_write(p, before)
 
 
-def run_command(root, command, timeout=120, on_output=None, register=None):
-    """Esegue il comando nella cartella. Ritorna (codice, output)."""
+def run_command(root, command, timeout=120, on_output=None, register=None, python=None):
+    """Esegue il comando nella cartella. Ritorna (codice, output). Con python (l'interprete scelto nelle
+    Impostazioni, per esempio un ambiente micromamba) "python", "python3" e "pip" nei comandi sono i suoi."""
     env = dict(os.environ, TERM="dumb", PAGER="cat", GIT_PAGER="cat")
+    if python and Path(python).is_file():
+        bindir = str(Path(python).parent)
+        env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
+        env["CONDA_PREFIX"] = str(Path(bindir).parent)
+        env.pop("PYTHONHOME", None)
     shell = ["cmd", "/c", command] if osutil.WINDOWS and not shutil.which("bash") else ["bash", "-c", command]
     proc = subprocess.Popen(shell, cwd=str(Path(root).resolve()), stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, **osutil.group_kwargs())

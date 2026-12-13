@@ -3500,7 +3500,8 @@ Al massimo circa {words} parole."""
                     self.send("tool_out", rid=rid, stream="stdout", text=text)
                 rc, out = agent_tools.run_command(
                     root, preview, timeout=float(self.opt("run_timeout")), on_output=on_out,
-                    register=lambda p: self.runs.__setitem__(rid, p))
+                    register=lambda p: self.runs.__setitem__(rid, p),
+                    python=self.settings.get("python") or default_python())
                 self.runs.pop(rid, None)
                 self.send("tool_end", rid=rid, code=rc, approved=approved_by)
                 if len(out) > 8000:
