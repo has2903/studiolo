@@ -376,7 +376,13 @@ function fillMessage(el, m, streaming) {
   } else {
     html += contentHtml(m, !!streaming);
   }
-  bubble.innerHTML = html;
+  if (streaming && bubble.firstChild) {
+    // mentre arriva la risposta si aggiorna solo ciò che è cambiato: niente sfarfallio, e i clic su ▸ Ragionamento
+    // o sui passi del piano non si perdono (prima la casella veniva ricreata a ogni frame, sotto il mouse)
+    const tpl = document.createElement("div");
+    tpl.innerHTML = html;
+    morphChildren(bubble, tpl);
+  } else bubble.innerHTML = html;
   // i riquadri aperti o chiusi a mano restano così anche se la risposta si ridisegna mentre arriva
   if (el._open) for (const [d, k] of detailsKeys(bubble)) {
     const v = el._open.get(k);
@@ -401,6 +407,28 @@ function fillMessage(el, m, streaming) {
 
 // la chiave di un riquadro: l'inizio del suo titolo (senza le icone di stato, che cambiano) e quante volte è già
 // comparso prima; così non si confonde quando sopra appare un riquadro nuovo (ragionamento, passo)
+/* aggiorna "from" perché diventi uguale a "to" toccando solo i nodi diversi */
+function morphChildren(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  for (let i = 0; i < b.length; i++) {
+    const x = a[i], y = b[i];
+    if (!x) { from.appendChild(y); continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) { from.replaceChild(y, x); continue; }
+    if (x.nodeType === 1 && !(x instanceof HTMLDetailsElement) && x.isEqualNode(y)) continue;
+    if (x.nodeType !== 1) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+    // stesso elemento: attributi, poi figli. Un <details> tiene l'apertura scelta a mano; cambia da solo solo
+    // quando cambia quella prevista (un passo che parte si apre, il ragionamento si chiude quando arriva la risposta)
+    const tplOpen = y.hasAttribute("open");
+    for (const at of [...x.attributes]) if (!y.hasAttribute(at.name) && at.name !== "open") x.removeAttribute(at.name);
+    for (const at of [...y.attributes]) if (at.name !== "open" && x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+    if (x instanceof HTMLDetailsElement && x._tplOpen !== tplOpen) {
+      x.open = tplOpen;   // le scelte fatte a mano le rimette poi el._open
+      x._tplOpen = tplOpen;
+    }
+    morphChildren(x, y);
+  }
+  for (let i = a.length - 1; i >= b.length; i--) a[i].remove();
+}
 function detailsKeys(bubble) {
   const seen = new Map();
   return [...bubble.querySelectorAll("details")].map((d) => {
