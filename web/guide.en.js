@@ -252,7 +252,11 @@ the current answer ends (even a long agent job: never halfway), the model **comp
 in the middle become a working summary (goal, data, decisions, code, formulas, state, your preferences), while
 your **initial request** and the **latest messages** stay whole. **In the chat you still see everything**: a line "📝 Conversation compacted here" marks the point, and clicking it
 shows the summary or undoes it. Click the bar = **compact now**. If you write while it compacts, the message is sent automatically
-as soon as it's done (10-30 seconds).`, ex: [] },
+as soon as it's done (10-30 seconds).
+
+**Answers cut off for being too long:** an answer (reasoning included, and each step of Plan or Agent) stops at 12,288 tokens.
+In Settings → Model → Advanced raise **Longest answer**, e.g. to 30,000, and keep the **Context** larger than
+answer + question (e.g. 65,536). On gemma4:26b every 10,000 tokens of context cost about 0.2 GB.`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Sharing the app", text: `
 Settings → App and data → Share the app: **⧉ Copy link** copies the address of Studiolo on GitHub, **🔗 Open** opens it in the browser.

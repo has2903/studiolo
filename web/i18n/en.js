@@ -809,4 +809,6 @@
   "(vuoto = nome originale):": "(empty = original name):",
   "Il nome che vedi nella barra della chat; quello vero resta collegato": "The name you see in the chat bar; the real one stays linked",
   "Aggiungi: file, schermo, PDF, ricerca, conversazione a voce": "Add: files, screen, PDF, research, voice conversation",
+  "Risposta massima (token)": "Longest answer (tokens)",
+  "Quanto può essere lunga al massimo una risposta, ragionamento compreso (vale anche per ogni passo di Piano e Agente). Più alta = risposte lunghe non si interrompono, ma il contesto deve bastare": "How long an answer may get, reasoning included (also each step of Plan and Agent). Higher = long answers are not cut off, but the context must be big enough",
 };

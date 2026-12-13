@@ -3368,7 +3368,7 @@ window.pinchZoom = (phase, scale) => {
 };
 
 /* impostazioni */
-const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "keep_alive:s-keep_alive",
+const FIELDS = ["system_prompt:s-system", "temperature:s-temperature", "num_ctx:s-num_ctx", "max_tokens:s-max_tokens", "keep_alive:s-keep_alive",
   "run_timeout:s-run_timeout", "python:s-python", "host:s-host", "web_key:s-web_key", "dictation_lang:s-dictation_lang",
   "tts_rate:s-tts_rate", "tts_pitch:s-tts_pitch", "tts_variant:s-tts_variant", "tts_engine:s-tts_engine",
   "piper_voice:s-piper_voice", "ui_lang:s-ui_lang", "openai_url:s-openai_url", "openai_key:s-openai_key", "mcp:s-mcp"].map((p) => p.split(":"));
@@ -3651,6 +3651,7 @@ $("#s-save").addEventListener("click", (e) => {
   for (const [k, id] of FIELDS) {
     const v = document.getElementById(id).value;
     s[k] = ["temperature", "num_ctx", "run_timeout", "tts_rate", "tts_pitch"].includes(k) ? Number(v) : v;
+    if (k === "max_tokens") s[k] = Number(v) > 0 ? Number(v) : null;   // vuoto = 12288
   }
   s.notes_folders = $("#s-notes").value.split("\n").map((x) => x.trim()).filter(Boolean);
   s.preview_autofix = $("#s-preview_autofix").checked;

@@ -254,7 +254,11 @@ finisce la risposta in corso (anche un lungo lavoro dell'agente: mai a metà), i
 in mezzo diventano un riassunto di lavoro (obiettivo, dati, decisioni, codice, formule, stato, tue preferenze), mentre
 la tua **richiesta iniziale** e gli **ultimi messaggi** restano interi. **In chat vedi tutto come prima**: una riga "📝 Conversazione compattata qui" segna il punto, e cliccandola
 leggi il riassunto o lo annulli. Clic sulla barretta = **compatta ora**. Se scrivi mentre compatta, il messaggio parte da solo
-appena ha finito (10-30 secondi).`, ex: [] },
+appena ha finito (10-30 secondi).
+
+**Risposte interrotte perché troppo lunghe:** una risposta (ragionamento compreso, e ogni passo di Piano o Agente) si ferma a 12.288 token.
+In Impostazioni → Modello → Avanzate alza **Risposta massima**, per esempio a 30.000, e tieni il **Contesto** più grande di
+risposta + domanda (per esempio 65.536). Su gemma4:26b ogni 10.000 token di contesto costano circa 0,2 GB.`, ex: [] },
 
   { id: "share", icon: "⤴", title: "Condividere l'app", text: `
 Impostazioni → App e dati → Condividi l'app: **⧉ Copia link** copia l'indirizzo di Studiolo su GitHub, **🔗 Apri** lo apre nel browser.
