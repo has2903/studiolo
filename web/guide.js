@@ -138,7 +138,7 @@ Con **🤖 Agente** il modello lavora su una **cartella** che scegli (📂 sopra
 file, compila e prova finché funziona. Leggere è libero; **prima di modificare un file o lanciare un comando ti chiede
 conferma** mostrando la modifica in verde/rosso. "Consenti sempre in questa chat" evita di chiedere ogni volta,
 **↺ Annulla** rimette un file com'era. Fuori dalla cartella non può toccare nulla.
-Nei comandi, `python`, `python3` e `pip` sono quelli dell'**Interprete Python** scelto in Impostazioni → Strumenti (per esempio un ambiente micromamba).`,
+Nei comandi, \`python\`, \`python3\` e \`pip\` sono quelli dell'**Interprete Python** scelto in Impostazioni → Strumenti (per esempio un ambiente micromamba).`,
     ex: [{ p: "Guarda il progetto in questa cartella e dimmi in 5 righe cosa fa e come si avvia.", on: ["agent-toggle"] },
       { p: "Crea un file prova.cpp che stampa i numeri primi fino a 100, compilalo ed eseguilo.", on: ["agent-toggle"] }] },
 

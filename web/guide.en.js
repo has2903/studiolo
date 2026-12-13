@@ -136,7 +136,7 @@ With **🤖 Agent** the model works on a **folder** you choose (📂 above the b
 files, builds and tests until it works. Reading is free; **before editing a file or running a command it asks for your
 approval**, showing the change in green/red. "Always allow in this chat" stops it asking every time,
 **↺ Undo** puts a file back as it was. It can't touch anything outside the folder.
-In commands, `python`, `python3` and `pip` are those of the **Python interpreter** chosen in Settings → Tools (e.g. a micromamba environment).`,
+In commands, \`python\`, \`python3\` and \`pip\` are those of the **Python interpreter** chosen in Settings → Tools (e.g. a micromamba environment).`,
     ex: [{ p: "Look at the project in this folder and tell me in 5 lines what it does and how to start it.", on: ["agent-toggle"] },
       { p: "Create a file test.cpp that prints the primes up to 100, compile it and run it.", on: ["agent-toggle"] }] },
 
