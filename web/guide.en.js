@@ -1,7 +1,7 @@
 /* In-app guide, English version of guide.js (same ids and examples, translated). */
 const GUIDE_EN = [
   { id: "start", icon: "👋", title: "First steps", text: `
-Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line). The model answers as it writes; **■** stops it.
+Type in the box at the bottom and press **Enter** (Shift+Enter adds a new line). The model answers as it writes; **■** stops it. Meanwhile you can open other chats to read them: the answer goes on and is saved by itself.
 - Below the box, on the right, pick the **model** (at the bottom of the list *⚙ Manage models…*) and **💡 Think**;
   on the left **＋** opens the menu with 📎 attachments, 🖥 screen, 📄 PDF, 🔬 research and 🎙 conversation; next to it is 🎤 dictation.
 - At the top pick the **agent** (the role: Tutor, Programmer…).

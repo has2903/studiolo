@@ -3,7 +3,7 @@
    Si apre da "📖 Guida" nella barra laterale. */
 const GUIDE = [
   { id: "start", icon: "👋", title: "Primi passi", text: `
-Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). Il modello risponde mentre scrive; **■** la ferma.
+Scrivi nella casella in basso e premi **Invio** (Maiusc+Invio va a capo). Il modello risponde mentre scrive; **■** la ferma. Intanto puoi aprire altre chat per leggerle: la risposta continua e si salva da sola.
 - Sotto la casella, a destra, scegli il **modello** (in fondo all'elenco *⚙ Gestisci modelli…*) e **💡 Ragiona**;
   a sinistra **＋** apre il menu con 📎 allegati, 🖥 schermo, 📄 PDF, 🔬 ricerca e 🎙 conversazione; accanto c'è 🎤 dettatura.
 - In alto scegli l'**agente** (il ruolo: Tutor, Programmatore…).

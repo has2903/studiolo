@@ -588,7 +588,6 @@ function renderChat() {
 }
 
 function newChat() {
-  if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
   // in VS Code la cartella di partenza è quella aperta nell'editor
   const wd = window.STUDIOLO_WORKSPACE || state.chat?.workdir || state.settings?.last_workdir;
   state.chat = { id: uid(), title: "", model: $("#model-select").value || state.settings.model,
@@ -769,7 +768,7 @@ function startAssistant() {
   messagesEl.appendChild(el);
   scrollBottom();
   const rid = uid();
-  state.streaming = { rid, index, el, pending: false };
+  state.streaming = { rid, index, el, chat: state.chat, pending: false };
   setSending(true);
   const payload = { rid, model, messages: apiMessages(index) };
   payload.think = $("#think-toggle").checked; // sempre esplicito: gemma4 altrimenti ragiona di default
@@ -799,7 +798,10 @@ function startAssistant() {
 }
 
 function sendMessage(override) {
-  if (state.streaming) return;
+  if (state.streaming) {
+    if (state.streaming.chat !== state.chat) toast(L`Un'altra chat sta ancora rispondendo («${state.streaming.chat.title || tr("Chat")}»): aspetta che finisca`, 4000);
+    return;
+  }
   if (state.compacting?.chat === state.chat?.id) {
     // si aspetta il riassunto (pochi secondi), poi parte da solo
     const text = (override ?? $("#input").value);
@@ -1132,7 +1134,7 @@ function startResearch(question) {
   messagesEl.appendChild(el);
   scrollBottom();
   const rid = uid();
-  state.streaming = { rid, index, el, pending: false };
+  state.streaming = { rid, index, el, chat: state.chat, pending: false };
   setSending(true);
   // un po' di contesto: gli ultimi messaggi, per le domande che dipendono dalla conversazione
   const context = chat.messages.slice(Math.max(0, index - 5), index - 1)
@@ -1155,7 +1157,7 @@ function researchStepHtml(st) {
 }
 
 let planRoute = null;  // durante un evento di un passo del piano: il "messaggio" di quel passo
-const target = (s) => { if (planRoute) return planRoute; const m = state.chat.messages[s.index]; return s.alt ? m.alt : m; };
+const target = (s) => { if (planRoute) return planRoute; const m = s.chat.messages[s.index]; return s.alt ? m.alt : m; };
 
 function startCompare(index) {
   const m = state.chat.messages[index];
@@ -1164,7 +1166,7 @@ function startCompare(index) {
   m.alt = { content: "", thinking: "", steps: [], model: other };
   const el = messagesEl.querySelector(`.msg[data-index="${index}"]`);
   const rid = uid();
-  state.streaming = { rid, index, el, alt: true, pending: false };
+  state.streaming = { rid, index, el, alt: true, chat: state.chat, pending: false };
   fillMessage(el, m, "alt");
   setSending(true);
   const payload = { rid, model: other, messages: apiMessages(index), think: $("#think-toggle").checked };
@@ -1191,7 +1193,8 @@ function scheduleStreamRender() {
   requestAnimationFrame(() => {
     if (state.streaming !== s) return;
     const t0 = performance.now();
-    fillMessage(s.el, state.chat.messages[s.index], s.alt ? "alt" : true);
+    if (state.chat !== s.chat) { s.pending = false; return; }   // si sta guardando un'altra chat: si aggiorna solo il testo
+    fillMessage(s.el, s.chat.messages[s.index], s.alt ? "alt" : true);
     if (followChat) scrollBottom();
     // ragionamenti lunghi: ridisegnare tutto a ogni frame blocca la finestra; se costa, si aspetta un po' di più
     const cost = performance.now() - t0;
@@ -1208,7 +1211,7 @@ window.fromBackend = (msg) => {
   // gli eventi dei passi di un piano arrivano come "rid:wN": vanno nel riquadro di quel passo
   const s0 = state.streaming;
   if (msg.rid && s0 && typeof msg.rid === "string" && msg.rid.startsWith(s0.rid + ":w")) {
-    const st = state.chat.messages[s0.index]?.steps?.findLast?.((x) => x.tool === "plan");
+    const st = s0.chat.messages[s0.index]?.steps?.findLast?.((x) => x.tool === "plan");
     const item = st?.plan?.[+msg.rid.split(":w")[1]];
     if (!item) return;
     item.sub ||= { content: "", thinking: "", steps: [] };
@@ -1256,10 +1259,21 @@ function handleBackend(msg) {
       renderChatList();
       maybeWelcome();
       break;
-    case "chat":
-      state.chat = msg.chat;
-      renderChat();
+    case "chat": {
+      const s = state.streaming;
+      if (s && msg.chat.id === s.chat.id) {
+        // si torna alla chat che sta rispondendo: quella in memoria (su disco manca la risposta in corso)
+        state.chat = s.chat;
+        renderChat();
+        s.el = messagesEl.querySelector(`.msg[data-index="${s.index}"]`) || s.el;
+        fillMessage(s.el, s.chat.messages[s.index], s.alt ? "alt" : true);
+        if (followChat) scrollBottom();
+      } else {
+        state.chat = msg.chat;
+        renderChat();
+      }
       break;
+    }
     case "engine": {
       const el = $("#engine-status");
       el.innerHTML = `<span>${linkify(msg.text || "")}</span>`;
@@ -1352,11 +1366,11 @@ function handleBackend(msg) {
       delete m.waitNote;
       if (!m.thinking?.trim()) delete m.thinking;
       if (!m.steps?.length) delete m.steps;
-      const main = state.chat.messages[s.index];
+      const main = s.chat.messages[s.index];
       // titolo automatico dopo la prima risposta
-      if (!s.alt && s.index === 1 && !state.chat.autoTitle && m.content && !msg.error) {
-        state.chat.autoTitle = true;
-        send("make_title", { id: state.chat.id, model: m.model, user: state.chat.messages[0].content, assistant: m.content });
+      if (!s.alt && s.index === 1 && !s.chat.autoTitle && m.content && !msg.error) {
+        s.chat.autoTitle = true;
+        send("make_title", { id: s.chat.id, model: m.model, user: s.chat.messages[0].content, assistant: m.content });
       }
       state.streaming = null;
       setSending(false);
@@ -1364,6 +1378,14 @@ function handleBackend(msg) {
         conv.rid = null;
         if (msg.error || msg.stopped || !convFeed(m.content, true)) send("conv_listen");
         if (msg.error) toast(tr("Errore: ") + msg.error, 5000);
+      }
+      if (state.chat !== s.chat) {
+        // la risposta è finita mentre si leggeva un'altra chat: si salva e lo si dice, senza toccare quella aperta
+        if (msg.stats?.prompt_eval_count) s.chat.ctx_used = msg.stats.prompt_eval_count + (msg.stats.eval_count || 0);
+        if (s.chat.messages.length) send("save_chat", { chat: s.chat });
+        state.bgChat = s.chat;    // il titolo automatico arriva dopo
+        toast(L`Risposta pronta in «${s.chat.title || tr("Chat")}»`, 5000);
+        break;
       }
       fillMessage(s.el, main, false);
       if (followChat) scrollBottom();
@@ -1549,6 +1571,7 @@ function handleBackend(msg) {
     case "memories": state.memories = msg.memories; renderMemories(); break;
     case "title":
       if (state.chat?.id === msg.id) { state.chat.title = msg.title; $("#chat-title").textContent = msg.title; saveChat(); }
+      else if (state.bgChat?.id === msg.id) { state.bgChat.title = msg.title; send("save_chat", { chat: state.bgChat }); }
       break;
     case "search_results":
       if (msg.q === $("#chat-search").value.trim()) renderSearchResults(msg.results);
@@ -1915,13 +1938,13 @@ function chatItem(c) {
     if (b?.dataset.ci === "del") {
       ask(L`Spostare "${c.title || tr("Chat")}" nel cestino?`, { ok: tr("🗑 Elimina"), danger: true }).then((y) => {
         if (!y) return;
+        if (state.streaming?.chat.id === c.id) return toast(tr("Questa chat sta rispondendo: fermala prima di eliminarla"));
         send("delete_chat", { id: c.id });
         if (state.chat?.id === c.id) newChat();
       });
       return;
     }
     if (b?.dataset.ci === "move") return groupMenu(b, c);
-    if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
     send("load_chat", { id: c.id });
   });
   return it;
@@ -3285,7 +3308,6 @@ function renderSearchResults(results) {
     it.className = "chat-item result" + (state.chat?.id === c.id ? " active" : "");
     it.innerHTML = `<div><span>${esc(c.title || tr("Chat"))}</span><small>${esc(c.snippet)}</small></div>`;
     it.addEventListener("click", () => {
-      if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
       send("load_chat", { id: c.id });
     });
     list.appendChild(it);
@@ -4023,13 +4045,13 @@ function openVscHistory() {
         if (e.target.closest("[data-del]")) {
           ask(L`Spostare "${c.title || tr("Chat")}" nel cestino?`, { ok: tr("🗑 Elimina"), danger: true }).then((y) => {
             if (!y) return;
+            if (state.streaming?.chat.id === c.id) return toast(tr("Questa chat sta rispondendo: fermala prima di eliminarla"));
             send("delete_chat", { id: c.id });
             state.chats = state.chats.filter((x) => x.id !== c.id); fill();
             if (state.chat?.id === c.id) newChat();
           });
           return;
         }
-        if (state.streaming) return toast(tr("Aspetta la fine della risposta o fermala"));
         closeVscHistory();
         send("load_chat", { id: c.id });
       });

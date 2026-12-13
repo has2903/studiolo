@@ -834,4 +834,9 @@
   "Passaggi al massimo sui file": "Most rounds on the files",
   "Lunghezza massima di una risposta, ragionamento compreso (token; anche per ogni passo di Piano e Agente)": "Longest answer, reasoning included (tokens; also each step of Plan and Agent)",
   "Correzioni automatiche di fila": "Automatic fixes in a row",
+  "Risposta pronta in «": "Answer ready in «",
+  "»": "»",
+  "Un'altra chat sta ancora rispondendo («": "Another chat is still answering («",
+  "»): aspetta che finisca": "»): wait for it to finish",
+  "Questa chat sta rispondendo: fermala prima di eliminarla": "This chat is answering: stop it before deleting it",
 };
