@@ -2356,6 +2356,14 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
         if material:
             material = material[:int(ctx * 3.2 * 0.3)]
         prev_budget = int(ctx * 3.2 * (0.25 if material else 0.35))   # caratteri dei risultati precedenti per passo
+        # le richieste dell'utente con le sue parole: l'obiettivo è un riassunto del modello e perde i dettagli
+        # (nomi di funzioni, formati, casi particolari) che i passi devono rispettare
+        asks, room = [], int(ctx * 3.2 * 0.15)
+        for m in reversed(body.get("messages", [])):
+            if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"].strip() and room > 200:
+                asks.insert(0, m["content"].strip()[:room])
+                room -= len(asks[0])
+        asks_txt = "\n\n---\n\n".join(asks)
         results = []
         for i, step in enumerate(steps):
             if st["stop"]:
@@ -2368,7 +2376,8 @@ ripetere ciò che dicono già: semmai richiamalo in una frase."""
                                         (r if len(r) <= per else r[:per * 2 // 3] + "\n[…]\n" + r[-per // 3:])
                                         for n, r in enumerate(results))
             outline = "\n".join(f"{n + 1}. {s['title']}" + ("   ← IL TUO PASSO" if n == i else "") for n, s in enumerate(steps))
-            user = (f"OBIETTIVO GENERALE:\n{goal}\n\nPIANO COMPLETO:\n{outline}\n\n" +
+            user = ((f"RICHIESTA DELL'UTENTE (parole esatte: rispetta nomi, formati e requisiti):\n{asks_txt}\n\n" if asks_txt else "") +
+                    f"OBIETTIVO GENERALE:\n{goal}\n\nPIANO COMPLETO:\n{outline}\n\n" +
                     (f"MATERIALE DAI DOCUMENTI ALLEGATI (schede e appunti di lettura; per i dettagli usa search_document e "
                      f"read_document_pages):\n{material}\n\n" if material else "") +
                     (f"RISULTATI DEI PASSI PRECEDENTI:\n{done_txt}\n\n" if done_txt else "") +

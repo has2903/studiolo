@@ -143,6 +143,20 @@ class StopTest(unittest.TestCase):
         self.assertEqual(next(p for k, p in ev if k == "tool_end")["code"], 1)
 
 
+class PlanStepsKeepTheRequest(unittest.TestCase):
+    def test_every_step_sees_the_users_exact_words(self):
+        fm = FakeModel(impegnativo=True, plan={"goal": "un foglio di calcolo", "tipo": "lavoro", "steps": [
+            {"title": "Prototipo", "brief": "scrivi il codice"}, {"title": "Test", "brief": "provalo"}]})
+        h, ev, m = make(ctx=8192, model=fm)
+        q = "Scrivi una classe Sheet con i metodi set(cell, text) e get(cell), errori #DIV/0! e #CYCLE!"
+        run_chat(h, ev, {"rid": "R", "model": "m", "tools": ["plan"], "messages": [SYS, user(q)]})
+        steps = [u for k, rid, u in m.calls if k == "stream" and "IL TUO PASSO" in u]
+        self.assertEqual(len(steps), 2)
+        for u in steps:
+            self.assertIn("RICHIESTA DELL'UTENTE", u)
+            self.assertIn("set(cell, text) e get(cell)", u)
+
+
 if __name__ == "__main__":
     unittest.main()
 
