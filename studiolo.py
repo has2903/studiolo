@@ -2010,6 +2010,8 @@ class Studio:
         self.streams[rid] = st
         threading.Thread(target=self._conversation, args=(rid, body), daemon=True).start()
 
+    BAD_CALL_RE = re.compile(r"invalid arguments in call to tool|error parsing tool call|failed to parse tool call", re.I)
+
     def _rounds(self, rid, body, st, rounds):
         """Il giro modello → strumenti → modello… finché il modello risponde senza strumenti.
         Ritorna (testo dell'ultima risposta, statistiche)."""
@@ -2017,8 +2019,21 @@ class Studio:
         used_tools = nudged = faked = False
         seen = {}
         after_tool = bool(body["messages"]) and body["messages"][-1].get("role") == "tool"   # es. documenti già letti
+        bad_calls = 0
         for _ in range(rounds):
-            content, calls, stats = self._stream_once(rid, body, st)
+            try:
+                content, calls, stats = self._stream_once(rid, body, st)
+            except RuntimeError as e:
+                # il motore rifiuta una chiamata a uno strumento con JSON rotto (succede con file lunghi scritti
+                # in una volta): lo si dice al modello e riprova, invece di far fallire tutto il passo
+                if st["stop"] or bad_calls >= 2 or not self.BAD_CALL_RE.search(str(e)):
+                    raise
+                bad_calls += 1
+                body["messages"].append({"role": "user", "content": (
+                    "(La tua ultima chiamata a uno strumento non è arrivata: gli argomenti non erano JSON valido "
+                    f"[{str(e)[-200:]}]. Riprova. Se stavi scrivendo un file lungo, scrivilo più corto o cambialo un "
+                    "pezzo alla volta con edit_file; attenzione alle virgolette e alle barre rovesciate nel testo.)")})
+                continue
             if not calls and (used_tools or after_tool) and not content.strip() and not nudged and not st["stop"]:
                 # alcuni modelli dopo uno strumento restituiscono una risposta vuota: un solo sollecito
                 nudged = True

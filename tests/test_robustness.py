@@ -315,5 +315,32 @@ class RealPdfFiles(unittest.TestCase):
         self.assertIn("spiking", (p.get("text") or " ".join(h.docs.load(p["doc"]["id"])["pages"])).lower())
 
 
+class BrokenToolCall(unittest.TestCase):
+    def test_malformed_tool_call_is_retried(self):
+        class M(FakeModel):
+            n = 0
+
+            def stream(self, h, rid, body, st):
+                M.n += 1
+                if M.n == 1:
+                    raise RuntimeError('HTTP 500: {"error":"invalid arguments in call to tool \\"write_file\\": invalid character"}')
+                self.last = body["messages"][-1]["content"]
+                return super().stream(h, rid, body, st)
+        m = M()
+        h, ev, _ = make(model=m)
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("scrivi un file")]})
+        self.assertNotIn("error", done)
+        self.assertIn("non erano JSON valido", m.last)
+        self.assertEqual(text_of(ev, "R"), "risposta finale")
+
+    def test_other_errors_still_fail(self):
+        class M(FakeModel):
+            def stream(self, h, rid, body, st):
+                raise RuntimeError("HTTP 500: qualcos'altro")
+        h, ev, _ = make(model=M())
+        done = run_chat(h, ev, {"rid": "R", "model": "m", "messages": [SYS, user("ciao")]})
+        self.assertIn("qualcos'altro", done.get("error", ""))
+
+
 if __name__ == "__main__":
     unittest.main()
